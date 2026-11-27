@@ -5,7 +5,6 @@
     "limits_follow_strength": 1,
     "max_far_parallax": 0.0135869565,
     "max_near_parallax": 0.0203804348,
-    "measure_depth": true,
     "near_fraction": 0.002,
     "overlay_parallax": 0.019361413,
     "push_by_default": true,
