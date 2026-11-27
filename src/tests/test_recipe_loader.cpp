@@ -1878,6 +1878,8 @@ TEST_F(RecipeLoaderTest, TheFramePacingSaysHowToKeepTimeWhenNoScreenDoes)
               Analysis::Recipe::FramePacingMode::HOLD_TO_RATE);
     EXPECT_FLOAT_EQ(recipe.frame_pacing.frames_per_second,
                     60.0f);
+    EXPECT_FLOAT_EQ(recipe.frame_pacing.max_frames_per_second,
+                    0.0f);
 
     ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(get_recipe_text("\"frame_pacing\": {\"mode\": \"hold_to_rate\", \"frames_per_second\": 30},",
                                                                        ""),
@@ -1897,6 +1899,17 @@ TEST_F(RecipeLoaderTest, TheFramePacingSaysHowToKeepTimeWhenNoScreenDoes)
     EXPECT_EQ(recipe.frame_pacing.mode,
               Analysis::Recipe::FramePacingMode::SCREEN_ONLY);
 
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(get_recipe_text("\"frame_pacing\": {\"max_frames_per_second\": 72},",
+                                                                       ""),
+                                                      &recipe,
+                                                      &error) ) << error;
+
+    EXPECT_FLOAT_EQ(recipe.frame_pacing.max_frames_per_second,
+                    72.0f);
+
+    expect_refused(get_recipe_text("\"frame_pacing\": {\"max_frames_per_second\": 0},",
+                                   ""),
+                   "frame_pacing.max_frames_per_second");
     expect_refused(get_recipe_text("\"frame_pacing\": {\"mode\": \"fast\"},",
                                    ""),
                    "frame_pacing.mode");
@@ -1915,17 +1928,20 @@ TEST_F(RecipeLoaderTest, TheRecipesOfTheRepositoryKeepTimeAsEachAppAlwaysDid)
         const char*                             filename;
         float                                   frames_per_second;
         Analysis::Recipe::FramePacingMode       mode;
+        float                                   max_frames_per_second;
     };
 
-    /* Direct3D 8 and OpenGL were never held; Direct3D 7 was held to 60 frames a second. Tesla and Propaganda (OpenGL) are new: their music is tied to time. */
+    /* Direct3D 8 and OpenGL were never held; Direct3D 7 was held to 60 frames a second. Tesla and Propaganda (OpenGL) are new: their music is tied to time.
+     * Tesla alone has a ceiling: it draws wrongly far above the rate it was made for.
+     */
     const Expected expected_array[] =
     {
-        {"fr08.json",        60.0f, Analysis::Recipe::FramePacingMode::SCREEN_ONLY  },
-        {"gerbera.json",     60.0f, Analysis::Recipe::FramePacingMode::SCREEN_ONLY  },
-        {"kasparov.json",    60.0f, Analysis::Recipe::FramePacingMode::HOLD_TO_RATE },
-        {"propaganda.json",  60.0f, Analysis::Recipe::FramePacingMode::HOLD_TO_RATE },
-        {"tesla.json",       60.0f, Analysis::Recipe::FramePacingMode::HOLD_TO_RATE },
-        {"we_cell.json",     60.0f, Analysis::Recipe::FramePacingMode::HOLD_TO_RATE }
+        {"fr08.json",        60.0f, Analysis::Recipe::FramePacingMode::SCREEN_ONLY,   0.0f },
+        {"gerbera.json",     60.0f, Analysis::Recipe::FramePacingMode::SCREEN_ONLY,   0.0f },
+        {"kasparov.json",    60.0f, Analysis::Recipe::FramePacingMode::HOLD_TO_RATE,  0.0f },
+        {"propaganda.json",  60.0f, Analysis::Recipe::FramePacingMode::HOLD_TO_RATE,  0.0f },
+        {"tesla.json",       60.0f, Analysis::Recipe::FramePacingMode::HOLD_TO_RATE, 72.0f },
+        {"we_cell.json",     60.0f, Analysis::Recipe::FramePacingMode::HOLD_TO_RATE,  0.0f }
     };
 
     for (const auto& expected : expected_array)
@@ -1941,6 +1957,8 @@ TEST_F(RecipeLoaderTest, TheRecipesOfTheRepositoryKeepTimeAsEachAppAlwaysDid)
                   expected.mode) << expected.filename;
         EXPECT_FLOAT_EQ(recipe.frame_pacing.frames_per_second,
                         expected.frames_per_second) << expected.filename;
+        EXPECT_FLOAT_EQ(recipe.frame_pacing.max_frames_per_second,
+                        expected.max_frames_per_second) << expected.filename;
 
         /* Only the OpenGL apps are pushed with no VR player to say so. */
         EXPECT_EQ(recipe.comfort.pushes_by_default,

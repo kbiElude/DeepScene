@@ -337,11 +337,14 @@ namespace Analysis
         /* A draw is affected unless `unaffected` names it. A draw key beats a pass key. The same kind of key in both `affected` and
          * `unaffected` is refused. A draw named by `skipped`, or in a skipped pass, is not played in either eye; its state calls are played.
          */
-        /* What a converter does when no screen keeps time, for applications that tie things to time. The same for every API. */
+        /* How a converter keeps time for applications that tie things to time. The mode says what it does when no screen keeps time; the
+         * ceiling, for an application that breaks above some rate, holds in every case. The same for every API.
+         */
         struct FramePacing
         {
-            float           frames_per_second = 60.0f; /* for HOLD_TO_RATE */
-            FramePacingMode mode              = FramePacingMode::HOLD_TO_RATE;
+            float           frames_per_second     = 60.0f; /* for HOLD_TO_RATE           */
+            float           max_frames_per_second = 0.0f;  /* the ceiling; 0: there is none */
+            FramePacingMode mode                  = FramePacingMode::HOLD_TO_RATE;
         };
 
         struct Recipe

@@ -486,15 +486,16 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
         if (frame_pacing_ptr != nullptr)
         {
             if (check_keys(*frame_pacing_ptr,
-                           {"frames_per_second", "mode"},
+                           {"frames_per_second", "max_frames_per_second", "mode"},
                            "frame_pacing",
                            out_error_ptr) == false)
             {
                 goto end;
             }
 
-            const auto* mode_ptr = frame_pacing_ptr->find_ptr("mode");
-            const auto* rate_ptr = frame_pacing_ptr->find_ptr("frames_per_second");
+            const auto* max_rate_ptr = frame_pacing_ptr->find_ptr("max_frames_per_second");
+            const auto* mode_ptr     = frame_pacing_ptr->find_ptr("mode");
+            const auto* rate_ptr     = frame_pacing_ptr->find_ptr("frames_per_second");
 
             if (mode_ptr != nullptr)
             {
@@ -532,6 +533,23 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
                 }
 
                 out_recipe_ptr->frame_pacing.frames_per_second = static_cast<float>(rate_ptr->number_value);
+            }
+
+            if (max_rate_ptr != nullptr)
+            {
+                const bool is_finite = (::isfinite(max_rate_ptr->number_value) != 0);
+
+                if (max_rate_ptr->type         != Utils::Json::JsonValueType::NUMBER ||
+                    is_finite                  == false                              ||
+                    max_rate_ptr->number_value <  1.0                                ||
+                    max_rate_ptr->number_value >  1000.0)
+                {
+                    *out_error_ptr = "frame_pacing.max_frames_per_second: expected a number from 1 to 1000";
+
+                    goto end;
+                }
+
+                out_recipe_ptr->frame_pacing.max_frames_per_second = static_cast<float>(max_rate_ptr->number_value);
             }
         }
 

@@ -223,6 +223,13 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
                                                                                               std::to_string(static_cast<int>(frame_pacing.frames_per_second) ) +
                                                                                               " frames a second"
                                                                                             : "With no screen to keep time, the application runs free");
+
+        if (frame_pacing.max_frames_per_second > 0.0f)
+        {
+            m_log.write("With or without a screen, the application is never faster than " +
+                        std::to_string(static_cast<int>(frame_pacing.max_frames_per_second) ) +
+                        " frames a second");
+        }
     }
 
     m_live_state.d3d7_renderer_ptr.reset(new D3D7EyeRenderer(m_live_state.core_ptr.get(),

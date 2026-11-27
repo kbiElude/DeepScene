@@ -20,6 +20,7 @@
   },
   "frame_pacing": {
     "frames_per_second": 60,
+    "max_frames_per_second": 72,
     "mode": "hold_to_rate"
   },
   "key_scheme_version": 1,
