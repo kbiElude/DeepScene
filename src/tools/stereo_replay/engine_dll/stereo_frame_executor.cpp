@@ -14,6 +14,7 @@
 #include "i_eye_executor.h"
 #include "stereo_frame_executor.h"
 #include "common/argument_reader.h"
+#include "stereo/core/call_draw_class_combiner.h"
 #include <algorithm>
 
 Stereo::Replay::EngineDLL::StereoFrameExecutor::StereoFrameExecutor()
@@ -701,17 +702,23 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
 
     if (pushed_iterator != m_pushed_draw_by_first_call_map.end() )
     {
+        /* The last draw of the call speaks for it, as in live playback. */
+        const size_t                              n_end_draw    = pushed_iterator->second + 1;
         const auto&                               pushed_draw   = frame.draw_instance_vec.at(pushed_iterator->second);
+        const auto                                decision      = decide_call_here(frame,
+                                                                                   find_call_begin(frame,
+                                                                                                   pushed_iterator->second),
+                                                                                   n_end_draw);
+
         m_scene_depth_ptr->on_draw(pushed_draw.signature_key);
 
         const Analysis::APIDumpAnalysis::Viewport base_viewport = find_base_viewport(*get_pass_viewport_ptr(frame,
                                                                                                             pushed_draw) );
         const float                               shift_pixels  = get_push_shift_pixels(frame,
                                                                                         pushed_draw,
+                                                                                        decision,
                                                                                         eye,
                                                                                         base_viewport.width);
-        const auto                                decision      = decide_draw_here(frame.pass_key_vec.at(pushed_draw.pass_index),
-                                                                                   pushed_draw);
         const bool                                is_widened    = (decision.is_at_fixed_depth                                             ||
                                                                    m_recipe_applier_ptr->is_side_reaching(pushed_draw.cover_key) );
 
@@ -765,10 +772,14 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
     if (draw_iterator             != frame.draw_instance_vec.end() &&
         draw_iterator->call_index == call_index)
     {
-        const uint64_t pass_key = frame.pass_key_vec.at(draw_iterator->pass_index);
+        const size_t n_first_draw = static_cast<size_t>(draw_iterator - frame.draw_instance_vec.begin() );
+        const size_t n_end_draw   = find_call_end(frame,
+                                                  n_first_draw);
+        const auto&  last_draw    = frame.draw_instance_vec.at(n_end_draw - 1);
 
-        const auto decision = decide_draw_here(pass_key,
-                                               *draw_iterator);
+        const auto decision = decide_call_here(frame,
+                                               n_first_draw,
+                                               n_end_draw);
 
         /* A skipped draw needs nothing on the device, so nothing is executed. */
         if (decision.draw_class == Analysis::Recipe::DrawClass::SKIPPED)
@@ -779,7 +790,7 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
         {
             const bool is_affected = (decision.draw_class == Analysis::Recipe::DrawClass::AFFECTED);
 
-            m_scene_depth_ptr->on_draw(draw_iterator->signature_key);
+            m_scene_depth_ptr->on_draw(last_draw.signature_key);
 
             if (is_measuring &&
                 is_affected)
@@ -803,7 +814,7 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
                                            (draw_iterator->pass_index < frame.pass_is_presented_vec.size() ) ? frame.pass_is_presented_vec.at(draw_iterator->pass_index)
                                                                                                              : false,
                                            decision.is_pushed,
-                                           draw_iterator->cover_key,
+                                           last_draw.cover_key,
                                            eye,
                                            frame.pass_instance_vec.at(draw_iterator->pass_index).structure_id);
             }
@@ -1039,49 +1050,60 @@ Analysis::APIDumpAnalysis::Viewport Stereo::Replay::EngineDLL::StereoFrameExecut
 
 void Stereo::Replay::EngineDLL::StereoFrameExecutor::find_pushed_draw_calls(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame)
 {
+    size_t n_end_draw = 0;
+
     m_pushed_draw_by_first_call_map.clear();
     m_saved_view_matrix_by_draw_call_map.clear();
     m_saved_viewport_by_draw_call_map.clear();
 
-    for (size_t n_draw = 0;
-                n_draw < in_frame.draw_instance_vec.size();
-              ++n_draw)
+    for (size_t n_first_draw = 0;
+                n_first_draw < in_frame.draw_instance_vec.size();
+                n_first_draw = n_end_draw)
     {
-        const auto&    draw     = in_frame.draw_instance_vec.at(n_draw);
-        const uint64_t pass_key = in_frame.pass_key_vec.at(draw.pass_index);
+        n_end_draw = find_call_end(in_frame,
+                                   n_first_draw);
 
-        const auto decision   = decide_draw_here(pass_key,
-                                                 draw);
-        const bool is_pushed  = decision.is_pushed;
-        const bool is_skipped = (decision.draw_class == Analysis::Recipe::DrawClass::SKIPPED);
+        const auto decision = decide_call_here(in_frame,
+                                               n_first_draw,
+                                               n_end_draw);
 
-        if (is_pushed &&
-            is_skipped == false)
+        if (decision.is_pushed &&
+            decision.draw_class != Analysis::Recipe::DrawClass::SKIPPED)
         {
-            /* The calls of a draw start with its own call, unless the front end reports an earlier first call. */
-            const uint64_t first_call = (draw.first_call_index < draw.call_index) ? draw.first_call_index
-                                                                                  : draw.call_index;
+            const auto& first_draw = in_frame.draw_instance_vec.at(n_first_draw);
 
-            m_pushed_draw_by_first_call_map[first_call] = static_cast<uint32_t>(n_draw);
+            /* The calls of a draw start with its own call, unless the front end reports an earlier first call. */
+            const uint64_t first_call = (first_draw.first_call_index < first_draw.call_index) ? first_draw.first_call_index
+                                                                                              : first_draw.call_index;
+
+            m_pushed_draw_by_first_call_map[first_call] = static_cast<uint32_t>(n_end_draw - 1);
         }
     }
 }
 
 void Stereo::Replay::EngineDLL::StereoFrameExecutor::find_skipped_call_ranges(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame)
 {
+    size_t n_end_draw = 0;
+
     m_skipped_call_range_vec.clear();
 
-    for (const auto& draw : in_frame.draw_instance_vec)
+    for (size_t n_first_draw = 0;
+                n_first_draw < in_frame.draw_instance_vec.size();
+                n_first_draw = n_end_draw)
     {
-        const uint64_t pass_key   = in_frame.pass_key_vec.at(draw.pass_index);
-        const bool     is_skipped = (decide_draw_here(pass_key,
-                                                      draw).draw_class == Analysis::Recipe::DrawClass::SKIPPED);
+        n_end_draw = find_call_end(in_frame,
+                                   n_first_draw);
 
-        if (draw.first_call_index < draw.call_index &&
+        const auto& first_draw = in_frame.draw_instance_vec.at(n_first_draw);
+        const bool  is_skipped = (decide_call_here(in_frame,
+                                                   n_first_draw,
+                                                   n_end_draw).draw_class == Analysis::Recipe::DrawClass::SKIPPED);
+
+        if (first_draw.first_call_index < first_draw.call_index &&
             is_skipped)
         {
-            m_skipped_call_range_vec.push_back({draw.first_call_index,
-                                                draw.call_index - 1});
+            m_skipped_call_range_vec.push_back({first_draw.first_call_index,
+                                                first_draw.call_index - 1});
         }
     }
 }
@@ -1120,18 +1142,31 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::find_view_anchor_calls(cons
     {
         std::set<uint64_t> shared_anchor_set;
 
-        for (const auto& draw : in_frame.draw_instance_vec)
+        size_t n_end_draw = 0;
+
+        for (size_t n_first_draw = 0;
+                    n_first_draw < in_frame.draw_instance_vec.size();
+                    n_first_draw = n_end_draw)
         {
-            const uint64_t pass_key = in_frame.pass_key_vec.at(draw.pass_index);
+            n_end_draw = find_call_end(in_frame,
+                                       n_first_draw);
 
-            if (draw.view_anchor_call_index != UINT64_MAX)
+            const auto decision = decide_call_here(in_frame,
+                                                   n_first_draw,
+                                                   n_end_draw);
+
+            if (decision.draw_class == Analysis::Recipe::DrawClass::AFFECTED)
             {
-                const auto decision = decide_draw_here(pass_key,
-                                                       draw);
-
-                if (decision.draw_class == Analysis::Recipe::DrawClass::AFFECTED)
+                for (size_t n_draw = n_first_draw;
+                            n_draw < n_end_draw;
+                          ++n_draw)
                 {
-                    shared_anchor_set.insert(draw.view_anchor_call_index);
+                    const uint64_t anchor = in_frame.draw_instance_vec.at(n_draw).view_anchor_call_index;
+
+                    if (anchor != UINT64_MAX)
+                    {
+                        shared_anchor_set.insert(anchor);
+                    }
                 }
             }
         }
@@ -1149,44 +1184,60 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::find_view_anchor_calls(cons
         }
     }
 
-    for (const auto& draw : in_frame.draw_instance_vec)
     {
-        const uint64_t pass_key = in_frame.pass_key_vec.at(draw.pass_index);
+        size_t n_end_draw = 0;
 
-        const auto decision = decide_draw_here(pass_key,
-                                               draw);
-
-        /* A draw that is left out needs no camera. */
-        if (decision.draw_class == Analysis::Recipe::DrawClass::SKIPPED)
+        for (size_t n_first_draw = 0;
+                    n_first_draw < in_frame.draw_instance_vec.size();
+                    n_first_draw = n_end_draw)
         {
-            continue;
-        }
+            n_end_draw = find_call_end(in_frame,
+                                       n_first_draw);
 
-        /* A draw held at a fixed depth does not mind whether its camera is shifted: the shift is taken off for it (see remove_eye_shift()). */
-        if (decision.is_at_fixed_depth)
-        {
-            continue;
-        }
+            const auto decision = decide_call_here(in_frame,
+                                                   n_first_draw,
+                                                   n_end_draw);
 
-        const bool is_affected = (decision.draw_class == Analysis::Recipe::DrawClass::AFFECTED);
-
-        if (draw.view_anchor_call_index != UINT64_MAX)
-        {
-            if (is_affected)
+            /* A call that is left out needs no camera. */
+            if (decision.draw_class == Analysis::Recipe::DrawClass::SKIPPED)
             {
-                affected_anchor_set.insert(draw.view_anchor_call_index);
+                continue;
             }
-            else
+
+            /* A draw held at a fixed depth does not mind whether its camera is shifted: the shift is taken off for it (see remove_eye_shift()). */
+            if (decision.is_at_fixed_depth)
             {
-                unaffected_anchor_set.insert(draw.view_anchor_call_index);
+                continue;
             }
-        }
-        else
-        if (is_affected                                                                      &&
-            m_recipe_applier_ptr->get_view_anchor_shift().leaves_draws_without_anchor == false)
-        {
-            anchorless_draw_set.insert({pass_key,
-                                        draw.structure_key});
+
+            const bool is_affected = (decision.draw_class == Analysis::Recipe::DrawClass::AFFECTED);
+
+            for (size_t n_draw = n_first_draw;
+                        n_draw < n_end_draw;
+                      ++n_draw)
+            {
+                const auto&    draw     = in_frame.draw_instance_vec.at(n_draw);
+                const uint64_t pass_key = in_frame.pass_key_vec.at(draw.pass_index);
+
+                if (draw.view_anchor_call_index != UINT64_MAX)
+                {
+                    if (is_affected)
+                    {
+                        affected_anchor_set.insert(draw.view_anchor_call_index);
+                    }
+                    else
+                    {
+                        unaffected_anchor_set.insert(draw.view_anchor_call_index);
+                    }
+                }
+                else
+                if (is_affected                                                                      &&
+                    m_recipe_applier_ptr->get_view_anchor_shift().leaves_draws_without_anchor == false)
+                {
+                    anchorless_draw_set.insert({pass_key,
+                                                draw.structure_key});
+                }
+            }
         }
     }
 
@@ -1336,29 +1387,26 @@ const Analysis::APIDumpAnalysis::Viewport* Stereo::Replay::EngineDLL::StereoFram
 
 float Stereo::Replay::EngineDLL::StereoFrameExecutor::get_push_shift_pixels(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
                                                                             const Analysis::APIDumpAnalysis::DrawInstance&   in_draw,
+                                                                            const Analysis::Recipe::DrawDecision&            in_decision,
                                                                             const Analysis::Recipe::Eye&                     in_eye,
                                                                             const float&                                     in_viewport_width) const
 {
-    const uint64_t pass_key = in_frame.pass_key_vec.at(in_draw.pass_index);
-    float          result   = 0.0f;
+    float           result = 0.0f;
+    const DrawDepth depth  = get_draw_depth(in_frame.shape_key);
 
-    const auto      decision = decide_draw_here(pass_key,
-                                                in_draw);
-    const DrawDepth depth    = get_draw_depth(in_frame.shape_key);
-
-    if (decision.is_at_fixed_depth)
+    if (in_decision.is_at_fixed_depth)
     {
         result = Stereo::Core::PushShiftPlanner::plan_fixed_depth(*m_recipe_applier_ptr,
                                                                   in_eye,
-                                                                  decision.fixed_parallax,
+                                                                  in_decision.fixed_parallax,
                                                                   in_viewport_width,
                                                                   depth.eye_separation);
     }
     else
-    if (decision.is_pushed)
+    if (in_decision.is_pushed)
     {
         const float cover_parallax = m_recipe_applier_ptr->get_cover_push_parallax(in_draw.cover_key);
-        const bool  is_affected    = (decision.draw_class == Analysis::Recipe::DrawClass::AFFECTED);
+        const bool  is_affected    = (in_decision.draw_class == Analysis::Recipe::DrawClass::AFFECTED);
 
         result = Stereo::Core::PushShiftPlanner::plan(*m_recipe_applier_ptr,
                                                       in_eye,
@@ -1400,6 +1448,35 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::is_call_skipped(const uint6
     {
         result = true;
     }
+
+    return result;
+}
+
+Analysis::Recipe::DrawDecision Stereo::Replay::EngineDLL::StereoFrameExecutor::decide_call_here(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
+                                                                                                const size_t&                                    in_n_first_draw,
+                                                                                                const size_t&                                    in_n_end_draw) const
+{
+    Stereo::Core::CallDrawClassCombiner combiner;
+    Analysis::Recipe::DrawDecision      result;
+
+    for (size_t n_draw = in_n_first_draw;
+                n_draw < in_n_end_draw;
+              ++n_draw)
+    {
+        const auto& draw = in_frame.draw_instance_vec.at(n_draw);
+
+        /* The rest of the decision is that of the last draw, as in live playback. */
+        result = decide_draw_here(in_frame.pass_key_vec.at(draw.pass_index),
+                                  draw);
+
+        combiner.add(result.draw_class,
+                     result.is_pushed);
+    }
+
+    result.draw_class        = combiner.get_draw_class();
+    result.is_pushed         = combiner.is_pushed     ();
+    result.is_at_fixed_depth = (result.is_at_fixed_depth &&
+                                result.is_pushed);
 
     return result;
 }
@@ -1851,6 +1928,36 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::write_back_buffer(const std
 
             break;
         }
+    }
+
+    return result;
+}
+
+size_t Stereo::Replay::EngineDLL::StereoFrameExecutor::find_call_begin(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
+                                                                       const size_t&                                    in_n_draw)
+{
+    const uint64_t call_index = in_frame.draw_instance_vec.at(in_n_draw).call_index;
+    size_t         result     = in_n_draw;
+
+    while (result                                                   >  0 &&
+           in_frame.draw_instance_vec.at(result - 1).call_index == call_index)
+    {
+        result--;
+    }
+
+    return result;
+}
+
+size_t Stereo::Replay::EngineDLL::StereoFrameExecutor::find_call_end(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
+                                                                     const size_t&                                    in_n_first_draw)
+{
+    const uint64_t call_index = in_frame.draw_instance_vec.at(in_n_first_draw).call_index;
+    size_t         result     = in_n_first_draw + 1;
+
+    while (result                                           <  in_frame.draw_instance_vec.size() &&
+           in_frame.draw_instance_vec.at(result).call_index == call_index)
+    {
+        result++;
     }
 
     return result;

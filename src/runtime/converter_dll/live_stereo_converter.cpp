@@ -9,6 +9,7 @@
 #include "interception/hooks/D3D8/types.h"
 #include "stereo/session/session_environment.h"
 #include "live_stereo_converter.h"
+#include "stereo/core/call_draw_class_combiner.h"
 #include "environment_variable_reader.h"
 #include "own_call_scope.h"
 #include "scoped_tick_adder.h"
@@ -661,12 +662,8 @@ bool Stereo::ConverterDLL::LiveStereoConverter::on_gl_draws(Analysis::Recipe::Dr
                                                             bool*                        out_is_pushed_ptr,
                                                             std::vector<std::string>*    out_log_line_vec_ptr)
 {
-    /* The classes the draws have, one bit per class: this runs for every block of a live application, so it must not allocate. */
-    constexpr uint32_t AFFECTED_BIT   = 1u << static_cast<uint32_t>(Analysis::Recipe::DrawClass::AFFECTED);
-    constexpr uint32_t UNAFFECTED_BIT = 1u << static_cast<uint32_t>(Analysis::Recipe::DrawClass::UNAFFECTED);
-
-    uint32_t class_bits           = 0;
-    bool     is_every_draw_pushed = true;
+    /* This runs for every block of a live application: the combiner does not allocate. */
+    Stereo::Core::CallDrawClassCombiner combiner;
 
     for (const auto& draw_keys : m_live_state.call_analyzer.get_last_call_draw_key_vec() )
     {
@@ -674,24 +671,19 @@ bool Stereo::ConverterDLL::LiveStereoConverter::on_gl_draws(Analysis::Recipe::Dr
                                                                      draw_keys.cover_key,
                                                                      draw_keys.is_sampling_copied_color);
 
-        class_bits |= 1u << static_cast<uint32_t>(draw_class);
-
         count_draw(draw_class);
 
-        is_every_draw_pushed = is_every_draw_pushed &&
-                               m_live_state.core_ptr->get_is_last_draw_pushed();
+        combiner.add(draw_class,
+                     m_live_state.core_ptr->get_is_last_draw_pushed() );
     }
 
-    const bool has_draws        = (class_bits != 0);
-    const bool has_many_classes = ((class_bits & (class_bits - 1) ) != 0); /* more than one bit is set */
-
-    *out_is_pushed_ptr = (has_draws &&
-                          is_every_draw_pushed);
+    *out_draw_class_ptr = combiner.get_draw_class();
+    *out_is_pushed_ptr  = combiner.is_pushed     ();
 
     /* The driver makes all draws of a display list in one call, so they cannot be made for an eye one at a time. If the draws of a list do not all have the same
      * class, the first such list is logged and every one is counted.
      */
-    if (has_many_classes)
+    if (combiner.has_many_classes() )
     {
         if (m_live_state.n_mixed_class_calls == 0)
         {
@@ -701,22 +693,7 @@ bool Stereo::ConverterDLL::LiveStereoConverter::on_gl_draws(Analysis::Recipe::Dr
         m_live_state.n_mixed_class_calls++;
     }
 
-    /* The call is AFFECTED if any of its draws is. A list that contains a draw of the scene belongs to the scene. */
-    if ((class_bits & AFFECTED_BIT) != 0)
-    {
-        *out_draw_class_ptr = Analysis::Recipe::DrawClass::AFFECTED;
-    }
-    else
-    if ((class_bits & UNAFFECTED_BIT) != 0)
-    {
-        *out_draw_class_ptr = Analysis::Recipe::DrawClass::UNAFFECTED;
-    }
-    else
-    {
-        *out_draw_class_ptr = Analysis::Recipe::DrawClass::SKIPPED;
-    }
-
-    return has_draws;
+    return combiner.has_draws();
 }
 
 void Stereo::ConverterDLL::LiveStereoConverter::on_attribute_callback(APIInterceptor::APIFunction                in_api_func,

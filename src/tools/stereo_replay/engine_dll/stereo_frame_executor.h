@@ -154,8 +154,16 @@ namespace Stereo
                 /* Returns the sideways viewport shift in pixels (see PushShiftPlanner) for a viewport that is in_viewport_width wide; 0 if the draw is not pushed. */
                 float get_push_shift_pixels(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
                                             const Analysis::APIDumpAnalysis::DrawInstance&   in_draw,
+                                            const Analysis::Recipe::DrawDecision&            in_decision,
                                             const Analysis::Recipe::Eye&                     in_eye,
                                             const float&                                     in_viewport_width) const;
+
+                /* What is made of the call whose draws are given (see CallDrawClassCombiner): the class and the push of the call, the rest as of
+                 * its last draw.
+                 */
+                Analysis::Recipe::DrawDecision decide_call_here(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
+                                                                const size_t&                                    in_n_first_draw,
+                                                                const size_t&                                    in_n_end_draw) const;
 
                 /* RecipeApplier::decide_draw() adjusted for the variant (draws it leaves out are skipped). A draw sharing its camera with an
                  * affected draw cannot stay unshifted because of its cover key (see find_view_anchor_calls()).
@@ -199,6 +207,12 @@ namespace Stereo
                 void set_executors_n_executions(const uint32_t& in_n_executions);
 
                 bool write_back_buffer(const std::vector<uint8_t>& in_pixel_u8_vec);
+
+                /* The draws that a call makes are the ones from find_call_begin() of any of them up to, not including, find_call_end() of the first. */
+                static size_t find_call_begin(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
+                                              const size_t&                                    in_n_draw);
+                static size_t find_call_end  (const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
+                                              const size_t&                                    in_n_first_draw);
 
                 std::array<float, 16>                                                  m_block_projection_f32mat; /* read at the glBegin of the current block */
                 uint64_t                                                               m_boundary_timestamp_qpc; /* of the call that ended the current frame; 0: it has not ended */

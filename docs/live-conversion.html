@@ -411,7 +411,7 @@
   <li><code>LiveCallAnalyzer</code> follows the OpenGL and WGL calls and both <code>SwapBuffers</code> (the one of GDI32 ends a frame like the one of WGL).</li>
   <li>It takes <code>glCallList</code>, <code>glDrawArrays</code>, <code>glDrawElements</code> and <code>glEnd</code> as the calls that draw.</li>
   <li>A call can make several draws (a list), so the model builder keeps the cover key and the signature key of each draw that the last call made (<code>get_call_draw_key_vec</code>), and the converter asks <code>RecipeStereoPlanner</code> about each one.</li>
-  <li>A call counts as affected if any of its draws is, else as unaffected if any is, else as skipped. A list that mixes classes is counted and told in the log, since the driver makes all draws of a list in one call.</li>
+  <li>A call counts as affected if any of its draws is, else as unaffected if any is, else as skipped. It is pushed only if every one of them is (<code>CallDrawClassCombiner</code>, which the replay uses too). A list that mixes classes is counted and told in the log, since the driver makes all draws of a list in one call.</li>
 </ul>
 
 <h3>The eyes</h3>
