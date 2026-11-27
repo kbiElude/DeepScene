@@ -161,6 +161,26 @@ void Stereo::ConverterDLL::LiveCallAnalyzer::analyze(const Capture::APIDumpLoade
     }
 }
 
+void Stereo::ConverterDLL::LiveCallAnalyzer::discard_unfinished_calls(const APIInterceptor::APIFunction& in_function)
+{
+    auto* pending_calls_ptr = get_pending_calls_ptr();
+
+    for (size_t n_call = pending_calls_ptr->n_calls;
+                n_call > 0;
+              --n_call)
+    {
+        if (pending_calls_ptr->call_vec.at(n_call - 1).func == in_function)
+        {
+            /* Move the call behind the active ones. It keeps its vectors for reuse. */
+            std::rotate(pending_calls_ptr->call_vec.begin() + static_cast<std::ptrdiff_t>(n_call - 1),
+                        pending_calls_ptr->call_vec.begin() + static_cast<std::ptrdiff_t>(n_call),
+                        pending_calls_ptr->call_vec.begin() + static_cast<std::ptrdiff_t>(pending_calls_ptr->n_calls) );
+
+            pending_calls_ptr->n_calls--;
+        }
+    }
+}
+
 void Stereo::ConverterDLL::LiveCallAnalyzer::fill_call(const APIInterceptor::APIFunction&         in_function,
                                                        const uint32_t&                            in_n_arguments,
                                                        const APIInterceptor::APIFunctionArgument* in_arguments_ptr,

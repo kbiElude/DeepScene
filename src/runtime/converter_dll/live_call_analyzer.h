@@ -37,6 +37,9 @@ namespace Stereo
              * before the call that ends the block is analysed. */
             void add_block_vertices(const uint32_t& in_n_vertices);
 
+            /* Forgets the calls of this function that the calling thread began and did not finish. */
+            void discard_unfinished_calls(const APIInterceptor::APIFunction& in_function);
+
             /* Returns a data chunk of the last analysed call (taken out of the interceptor). Returns false if there is no such chunk.
              * Valid until the next call is analysed. */
             bool get_last_call_chunk(const uint32_t& in_chunk_id,

@@ -60,6 +60,11 @@ namespace Stereo
             /* Called when a frame of the application ends. Counts the frame, adds the statistics to the log from time to time and reads the settings from the viewer. */
             void count_frame(std::vector<std::string>* out_log_line_vec_ptr);
 
+            /* The lock of the converter, for a call that the application made. A GetDC gets it only if it is free (see owns_lock()); every other
+             * call waits for it.
+             */
+            std::unique_lock<Utils::Parallel::SrwMutex> lock_state_for_call(const APIInterceptor::APIFunction& in_api_func);
+
             /* Returns the statistics line that is written to the log every few frames. */
             std::string make_statistics_line() const;
 

@@ -496,6 +496,26 @@ std::unique_ptr<Stereo::ConverterDLL::LiveStereoConverter> Stereo::ConverterDLL:
     return result_ptr;
 }
 
+std::unique_lock<Utils::Parallel::SrwMutex> Stereo::ConverterDLL::LiveStereoConverter::lock_state_for_call(const APIInterceptor::APIFunction& in_api_func)
+{
+    std::unique_lock<Utils::Parallel::SrwMutex> result;
+
+    /* A graphics driver calls GetDC from threads of its own while a thread of the application, which holds the lock, waits for the driver.
+     * Waiting for the lock would then never end.
+     */
+    if (in_api_func == APIInterceptor::APIFUNCTION_USER32_GETDC)
+    {
+        result = std::unique_lock<Utils::Parallel::SrwMutex>(m_live_state.mutex,
+                                                             std::try_to_lock);
+    }
+    else
+    {
+        result = std::unique_lock<Utils::Parallel::SrwMutex>(m_live_state.mutex);
+    }
+
+    return result;
+}
+
 std::string Stereo::ConverterDLL::LiveStereoConverter::make_statistics_line() const
 {
     /* The application uses one API, so only one of the two renderers has twins. */
@@ -698,11 +718,17 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_post_callback(APIInterceptor:
                                                                  const APIInterceptor::APIFunctionArgument* in_arguments_out_ptr,
                                                                  const APIInterceptor::APIFunctionArgument* in_returned_value_ptr)
 {
-    auto* this_ptr = static_cast<LiveStereoConverter*>(in_user_arg_ptr);
+    auto*      this_ptr    = static_cast<LiveStereoConverter*>(in_user_arg_ptr);
+    const bool is_own_call = OwnCallScope::is_active();
 
-    if (OwnCallScope::is_active() == false)
+    if (is_own_call == false)
     {
-        std::lock_guard<Utils::Parallel::SrwMutex> lock(this_ptr->m_live_state.mutex);
+        const std::unique_lock<Utils::Parallel::SrwMutex> lock = this_ptr->lock_state_for_call(in_api_func);
+
+        if (lock.owns_lock() == false)
+        {
+            goto end;
+        }
 
         uint64_t shape_key = 0;
 
@@ -877,8 +903,6 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_post_callback(APIInterceptor:
     /* After a present, the application makes the next frame when the screen wants it, as reported by the viewer (if it reports it). This runs outside the
      * lock of the converter because the wait can last a whole frame.
      */
-    const bool is_own_call = OwnCallScope::is_active();
-
     if (is_own_call == false                                                     &&
         in_api_func == APIInterceptor::APIFUNCTION_D3D8_IDIRECT3DDEVICE8_PRESENT)
     {
@@ -910,6 +934,9 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_post_callback(APIInterceptor:
             this_ptr->m_d3d7_paced_frame_publisher_ptr->wait_for_pace();
         }
     }
+
+end:
+    return;
 }
 
 void Stereo::ConverterDLL::LiveStereoConverter::on_pre(const APIInterceptor::APIFunction&         in_api_func,
@@ -925,7 +952,18 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_pre(const APIInterceptor::API
     void*                    right_surface_ptr = nullptr;
 
     {
-        std::lock_guard<Utils::Parallel::SrwMutex> lock(m_live_state.mutex);
+        const std::unique_lock<Utils::Parallel::SrwMutex> lock = lock_state_for_call(in_api_func);
+
+        if (lock.owns_lock() == false)
+        {
+            goto end;
+        }
+
+        /* A GetDC whose end found the lock taken leaves its beginning behind. */
+        if (in_api_func == APIInterceptor::APIFUNCTION_USER32_GETDC)
+        {
+            m_live_state.call_analyzer.discard_unfinished_calls(in_api_func);
+        }
 
         const auto api_group = Capture::APIDumpLoader::get_api_group(in_api_func);
         const bool is_d3d8   = (api_group == Capture::APIDumpLoader::APIGroup::D3D8);
@@ -1130,6 +1168,9 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_pre(const APIInterceptor::API
                                                 nullptr, /* in_left_surface_ptr */
                                                 right_surface_ptr);
     }
+
+end:
+    return;
 }
 
 void Stereo::ConverterDLL::LiveStereoConverter::on_pre_callback(APIInterceptor::APIFunction                in_api_func,

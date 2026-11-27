@@ -160,6 +160,9 @@
 <tr><td>Direct3D 7</td><td>No thread. The program's own thread locks the surfaces and copies the rows into the channel, converted to B, G, R of 8 bits. The images are small.</td></tr>
 </table>
 
+<h3>One lock</h3>
+<p>The converter handles one call at a time, under a lock. <code>GetDC</code> is the exception: a graphics driver calls it from threads of its own while a thread of the program, which holds the lock, waits for the driver. A <code>GetDC</code> that finds the lock taken therefore goes to Windows without the converter seeing it.</p>
+
 <h2 id="resolution">Resolution</h2>
 <p>A program that asks for a back buffer of 800 × 600 gives a small picture in a headset. The converter therefore renders it larger, at the resolution of the headset.</p>
 
