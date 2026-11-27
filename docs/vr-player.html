@@ -187,6 +187,16 @@
 <tr><td>The window of the presenter is closed, or the user takes the program out of the headset, or the runtime ends the session</td><td>The session ends, and the job takes the launcher and the program with it.</td></tr>
 </table>
 
+<h3>A program that hangs at its end</h3>
+<p>Some programs hang when they are over, and the session would never end. For such a program the catalog says when it is ended:</p>
+<pre><code>"terminate_when_stalled": { "after_seconds": 300, "no_frames_seconds": 5 }</code></pre>
+<table>
+<tr><th>Condition (both must hold)</th><th>What it protects</th></tr>
+<tr><td><code>after_seconds</code> have passed since the first frame</td><td>A pause earlier in the program, and its loading and setup dialog.</td></tr>
+<tr><td>No new frame has come for <code>no_frames_seconds</code></td><td>A program that is still running, however slowly.</td></tr>
+</table>
+<p>The launcher watches the frames of the channel (<code>StalledApplicationDetector</code>) and ends the program. Both limits are in seconds, so they do not depend on how fast the PC draws. The session then ends as it does when a program exits. Without a presenter no frame reaches the channel, and nothing is ended.</p>
+
 <h2 id="pieces">Pieces</h2>
 <figure>
 <svg viewBox="0 0 900 300" role="img" aria-label="VR player and viewer components">

@@ -107,6 +107,7 @@
       "title": "we cell by Kewlers (2004)",
       "launch_button": "Run",
       "untick_checkboxes": ["Fullscreen", "VSync"],
+      "terminate_when_stalled": { "after_seconds": 300, "no_frames_seconds": 5 },
       "recipe": "recipes/we_cell.json",
       "thumbnail": "https://content.pouet.net/files/screenshots/00013/00013028.jpg",
       "executable": "we_cell/we_cell.exe",

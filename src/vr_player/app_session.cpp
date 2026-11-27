@@ -91,6 +91,14 @@ std::string VRPlayer::AppSession::get_command_line(const SessionRequest& in_requ
                   quote_argument(untick_checkbox_text);
     }
 
+    if (in_request.stall_termination.after_n_seconds != 0)
+    {
+        result += " --terminate-stalled-after "                                             +
+                  std::to_string(in_request.stall_termination.after_n_seconds)              +
+                  " --stalled-seconds "                                                     +
+                  std::to_string(in_request.stall_termination.no_frames_n_seconds);
+    }
+
     if (in_request.working_directory.empty() == false)
     {
         result += " --working-directory "                      +
@@ -289,6 +297,7 @@ bool VRPlayer::AppSession::start(const VRPlayer::AppCatalog::AppEntry& in_app,
                                                                                                                                   : "\\StereoLauncher_x64.exe");
     request.recipe_path          = in_app.recipe_path;
     request.session_id           = std::to_string(::GetCurrentProcessId() ) + "-" + std::to_string(::GetTickCount64() );
+    request.stall_termination    = in_app.stall_termination;
     request.title                = in_app.name;
     request.untick_checkbox_text_vec = in_app.untick_checkbox_text_vec;
     request.use_headset          = in_use_headset;

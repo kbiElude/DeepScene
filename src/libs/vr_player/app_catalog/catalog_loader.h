@@ -17,6 +17,10 @@
  *         "launch_button": "Launch",                 (optional) button in the first dialog, pressed by the launcher
  *         "untick_checkboxes": ["Fullscreen"],       (optional) checkboxes in that dialog, unticked before the button is pressed
  *         "unavailable_reason": "...",               (optional) why the application cannot be started
+ *         "terminate_when_stalled": {                (optional) for a program that hangs at its end; it is ended when both hold:
+ *           "after_seconds": 300,                    this long has passed since its first frame
+ *           "no_frames_seconds": 5                   and no new frame has come for this long
+ *         },
  *         "download": {                              (optional) source if the executable is missing:
  *           "urls": ["https://..."],                 https only; tried in order until one works
  *           "sha256": "...",                         hex SHA-256 of the zip archive; a different hash is refused
@@ -79,6 +83,10 @@ namespace VRPlayer
                                                   const std::string&                   in_path,
                                                   uint64_t*                            out_number_ptr,
                                                   std::string*                         out_error_ptr);
+            static bool        parse_stall_termination(const Utils::Json::JsonValue&   in_termination,
+                                                       const std::string&              in_path,
+                                                       StallTermination*               out_termination_ptr,
+                                                       std::string*                    out_error_ptr);
             static bool        parse_string      (const Utils::Json::JsonValue&        in_object,
                                                   const std::string&                   in_key,
                                                   const bool&                          in_is_required,

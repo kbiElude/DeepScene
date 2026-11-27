@@ -137,3 +137,36 @@ TEST(StereoLauncherCommandLineTest, WhatIsNotRightIsRefused)
     EXPECT_NE   (error.find("More than one"),
                  std::string::npos);
 }
+
+TEST(StereoLauncherCommandLineTest, TheTimesAfterWhichAStalledApplicationIsEndedAreReadTogetherAndNeedAWait)
+{
+    std::string               error;
+    Stereo::Launcher::Options options;
+
+    ASSERT_TRUE(Stereo::Launcher::CommandLine::parse({"--session", "s", "--recipe", "r.json", "--terminate-stalled-after", "300", "--stalled-seconds", "5", "--wait", "demo.exe"},
+                                                     &options,
+                                                     &error) ) << error;
+
+    EXPECT_EQ(options.stall_after_n_seconds,
+              300u);
+    EXPECT_EQ(options.stall_no_frames_n_seconds,
+              5u);
+
+    for (const auto& argument_vec : {std::vector<std::string>{"--terminate-stalled-after", "300", "--wait"},
+                                     std::vector<std::string>{"--stalled-seconds", "5", "--wait"},
+                                     std::vector<std::string>{"--terminate-stalled-after", "300", "--stalled-seconds", "5"},
+                                     std::vector<std::string>{"--terminate-stalled-after", "0", "--stalled-seconds", "5", "--wait"},
+                                     std::vector<std::string>{"--terminate-stalled-after", "-5", "--stalled-seconds", "5", "--wait"},
+                                     std::vector<std::string>{"--terminate-stalled-after", "300", "--stalled-seconds", "5s", "--wait"}})
+    {
+        std::vector<std::string> all_argument_vec = {"--session", "s", "--recipe", "r.json", "demo.exe"};
+
+        all_argument_vec.insert(all_argument_vec.end(),
+                                argument_vec.begin(),
+                                argument_vec.end  () );
+
+        EXPECT_FALSE(Stereo::Launcher::CommandLine::parse(all_argument_vec,
+                                                         &options,
+                                                         &error) ) << argument_vec.at(1);
+    }
+}

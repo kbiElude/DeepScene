@@ -272,6 +272,7 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_app(const Utils::Json::JsonValue
                                                                           "id",
                                                                           "launch_button",
                                                                           "recipe",
+                                                                          "terminate_when_stalled",
                                                                           "thumbnail",
                                                                           "title",
                                                                           "unavailable_reason",
@@ -416,6 +417,21 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_app(const Utils::Json::JsonValue
 
     out_app_ptr->executable_path   = resolve_path(in_base_directory,
                                                   executable);
+
+    {
+        const auto* termination_ptr = in_app.find_ptr("terminate_when_stalled");
+
+        if (termination_ptr != nullptr)
+        {
+            if (parse_stall_termination(*termination_ptr,
+                                        in_path + ".terminate_when_stalled",
+                                       &out_app_ptr->stall_termination,
+                                        out_error_ptr) == false)
+            {
+                goto end;
+            }
+        }
+    }
 
     {
         const auto* download_ptr = in_app.find_ptr("download");
@@ -666,6 +682,73 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_number(const Utils::Json::JsonVa
 
     *out_number_ptr = static_cast<uint64_t>(value_ptr->number_value);
     result          = true;
+
+end:
+    return result;
+}
+
+bool VRPlayer::AppCatalog::CatalogLoader::parse_stall_termination(const Utils::Json::JsonValue& in_termination,
+                                                                  const std::string&            in_path,
+                                                                  StallTermination*             out_termination_ptr,
+                                                                  std::string*                  out_error_ptr)
+{
+    constexpr double N_SECONDS_MAX = 86400.0;
+
+    bool result = false;
+
+    if (in_termination.type != Utils::Json::JsonValueType::OBJECT)
+    {
+        *out_error_ptr = in_path                +
+                         ": expected an object";
+
+        goto end;
+    }
+
+    {
+        const std::string* unknown_key_ptr = in_termination.find_unknown_key_ptr({"after_seconds",
+                                                                                  "no_frames_seconds"});
+
+        if (unknown_key_ptr != nullptr)
+        {
+            *out_error_ptr = in_path              +
+                             ": unknown field \"" +
+                             *unknown_key_ptr     +
+                             "\"";
+
+            goto end;
+        }
+    }
+
+    result = true;
+
+    for (const auto& field : {std::make_pair("after_seconds",
+                                             &out_termination_ptr->after_n_seconds),
+                              std::make_pair("no_frames_seconds",
+                                             &out_termination_ptr->no_frames_n_seconds)})
+    {
+        if (result)
+        {
+            const auto* value_ptr = in_termination.find_ptr(field.first);
+
+            if (value_ptr               == nullptr                                                            ||
+                value_ptr->type         != Utils::Json::JsonValueType::NUMBER                                 ||
+                value_ptr->number_value <  1.0                                                                ||
+                value_ptr->number_value >  N_SECONDS_MAX                                                      ||
+                value_ptr->number_value != static_cast<double>(static_cast<uint32_t>(value_ptr->number_value) ) )
+            {
+                *out_error_ptr = in_path                                                +
+                                 "."                                                    +
+                                 field.first                                            +
+                                 ": expected a whole number of seconds, from 1 to 86400";
+
+                result = false;
+            }
+            else
+            {
+                *field.second = static_cast<uint32_t>(value_ptr->number_value);
+            }
+        }
+    }
 
 end:
     return result;

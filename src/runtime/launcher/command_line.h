@@ -22,6 +22,11 @@ namespace Stereo
                               std::string*                    out_error_ptr);
 
             static const char* get_usage_ptr();
+
+        private:
+            /* Reads a whole number of seconds, from 1 to 86400; false if the text is not one. */
+            static bool parse_seconds(const std::string& in_text,
+                                      uint32_t*          out_n_seconds_ptr);
         };
     }
 }

@@ -3,10 +3,11 @@
  * This code is licensed under MIT license (see LICENSE.txt for details)
  */
 #include "command_line.h"
+#include <stdlib.h>
 
 const char* Stereo::Launcher::CommandLine::get_usage_ptr()
 {
-    return "Usage: StereoLauncher --recipe file.json --session id [--arguments \"text\"] [--click-button \"text\"] [--working-directory dir] [--log] [--wait] application.exe\n"
+    return "Usage: StereoLauncher --recipe file.json --session id [--arguments \"text\"] [--click-button \"text\"] [--working-directory dir] [--log] [--wait [--terminate-stalled-after n --stalled-seconds n]] application.exe\n"
            "Starts the application with the stereo converter in it. The launcher has to be of the architecture of the application:\n"
            "StereoLauncher_x86.exe for a 32-bit one, StereoLauncher_x64.exe for a 64-bit one.\n"
            "\n"
@@ -21,7 +22,10 @@ const char* Stereo::Launcher::CommandLine::get_usage_ptr()
            "  --working-directory dir   where the application runs (the current directory by default)\n"
            "  --log                     the converter writes a log of what it does (see SessionEnvironment::get_log_path());\n"
            "                            without it, only why it stops the application is written\n"
-           "  --wait                    does not return until the application exits\n";
+           "  --wait                    does not return until the application exits\n"
+           "  --terminate-stalled-after n\n"
+           "  --stalled-seconds n       ends the application once n seconds have passed since its first frame and no new frame has come\n"
+           "                            for the other n seconds, for an application that hangs at its end; both are needed, with --wait\n";
 }
 
 bool Stereo::Launcher::CommandLine::parse(const std::vector<std::string>& in_argument_vec,
@@ -49,11 +53,13 @@ bool Stereo::Launcher::CommandLine::parse(const std::vector<std::string>& in_arg
             out_options_ptr->is_logging = true;
         }
         else
-        if (argument == "--arguments"         ||
-            argument == "--click-button"      ||
-            argument == "--recipe"            ||
-            argument == "--session"           ||
-            argument == "--untick-checkbox"   ||
+        if (argument == "--arguments"               ||
+            argument == "--click-button"            ||
+            argument == "--recipe"                  ||
+            argument == "--session"                 ||
+            argument == "--stalled-seconds"         ||
+            argument == "--terminate-stalled-after" ||
+            argument == "--untick-checkbox"         ||
             argument == "--working-directory")
         {
             if (has_next == false)
@@ -88,6 +94,21 @@ bool Stereo::Launcher::CommandLine::parse(const std::vector<std::string>& in_arg
             if (argument == "--untick-checkbox")
             {
                 out_options_ptr->untick_checkbox_text_vec.push_back(value);
+            }
+            else
+            if (argument == "--stalled-seconds"         ||
+                argument == "--terminate-stalled-after")
+            {
+                uint32_t& n_seconds_ref = (argument == "--stalled-seconds") ? out_options_ptr->stall_no_frames_n_seconds
+                                                                            : out_options_ptr->stall_after_n_seconds;
+
+                if (parse_seconds(value,
+                                 &n_seconds_ref) == false)
+                {
+                    *out_error_ptr = argument + " needs a whole number of seconds, from 1 to 86400";
+
+                    goto end;
+                }
             }
             else
             {
@@ -136,8 +157,47 @@ bool Stereo::Launcher::CommandLine::parse(const std::vector<std::string>& in_arg
         goto end;
     }
 
+    if ( (out_options_ptr->stall_after_n_seconds == 0) != (out_options_ptr->stall_no_frames_n_seconds == 0) )
+    {
+        *out_error_ptr = "--terminate-stalled-after and --stalled-seconds are given together";
+
+        goto end;
+    }
+
+    if (out_options_ptr->stall_after_n_seconds != 0     &&
+        out_options_ptr->should_wait           == false)
+    {
+        *out_error_ptr = "--terminate-stalled-after needs --wait";
+
+        goto end;
+    }
+
     result = true;
 
 end:
+    return result;
+}
+
+bool Stereo::Launcher::CommandLine::parse_seconds(const std::string& in_text,
+                                                  uint32_t*          out_n_seconds_ptr)
+{
+    constexpr unsigned long N_SECONDS_MAX = 86400;
+
+    char* end_ptr = nullptr;
+    bool  result  = false;
+
+    const unsigned long value = ::strtoul(in_text.c_str(),
+                                         &end_ptr,
+                                          10); /* base */
+
+    if (in_text.find_first_not_of("0123456789") == std::string::npos &&
+        in_text.empty()                         == false             &&
+        value                                   >= 1                 &&
+        value                                   <= N_SECONDS_MAX)
+    {
+        *out_n_seconds_ptr = static_cast<uint32_t>(value);
+        result             = true;
+    }
+
     return result;
 }

@@ -9,6 +9,7 @@
 #define APPCATALOG_TYPES_H
 
 #include "vr_player/app_installer/types.h"
+#include <stdint.h>
 #include <string>
 #include <vector>
 
@@ -16,6 +17,15 @@ namespace VRPlayer
 {
     namespace AppCatalog
     {
+        /* For an application that is known to hang at its end: it is ended once at least after_n_seconds have passed since its first frame
+         * and no new frame has come for no_frames_n_seconds. Both are 0 for an application that is left alone.
+         */
+        struct StallTermination
+        {
+            uint32_t after_n_seconds     = 0;
+            uint32_t no_frames_n_seconds = 0;
+        };
+
         struct AppEntry
         {
             std::string                         arguments;                  /* command line arguments of the application                                        */
@@ -28,6 +38,7 @@ namespace VRPlayer
             std::string                         name;                       /* the displayed name: the title, else the name of the recipe target, else the id */
             float                               overlay_parallax   = 0.0f;  /* from the comfort section of the recipe: how far overlays may be pushed toward the viewer; 0 if the recipe gives no amount, which means the application wants none */
             std::string                         recipe_path;                /* absolute                                                                         */
+            StallTermination                    stall_termination;          /* see StallTermination                                                             */
             std::string                         thumbnail_path;             /* where the picture of the application is kept once it is downloaded; empty if the catalog gives no address */
             std::string                         thumbnail_url;              /* https address of the picture; empty if there is none                             */
             std::string                         unavailable_reason;         /* empty if the application can be launched                                         */

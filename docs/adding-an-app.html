@@ -363,6 +363,7 @@ runtime\StereoLauncher_x86.exe --recipe my_demo.json --session test --log --wait
 <tr><td><code>--click-button "text"</code>, <code>--untick-checkbox "text"</code></td><td>For the dialog that a program shows before it starts: untick the checkboxes (the option once for each), press the button (not looking at case or at <code>&amp;</code>); given up after a minute. A checkbox needs the button. The catalog's <code>launch_button</code> and <code>untick_checkboxes</code> are these.</td></tr>
 <tr><td><code>--log</code></td><td>The converter writes a session log; without it, only why it stops the application is written.</td></tr>
 <tr><td><code>--wait</code></td><td>Does not return until the application exits, and then prints its exit code (and, with <code>--log</code>, the summary).</td></tr>
+<tr><td><code>--terminate-stalled-after n</code>, <code>--stalled-seconds n</code></td><td>With <code>--wait</code>, both together: end an application that hangs at its end. The catalog's <code>terminate_when_stalled</code> is these.</td></tr>
 <tr><td>Exit code</td><td>0 done, 1 bad arguments, 2 the program or the converter or the recipe cannot be used, 3 (with <code>--wait</code>) the converter stopped the application and the log says why. The launcher has to be of the architecture of the application.</td></tr>
 </table>
 
@@ -443,6 +444,7 @@ runtime\StereoLauncher_x86.exe --recipe my_demo.json --session test --log --wait
 <tr><td><code>launch_button</code></td><td>no</td><td>The text of a button in the dialog that the program shows first. The launcher presses it for the user, and waits up to a minute for it.</td></tr>
 <tr><td><code>untick_checkboxes</code></td><td>no</td><td>A list of the texts of checkboxes in that dialog, which the launcher unticks just before it presses the button. Needs <code>launch_button</code>. A program that asks to run full screen would otherwise change the screen resolution and cover the window that shows the images, and one that waits for the vertical sync of the monitor cannot keep the pace of a headset.</td></tr>
 <tr><td><code>thumbnail</code></td><td>no</td><td>The <code>https</code> address of a picture of the program, shown on its card. It is fetched once into <code>apps/thumbnails/</code> and kept. A page of the program on scene.org has one, credited to pouët.net; the window says so at the bottom of the list.</td></tr>
+<tr><td><code>terminate_when_stalled</code></td><td>no</td><td>Only for a program that hangs at its end: <code>{ "after_seconds": 300, "no_frames_seconds": 5 }</code>. It is ended when <code>after_seconds</code> have passed since its first frame and no new frame has come for <code>no_frames_seconds</code> (both whole, 1 to 86400). Take <code>after_seconds</code> a little shorter than a full run (see <a href="vr-player.html#launch">VR player</a>).</td></tr>
 <tr><td><code>unavailable_reason</code></td><td>no</td><td>Why the player cannot start the program although the recipe is there. The entry is listed with this reason.</td></tr>
 <tr><td><code>download</code></td><td>no</td><td>Where the program comes from when it is not there (below).</td></tr>
 </table>

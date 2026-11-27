@@ -567,3 +567,35 @@ TEST_F(CatalogLoaderTest, TheApplicationsAreListedByNameWhateverTheOrderOfTheFil
     EXPECT_EQ(m_catalog.app_vec.at(3).id,
               "a_app");
 }
+
+TEST_F(CatalogLoaderTest, TheCatalogCanSayWhenAnApplicationThatHangsIsEnded)
+{
+    ASSERT_TRUE(parse(get_text(", \"terminate_when_stalled\": {\"after_seconds\": 300, \"no_frames_seconds\": 5}") ) ) << m_error;
+
+    EXPECT_EQ(m_catalog.app_vec.at(0).stall_termination.after_n_seconds,
+              300u);
+    EXPECT_EQ(m_catalog.app_vec.at(0).stall_termination.no_frames_n_seconds,
+              5u);
+
+    ASSERT_TRUE(parse(get_text("") ) ) << m_error;
+
+    EXPECT_EQ(m_catalog.app_vec.at(0).stall_termination.after_n_seconds,
+              0u);
+}
+
+TEST_F(CatalogLoaderTest, ATerminationThatLacksATimeOrHasAWrongOneIsRefused)
+{
+    for (const char* value_ptr : {"5",
+                                  "{}",
+                                  "{\"after_seconds\": 300}",
+                                  "{\"no_frames_seconds\": 5}",
+                                  "{\"after_seconds\": 0, \"no_frames_seconds\": 5}",
+                                  "{\"after_seconds\": 300, \"no_frames_seconds\": 1.5}",
+                                  "{\"after_seconds\": 300, \"no_frames_seconds\": 90000}",
+                                  "{\"after_seconds\": 300, \"no_frames_seconds\": 5, \"frames\": 1}"})
+    {
+        EXPECT_FALSE(parse(get_text(std::string(", \"terminate_when_stalled\": ") + value_ptr) ) ) << value_ptr;
+        EXPECT_NE   (m_error.find("terminate_when_stalled"),
+                     std::string::npos) << m_error;
+    }
+}

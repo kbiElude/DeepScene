@@ -29,6 +29,7 @@ namespace VRPlayer
         bool        pace_to_headset     = true;  /* the application renders one frame per headset frame         */
         std::string recipe_path;
         std::string session_id;
+        VRPlayer::AppCatalog::StallTermination stall_termination; /* when the launcher ends an application that hangs (see StallTermination) */
         std::string title;              /* title of the window that shows the images                             */
         std::vector<std::string> untick_checkbox_text_vec; /* texts of checkboxes in the same dialog, which the launcher unticks */
         bool        use_headset         = false; /* the window also shows them in the headset, if there is one   */

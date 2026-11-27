@@ -34,6 +34,7 @@ if (DEMOVRPLAYER_BUILD_TESTS)
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/launcher/button_clicker.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/launcher/command_line.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/launcher/log_summarizer.cpp"
+                                     "${DemoVRPlayer_SOURCE_DIR}/src/runtime/launcher/stalled_application_detector.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/presenter/command_line.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/tools/stereo_replay/inspector/command_line.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/tools/stereo_replay/inspector/contact_sheet_frame_picker.cpp"

@@ -54,6 +54,8 @@ namespace Stereo
             std::string recipe_path;
             std::string session_id;
             bool        should_wait         = false; /* wait until the application exits                  */
+            uint32_t    stall_after_n_seconds     = 0; /* end a stalled application this long after its first frame, or later; 0: never end it */
+            uint32_t    stall_no_frames_n_seconds = 0; /* the application has stalled when no new frame has come for this long                  */
             std::vector<std::string> untick_checkbox_text_vec; /* texts of checkboxes in the same window, which are unticked before the button is pressed */
             std::string working_directory;  /* empty: the directory of the launcher                       */
         };

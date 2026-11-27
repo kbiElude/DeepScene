@@ -11,9 +11,12 @@
 #include "button_clicker.h"
 #include "command_line.h"
 #include "log_summarizer.h"
+#include "stalled_application_detector.h"
+#include "stereo/transport/frame_channel.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <vector>
 #include <Windows.h>
@@ -29,6 +32,8 @@ namespace Stereo
         bool                     is_file                     (const std::string&              in_path);
         std::vector<std::string> read_log_lines              (const std::string&              in_session_id);
         int                      run                         (const std::vector<std::string>& in_argument_vec);
+        void                     wait_for_application        (const HANDLE&                   in_process,
+                                                              const Options&                  in_options);
     }
 }
 
@@ -297,10 +302,10 @@ int Stereo::Launcher::run(const std::vector<std::string>& in_argument_vec)
     {
         DWORD exit_code = 0;
 
-        ::WaitForSingleObject(process_info.hProcess,
-                              INFINITE);
-        ::GetExitCodeProcess (process_info.hProcess,
-                             &exit_code);
+        wait_for_application(process_info.hProcess,
+                             options);
+        ::GetExitCodeProcess(process_info.hProcess,
+                            &exit_code);
 
         fprintf(stdout,
                 "[*] The application exited with code %lu.\n",
@@ -340,6 +345,68 @@ int Stereo::Launcher::run(const std::vector<std::string>& in_argument_vec)
 
 end:
     return static_cast<int>(result);
+}
+
+void Stereo::Launcher::wait_for_application(const HANDLE&  in_process,
+                                            const Options& in_options)
+{
+    constexpr DWORD POLL_N_MILLISECONDS = 500;
+
+    std::unique_ptr<Stereo::Transport::FrameChannel> channel_ptr;
+    std::string                                      error;
+
+    if (in_options.stall_after_n_seconds != 0)
+    {
+        channel_ptr = Stereo::Transport::FrameChannel::open_ptr(in_options.session_id,
+                                                               &error);
+
+        if (channel_ptr == nullptr)
+        {
+            fprintf(stdout,
+                    "[!] The application is not ended if it stalls: %s\n",
+                    error.c_str() );
+            fflush (stdout);
+        }
+    }
+
+    if (channel_ptr != nullptr)
+    {
+        StalledApplicationDetector detector   (in_options.stall_after_n_seconds,
+                                               in_options.stall_no_frames_n_seconds);
+        bool                       is_stalled  = false;
+        DWORD                      wait_result = WAIT_TIMEOUT;
+
+        while (is_stalled  == false        &&
+               wait_result == WAIT_TIMEOUT)
+        {
+            wait_result = ::WaitForSingleObject(in_process,
+                                                POLL_N_MILLISECONDS);
+
+            if (wait_result == WAIT_TIMEOUT)
+            {
+                const uint64_t n_frames           = channel_ptr->get_n_frames_published();
+                const uint64_t now_n_milliseconds = ::GetTickCount64();
+
+                is_stalled = detector.update(now_n_milliseconds,
+                                             n_frames);
+            }
+        }
+
+        if (is_stalled)
+        {
+            fprintf(stdout,
+                    "[*] No frame for %u seconds, %u seconds or more after the first one: the application is ended.\n",
+                    in_options.stall_no_frames_n_seconds,
+                    in_options.stall_after_n_seconds);
+            fflush (stdout);
+
+            ::TerminateProcess(in_process,
+                               0); /* uExitCode */
+        }
+    }
+
+    ::WaitForSingleObject(in_process,
+                          INFINITE);
 }
 
 int main(int   in_argc,
