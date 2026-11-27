@@ -263,11 +263,12 @@
 <figcaption>The pace comes from the headset thread and the compositor, not from the screen of the PC.</figcaption>
 </figure>
 <ol>
-  <li>The presenter maps the frame channel and the uploader opens its memory as a D3D12 heap (at the allocation base of the mapped view; a pointer inside the view does not work) and places a cross-adapter buffer over it.</li>
+  <li>A frame comes in one of two ways. An OpenGL program writes it into a texture that the headset&#8217;s device shares with it (<code>D3D12SharedImages</code>, see <a href="live-conversion.html#gl-shared-textures">Shared textures</a>). Otherwise it is in the memory of the channel, which the uploader opens as a D3D12 heap (at the allocation base of the mapped view; a pointer inside the view does not work) with a cross-adapter buffer over it. The figure shows this way.</li>
   <li>A thread of the headset sink takes the newest frame from the channel about every millisecond, so that nothing which waits for the screen of the PC (a window that is drawn once a refresh) sets its pace.</li>
   <li>The images of a swap chain hold whatever was in the memory when it is made, which flickers (a stroboscope effect while the application loads). So the session makes the swap chains of the recommended eye size as soon as it runs, every image is cleared to black on the GPU (<code>D3D12TextureClearer</code> of <code>Utils</code>), and black is shown from the start.</li>
   <li>If the frames of the application are of another size, the swap chains are made again and cleared again, so that no image is ever shown that nothing was written to.</li>
-  <li>For each new frame, each eye is copied from the buffer (a source box per eye, footprint offset = pixel pointer minus base) into the eye's OpenXR swapchain image.</li>
+  <li>For each new frame, each eye is copied into the eye's OpenXR swapchain image: from the shared texture once its fence says it is written, or from the buffer (footprint offset = pixel pointer minus base). A source box picks the eye.</li>
+  <li>A copy does not change the order of the colors, so the swap chains have the order of the frames: red first for shared textures, blue first for the memory of the channel. They are made again when it changes. A runtime without red-first swap chains is given the memory of the channel only.</li>
   <li>The screen is a world-locked quad, or a cylinder if the runtime supports <code>XR_KHR_composition_layer_cylinder</code>, two metres away and sized to fill about 92% of the shared field of view. One layer per eye with <code>eyeVisibility</code>.</li>
   <li>A recenter action puts the screen in front of the viewer again: on Touch controllers the left menu button or the right A button, on a simple controller the menu button of either hand.</li>
   <li>The headset's own session ends when the user takes the program out of the headset or the runtime ends it. The presenter then closes its window, which ends the session (<a href="#launch">How a session ends</a>).</li>
@@ -300,7 +301,7 @@
 <tr><td><code>src/vr_player</code></td><td>The window, <code>AppSession</code> (which starts the launcher and the presenter) and <code>ThumbnailTextures</code> (the pictures of the cards as textures): the program.</td></tr>
 <tr><td><code>libs/vr_player</code> (target <code>VRPlayerBackend</code>)</td><td>What does not draw, in the namespace <code>VRPlayer</code> as the program is: <code>AppCatalog</code> reads the catalog, <code>AppInstaller</code> installs a program that is not on the computer, with the download, the hash and the unpacking of <code>Utils::Files</code>, and <code>AppThumbnails</code> fetches the pictures of the cards on a thread of its own.</td></tr>
 <tr><td><code>libs/utils/ui</code></td><td>The window is an <code>ImGuiPlayerWindowBase</code> (<code>Utils::UI</code>), which the presenter and the replay player use too.</td></tr>
-<tr><td><code>libs/headset</code></td><td>The headset: <code>xr</code> (<code>HeadsetSession</code>, <code>OpenXrVrDeviceProvider</code>), <code>d3d12</code> (<code>D3D12FrameUploader</code>), <code>vr_devices</code> (the device list types).</td></tr>
+<tr><td><code>libs/headset</code></td><td>The headset: <code>xr</code> (<code>HeadsetSession</code>, <code>OpenXrVrDeviceProvider</code>), <code>d3d12</code> (<code>D3D12FrameUploader</code>, <code>D3D12SharedImages</code>), <code>vr_devices</code> (the device list types).</td></tr>
 <tr><td><code>runtime/launcher</code>, <code>runtime/presenter</code></td><td><code>StereoLauncher</code> and <code>StereoPresenter</code> (<code>HeadsetSink</code> is the headset side).</td></tr>
 <tr><td><code>libs/stereo/transport</code></td><td>The frame channel.</td></tr>
 </table>

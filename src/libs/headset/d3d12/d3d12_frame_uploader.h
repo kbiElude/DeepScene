@@ -5,6 +5,7 @@
 #ifndef HEADSET_D3D12_D3D12_FRAME_UPLOADER_H
 #define HEADSET_D3D12_D3D12_FRAME_UPLOADER_H
 
+#include "headset/d3d12/d3d12_shared_images.h"
 #include "stereo/transport/types.h"
 #include "utils/d3d12/d3d12_command_runner.h"
 #include <map>
@@ -16,10 +17,10 @@ namespace Headset
 {
     namespace D3D12
     {
-        /* Copies the eyes of a frame that the producer wrote to the memory of the channel into textures of a D3D12 device, without the CPU
-         * touching the pixels. The memory is opened as a heap of the device (this lets the device read what another process wrote, on a
-         * GPU that can read system memory), and the GPU copies from it. The copy reads the frame where it is in memory, so a frame that
-         * the channel hands over can be released as soon as upload() returns.
+        /* Copies the eyes of a frame into textures of a D3D12 device, without the CPU touching the pixels. A frame that the producer wrote to
+         * the memory of the channel is read from there: the memory is opened as a heap of the device (this lets the device read what another
+         * process wrote, on a GPU that can read system memory). A frame of the shared kind is read from its shared texture (see
+         * D3D12SharedImages). In both cases the copy is done when upload() returns, so the frame can be released at once.
          *
          * Not thread-safe: only the thread that owns the queue may upload.
          */
@@ -40,8 +41,12 @@ namespace Headset
              */
             bool is_ok(std::string* out_error_ptr) const;
 
+            /* Without them, frames of the shared kind cannot be uploaded. The images must outlive the uploader. */
+            void set_shared_images(D3D12SharedImages* in_shared_images_ptr);
+
             /* Copies the left eye of the frame into the left texture and the right eye into the right texture. A frame of one eye is copied
-             * to both. Each texture has the pixel format of the frame (see PixelFormat), or a format of the same family with the same bytes.
+             * to both. Each texture has the pixel format of the frame (see PixelFormat; red first for the shared kind), or a format of the same
+             * family with the same bytes.
              * It is at least as large as one eye and is in the state in_texture_state. It is back in that state when the copy is done, and
              * the call returns when the copy is done. Returns false and sets out_error_ptr to the reason if the upload cannot be done.
              */
@@ -70,8 +75,10 @@ namespace Headset
 
 
             Microsoft::WRL::ComPtr<ID3D12Device3> m_device_ptr;
+            ID3D12CommandQueue*                   m_queue_ptr;
             std::string                           m_error;      /* the reason the uploader could not be set up; empty if setup succeeded */
             std::map<const void*, Region>         m_region_map; /* keyed by the start of the mapped allocation */
+            D3D12SharedImages*                    m_shared_images_ptr;
             Utils::D3D12::D3D12CommandRunner      m_runner;     /* last, so it is destroyed first and waits for the GPU */
         };
     }

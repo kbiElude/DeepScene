@@ -6,6 +6,7 @@
 #define STEREO_PRESENTER_HEADSET_SINK_H
 
 #include "headset/d3d12/d3d12_frame_uploader.h"
+#include "headset/d3d12/d3d12_shared_images.h"
 #include "utils/statistics/series_stats.h"
 #include "stereo/transport/i_frame_importer.h"
 #include "headset/xr/headset_session.h"
@@ -21,8 +22,8 @@ namespace Stereo
 {
     namespace Presenter
     {
-        /* Shows the eyes in the headset of an OpenXR runtime (see HeadsetSession). The GPU copies them to the swap chains from the memory of the
-         * channel (see D3D12FrameUploader). One thread runs the frames of the compositor, which wait for it. Another thread takes the frames of the
+        /* Shows the eyes in the headset of an OpenXR runtime (see HeadsetSession). The GPU copies them to the swap chains, from the memory of
+         * the channel or from the textures that the application shares with the sink (see D3D12FrameUploader and D3D12SharedImages). One thread runs the frames of the compositor, which wait for it. Another thread takes the frames of the
          * application from the importer as they are produced, so that nothing else (such as a window that waits for the screen to refresh) sets
          * their pace. A frame that has not been shown is given to the headset again, so that the picture stays in place when the application is slow.
          *
@@ -55,6 +56,7 @@ namespace Stereo
         private:
             HeadsetSink(Stereo::Transport::IFrameImporter*                  inout_importer_ptr,
                         std::unique_ptr<Headset::XR::HeadsetSession>        in_session_ptr,
+                        std::unique_ptr<Headset::D3D12::D3D12SharedImages>  in_shared_images_ptr,
                         std::unique_ptr<Headset::D3D12::D3D12FrameUploader> in_uploader_ptr,
                         const ExitFunc&                                     in_exit_func,
                         const LogFunc&                                      in_log_func,
@@ -105,6 +107,7 @@ namespace Stereo
             std::mutex                                          m_log_mutex;             /* guards m_logged_text_set, because two threads log */
             std::set<std::string>                               m_logged_text_set;
             std::unique_ptr<Headset::XR::HeadsetSession>        m_session_ptr;
+            std::unique_ptr<Headset::D3D12::D3D12SharedImages>  m_shared_images_ptr;     /* declared before the uploader so that it outlives it; null: nothing is shared */
             std::thread                                         m_thread;
             std::thread                                         m_upload_thread;
             Timing                                              m_timing;

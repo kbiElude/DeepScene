@@ -391,7 +391,7 @@
 <p><em>Library.</em> What shows the images in a headset. The OpenXR session is of the 64-bit programs.</p>
 <table>
 <tr><th>Part</th><th>What it is for</th><th>Classes</th></tr>
-<tr><td>D3D12</td><td>Puts the eyes of a frame from the memory of the channel into Direct3D 12 textures without a copy by the CPU, on the commands of a <code>D3D12CommandRunner</code> of Utils. The presenter and the headset use it.</td><td><code>D3D12FrameUploader</code></td></tr>
+<tr><td>D3D12</td><td>Puts the eyes of a frame into Direct3D 12 textures without a copy by the CPU, from the memory of the channel or from a shared texture, on the commands of a <code>D3D12CommandRunner</code> of Utils; and makes the textures and the fence that a program shares with a converter. The presenter and the headset use them.</td><td><code>D3D12FrameUploader</code>, <code>D3D12SharedImages</code></td></tr>
 <tr><td>XR</td><td>The headset: a session of an OpenXR runtime that shows the eyes on a screen in the room, which can be flat or curved, sized to the view of the headset; and the provider that lists the headsets of the machine.</td><td><code>HeadsetSession</code>, <code>ScreenGeometry</code>, <code>OpenXrVrDeviceProvider</code></td></tr>
 <tr><td>VRDevices</td><td>Where the list of devices comes from, behind an interface: a stub of made-up devices, and the provider of OpenXR runtimes in <code>XR</code>.</td><td><code>IVrDeviceProvider</code>, <code>StubVrDeviceProvider</code></td></tr>
 </table>
@@ -509,8 +509,8 @@
 <tr><td><code>StereoPresenterWindow</code></td><td>The window that shows the newest image, as large as it allows, with the eyes side by side. A <code>Utils::UI::ImGuiPlayerWindowBase</code>.</td></tr>
 <tr><td><code>IEyeSink</code></td><td>What shows the eye images that an importer provides.</td></tr>
 <tr><td><code>PreviewSink</code></td><td>Keeps the newest frame in a Direct3D 11 texture for the window to draw.</td></tr>
-<tr><td><code>SharedPreviewImages</code></td><td>The shared textures and the fence that an OpenGL converter writes into, and the copy of an image into the preview.</td></tr>
-<tr><td><code>HeadsetSink</code></td><td>Shows the eyes in the headset (<code>HeadsetSession</code>); the GPU copies them from the memory of the channel to the swap chains.</td></tr>
+<tr><td><code>SharedPreviewImages</code></td><td>The shared textures as the preview has them (<code>D3D12SharedImages</code>, opened in Direct3D 11), and the copy of an image into the preview.</td></tr>
+<tr><td><code>HeadsetSink</code></td><td>Shows the eyes in the headset (<code>HeadsetSession</code>); the GPU copies them to the swap chains, from shared textures or from the memory of the channel.</td></tr>
 <tr><td><code>PresenterLog</code></td><td>Writes the presenter's messages to the log of the session, the one the converter writes to.</td></tr>
 </table>
 

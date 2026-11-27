@@ -58,11 +58,14 @@ namespace Headset
             HeadsetSession(const HeadsetSession&)            = delete;
             HeadsetSession& operator=(const HeadsetSession&) = delete;
 
-            /* Acquires the next swap chain image of each eye for the given size. Returns false and sets out_error_ptr if none is available or
-             * the size is unsupported. Every successful call must be followed by release_eye_textures().
+            /* Acquires the next swap chain image of each eye for the given size and order of the colors (red first, which needs
+             * takes_red_first_images(), or blue first). The swap chains are made again when either changes. Returns false and sets
+             * out_error_ptr if no image is available or the size is unsupported. Every successful call must be followed by
+             * release_eye_textures().
              */
             bool acquire_eye_textures(const uint32_t&  in_width,
                                       const uint32_t&  in_height,
+                                      const bool&      in_is_red_first,
                                       ID3D12Resource** out_left_texture_ptr_ptr,
                                       ID3D12Resource** out_right_texture_ptr_ptr,
                                       std::string*     out_error_ptr);
@@ -89,6 +92,9 @@ namespace Headset
 
             /* Returns and clears the log lines collected so far. Any thread. */
             std::vector<std::string> take_log_lines();
+
+            /* Whether the runtime has swap chains for images that are red first, besides the ones that are blue first. */
+            bool takes_red_first_images() const;
 
 
             /* State of the acquired textures; they must be back in it when released. */
@@ -194,10 +200,11 @@ namespace Headset
             uint32_t make_layers             (const XrTime&         in_time);
             bool     make_swapchains         (const uint32_t&       in_width,
                                               const uint32_t&       in_height,
+                                              const int64_t&        in_format,
                                               std::string*          out_error_ptr);
             void     on_session_state_changed(const XrSessionState& in_state);
 
-            /* Picks the format whose bytes match the images. */
+            /* Picks the formats whose bytes match the images: blue first, and red first if the runtime has it. */
             bool pick_format(std::string* out_error_ptr);
             void poll_events();
 
@@ -234,6 +241,7 @@ namespace Headset
             XrSpace                                            m_local_space                 = XR_NULL_HANDLE;
             Log                                                m_log;
             std::set<int>                                      m_logged_result_set;
+            int64_t                                            m_red_first_format            = 0;      /* 0: the runtime has none */
             uint32_t                                           m_max_height                  = 0;
             uint32_t                                           m_max_width                   = 0;
             Microsoft::WRL::ComPtr<ID3D12CommandQueue>         m_queue_ptr;
@@ -242,6 +250,7 @@ namespace Headset
             float                                              m_screen_yaw                  = 0.0f;
             ::XrSession                                        m_session                     = XR_NULL_HANDLE;
             Shared                                             m_shared;
+            int64_t                                            m_swapchain_format            = 0;
             uint32_t                                           m_swapchain_height            = 0;
             uint32_t                                           m_swapchain_width             = 0;
             XrSystemId                                         m_system_id                   = XR_NULL_SYSTEM_ID;

@@ -10,9 +10,8 @@
 Stereo::Presenter::StereoPresenterWindow::StereoPresenterWindow(std::unique_ptr<Stereo::Transport::IFrameImporter> in_importer_ptr,
                                                                 const std::string&                                 in_title)
     :ImGuiPlayerWindowBase(get_window_options(in_title) ),
-     m_importer_ptr     (std::move(in_importer_ptr) ),
-     m_is_styled        (false),
-     m_served_generation(0)
+     m_importer_ptr  (std::move(in_importer_ptr) ),
+     m_is_styled     (false)
 {
     /* Stub */
 }
@@ -183,34 +182,17 @@ Utils::UI::WindowOptions Stereo::Presenter::StereoPresenterWindow::get_window_op
 
 void Stereo::Presenter::StereoPresenterWindow::serve_shared_images_request()
 {
-    Stereo::Transport::SharedImagesRequest request;
-
     if (m_shared_images_ptr != nullptr)
     {
-        const bool is_asked = m_importer_ptr->get_shared_images_request(&request);
+        std::string error;
 
-        if (is_asked                                  &&
-            request.generation != m_served_generation)
+        const bool is_served = m_shared_images_ptr->serve_request(m_importer_ptr.get(),
+                                                                 &error);
+
+        if (is_served == false)
         {
-            std::string                          error;
-            Stereo::Transport::SharedImagesOffer offer;
-
-            m_served_generation = request.generation;
-
-            const bool is_made = m_shared_images_ptr->make(*m_importer_ptr,
-                                                           request,
-                                                          &offer,
-                                                          &error);
-
-            if (is_made)
-            {
-                m_importer_ptr->set_shared_images_offer(offer);
-            }
-            else
-            {
-                write_log("The images are not shared on the graphics card: " +
-                          error);
-            }
+            write_log("The images are not shared on the graphics card: " +
+                      error);
         }
     }
 }

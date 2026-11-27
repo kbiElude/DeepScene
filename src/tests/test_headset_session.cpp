@@ -56,6 +56,7 @@ TEST(HeadsetSessionTest, NoTexturesAreGivenBeforeTheSessionRuns)
 
     EXPECT_FALSE(session_ptr->acquire_eye_textures(800,
                                                    600,
+                                                   false, /* in_is_red_first */
                                                   &left_ptr,
                                                   &right_ptr,
                                                   &error) );

@@ -6,8 +6,10 @@
 
 Headset::D3D12::D3D12FrameUploader::D3D12FrameUploader(ID3D12Device*       in_device_ptr,
                                                        ID3D12CommandQueue* in_queue_ptr)
-    :m_runner(in_device_ptr,
-              in_queue_ptr)
+    :m_queue_ptr        (in_queue_ptr),
+     m_shared_images_ptr(nullptr),
+     m_runner           (in_device_ptr,
+                         in_queue_ptr)
 {
     if (FAILED(in_device_ptr->QueryInterface(IID_PPV_ARGS(m_device_ptr.GetAddressOf() ))) )
     {
@@ -107,6 +109,11 @@ bool Headset::D3D12::D3D12FrameUploader::is_ok(std::string* out_error_ptr) const
     return m_error.empty();
 }
 
+void Headset::D3D12::D3D12FrameUploader::set_shared_images(D3D12SharedImages* in_shared_images_ptr)
+{
+    m_shared_images_ptr = in_shared_images_ptr;
+}
+
 bool Headset::D3D12::D3D12FrameUploader::upload(const Stereo::Transport::ImportedFrame& in_frame,
                                                 ID3D12Resource*                         in_left_texture_ptr,
                                                 ID3D12Resource*                         in_right_texture_ptr,
@@ -117,10 +124,12 @@ bool Headset::D3D12::D3D12FrameUploader::upload(const Stereo::Transport::Importe
 
     const uint32_t             eye_width           = (in_frame.info.n_eyes > 1) ? in_frame.info.width / in_frame.info.n_eyes
                                                                                 : in_frame.info.width;
+    const bool                 is_shared           = (in_frame.info.kind == Stereo::Transport::TransportKind::SHARED_TEXTURE);
     ID3D12GraphicsCommandList* list_ptr            = nullptr;
     uint64_t                   pixel_offset        = 0;
     Region*                    region_ptr          = nullptr;
     bool                       result              = false;
+    ID3D12Resource*            shared_texture_ptr  = nullptr;
     ID3D12Resource* const      texture_ptr_array[] = {in_left_texture_ptr, in_right_texture_ptr};
 
     if (m_error.empty() == false)
@@ -130,20 +139,49 @@ bool Headset::D3D12::D3D12FrameUploader::upload(const Stereo::Transport::Importe
         goto end;
     }
 
-    if (in_frame.pixel_ptr == nullptr)
+    if (is_shared)
     {
-        *out_error_ptr = "The frame has no pixels in memory";
+        if (m_shared_images_ptr == nullptr)
+        {
+            *out_error_ptr = "The frame is in a shared texture, which the uploader does not have";
 
-        goto end;
+            goto end;
+        }
+
+        if (m_shared_images_ptr->wait_for_image(in_frame.info) == false)
+        {
+            *out_error_ptr = "The graphics card has not written the shared texture of the frame";
+
+            goto end;
+        }
+
+        if (m_shared_images_ptr->wait_for_image_on_queue(m_queue_ptr,
+                                                         in_frame.info) == false)
+        {
+            *out_error_ptr = "The queue cannot wait for the shared texture of the frame";
+
+            goto end;
+        }
+
+        shared_texture_ptr = m_shared_images_ptr->get_texture_ptr(in_frame.info);
     }
-
-    region_ptr = get_region_ptr(in_frame.pixel_ptr,
-                               &pixel_offset,
-                                out_error_ptr);
-
-    if (region_ptr == nullptr)
+    else
     {
-        goto end;
+        if (in_frame.pixel_ptr == nullptr)
+        {
+            *out_error_ptr = "The frame has no pixels in memory";
+
+            goto end;
+        }
+
+        region_ptr = get_region_ptr(in_frame.pixel_ptr,
+                                   &pixel_offset,
+                                    out_error_ptr);
+
+        if (region_ptr == nullptr)
+        {
+            goto end;
+        }
     }
 
     list_ptr = m_runner.begin_list_ptr(out_error_ptr);
@@ -174,14 +212,24 @@ bool Headset::D3D12::D3D12FrameUploader::upload(const Stereo::Transport::Importe
             goto end;
         }
 
-        source.pResource                          = region_ptr->buffer_ptr.Get();
-        source.PlacedFootprint.Footprint.Depth    = 1;
-        source.PlacedFootprint.Footprint.Format   = texture_desc.Format;
-        source.PlacedFootprint.Footprint.Height   = in_frame.info.height;
-        source.PlacedFootprint.Footprint.RowPitch = in_frame.info.pitch;
-        source.PlacedFootprint.Footprint.Width    = in_frame.info.width;
-        source.PlacedFootprint.Offset             = pixel_offset;
-        source.Type                               = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        if (is_shared)
+        {
+            /* A shared texture is in the common state, from which the copy takes it without a barrier. */
+            source.pResource        = shared_texture_ptr;
+            source.SubresourceIndex = 0;
+            source.Type             = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        }
+        else
+        {
+            source.pResource                          = region_ptr->buffer_ptr.Get();
+            source.PlacedFootprint.Footprint.Depth    = 1;
+            source.PlacedFootprint.Footprint.Format   = texture_desc.Format;
+            source.PlacedFootprint.Footprint.Height   = in_frame.info.height;
+            source.PlacedFootprint.Footprint.RowPitch = in_frame.info.pitch;
+            source.PlacedFootprint.Footprint.Width    = in_frame.info.width;
+            source.PlacedFootprint.Offset             = pixel_offset;
+            source.Type                               = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        }
 
         destination.pResource        = texture_ptr_array[n_eye];
         destination.SubresourceIndex = 0;

@@ -53,6 +53,7 @@ Headset::XR::HeadsetSession::~HeadsetSession()
 
 bool Headset::XR::HeadsetSession::acquire_eye_textures(const uint32_t&  in_width,
                                                        const uint32_t&  in_height,
+                                                       const bool&      in_is_red_first,
                                                        ID3D12Resource** out_left_texture_ptr_ptr,
                                                        ID3D12Resource** out_right_texture_ptr_ptr,
                                                        std::string*     out_error_ptr)
@@ -87,8 +88,18 @@ bool Headset::XR::HeadsetSession::acquire_eye_textures(const uint32_t&  in_width
             goto end;
         }
 
+        if (in_is_red_first         &&
+            m_red_first_format == 0)
+        {
+            *out_error_ptr = "The headset has no swap chain format for images that are red first";
+
+            goto end;
+        }
+
         if (make_swapchains(in_width,
                             in_height,
+                            (in_is_red_first) ? m_red_first_format
+                                              : m_format,
                             out_error_ptr) == false)
         {
             goto end;
@@ -162,7 +173,7 @@ bool Headset::XR::HeadsetSession::clear_swapchain_images(std::string* out_error_
     constexpr int64_t WAIT_N_NANOSECONDS = 100 * 1000 * 1000; /* the images of a new swap chain are available at once */
 
     const D3D12_RESOURCE_STATES texture_state = HeadsetSession::get_texture_state();
-    const DXGI_FORMAT           view_format   = static_cast<DXGI_FORMAT>(m_format);
+    const DXGI_FORMAT           view_format   = static_cast<DXGI_FORMAT>(m_swapchain_format);
     bool                        result        = true;
 
     if (m_texture_clearer_ptr == nullptr)
@@ -925,12 +936,14 @@ end:
 
 bool Headset::XR::HeadsetSession::make_swapchains(const uint32_t& in_width,
                                                   const uint32_t& in_height,
+                                                  const int64_t&  in_format,
                                                   std::string*    out_error_ptr)
 {
     bool result = false;
 
     if (m_swapchain_width  == in_width  &&
         m_swapchain_height == in_height &&
+        m_swapchain_format == in_format &&
         m_shared.eye_array.at(0).swapchain != XR_NULL_HANDLE)
     {
         result = true;
@@ -947,7 +960,7 @@ bool Headset::XR::HeadsetSession::make_swapchains(const uint32_t& in_width,
 
         swapchain_info.arraySize   = 1;
         swapchain_info.faceCount   = 1;
-        swapchain_info.format      = m_format;
+        swapchain_info.format      = in_format;
         swapchain_info.height      = in_height;
         swapchain_info.mipCount    = 1;
         swapchain_info.sampleCount = 1;
@@ -993,6 +1006,7 @@ bool Headset::XR::HeadsetSession::make_swapchains(const uint32_t& in_width,
         }
     }
 
+    m_swapchain_format  = in_format;
     m_swapchain_height  = in_height;
     m_swapchain_width   = in_width;
     m_has_logged_screen = false;
@@ -1015,7 +1029,7 @@ bool Headset::XR::HeadsetSession::make_swapchains(const uint32_t& in_width,
             " x "                              +
             std::to_string(in_height)          +
             ", format "                        +
-            std::to_string(m_format));
+            std::to_string(in_format));
 
 end:
     return result;
@@ -1053,6 +1067,7 @@ void Headset::XR::HeadsetSession::on_session_state_changed(const XrSessionState&
                 {
                     if (make_swapchains(eye_width,
                                         eye_height,
+                                        m_format,
                                         &error) == false)
                     {
                         add_log("The black screen cannot be shown before the first frame: " + error);
@@ -1133,6 +1148,22 @@ bool Headset::XR::HeadsetSession::pick_format(std::string* out_error_ptr)
         *out_error_ptr = "The headset has no swap chain format with the bytes of the images (blue, green, red, alpha)";
 
         goto end;
+    }
+
+    /* The images that are shared on the graphics card are red first. Their format has to treat the bytes the way the blue-first one
+     * does, so that both look the same.
+     */
+    {
+        const int64_t red_first_format = (m_format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB) ? DXGI_FORMAT_R8G8B8A8_UNORM_SRGB
+                                                                                       : DXGI_FORMAT_R8G8B8A8_UNORM;
+
+        for (const auto& candidate_format : format_vec)
+        {
+            if (candidate_format == red_first_format)
+            {
+                m_red_first_format = candidate_format;
+            }
+        }
     }
 
     result = true;
@@ -1571,6 +1602,11 @@ std::vector<std::string> Headset::XR::HeadsetSession::take_log_lines()
     result_vec.swap(m_log.line_vec);
 
     return result_vec;
+}
+
+bool Headset::XR::HeadsetSession::takes_red_first_images() const
+{
+    return (m_red_first_format != 0);
 }
 
 void Headset::XR::HeadsetSession::update_field_of_view(const XrTime& in_time)

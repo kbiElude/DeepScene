@@ -62,7 +62,7 @@ namespace Stereo
             std::unique_ptr<Stereo::Transport::IFrameImporter> m_importer_ptr;
             std::unique_ptr<HeadsetSink>                       m_headset_sink_ptr; /* declared after the importer so that it is destroyed first */
             bool                                               m_is_styled;
-            uint32_t                                           m_served_generation; /* of the last request for shared textures */
+
             std::unique_ptr<SharedPreviewImages>               m_shared_images_ptr; /* declared before the sink so that it outlives it; null: nothing is shared */
             std::unique_ptr<PreviewSink>                       m_sink_ptr;          /* created when the window has its device */
             WriteLogFunc                                       m_write_log_func;

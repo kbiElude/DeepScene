@@ -245,7 +245,7 @@
 </ul>
 
 <h3>The way of a frame</h3>
-<p>Each frame passes four threads. None waits for the one after it, except that the program waits for the exporter's thread when it has its next frame to hand over. The figure is that of Direct3D 8, and of OpenGL when its images go through the memory of the channel, as they do to the headset; with Direct3D 7 the program's own thread does the copy to the channel.</p>
+<p>Each frame passes four threads. None waits for the one after it, except that the program waits for the exporter's thread when it has its next frame to hand over. The figure is that of Direct3D 8, and of OpenGL when its images go through the memory of the channel; with Direct3D 7 the program's own thread does the copy to the channel.</p>
 <figure>
 <svg viewBox="0 0 900 350" role="img" aria-label="The way of a frame through four threads, in time">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -519,8 +519,8 @@
 <p>The images of the eyes take one of two ways, which the converter chooses for each frame.</p>
 <table>
 <tr><th>Way</th><th>When</th><th>What the processor does with the pixels</th></tr>
-<tr><td>A texture shared on the graphics card</td><td>The presenter shows its preview, and the program draws on the same graphics card.</td><td>Nothing.</td></tr>
-<tr><td>The memory of the channel</td><td>With the headset; when the textures cannot be shared or are not there yet; and when images are written to files.</td><td>Reads them from the card and copies them.</td></tr>
+<tr><td>A texture shared on the graphics card</td><td>The program draws on the graphics card of the presenter&#8217;s preview, or of the headset.</td><td>Nothing.</td></tr>
+<tr><td>The memory of the channel</td><td>When the textures cannot be shared or are not there yet, and when images are written to files.</td><td>Reads them from the card and copies them.</td></tr>
 </table>
 
 <h4 id="gl-shared-textures">Shared textures</h4>
@@ -532,7 +532,7 @@
   <rect class="box" x="10" y="100" width="150" height="40" rx="6"/><text x="85" y="125" text-anchor="middle">right framebuffer</text>
   <rect class="box3" x="220" y="44" width="200" height="96" rx="6"/><text x="320" y="78" text-anchor="middle">GLSharedImageWriter</text><text class="small" x="320" y="98" text-anchor="middle">has the card copy both eyes,</text><text class="small" x="320" y="113" text-anchor="middle">side by side, top row first,</text><text class="small" x="320" y="128" text-anchor="middle">then signal a fence</text>
   <rect class="box4" x="480" y="44" width="170" height="96" rx="6"/><text x="565" y="78" text-anchor="middle">shared texture</text><text class="small" x="565" y="98" text-anchor="middle">one of three, named</text><text class="small" x="565" y="113" text-anchor="middle">by the slot that the</text><text class="small" x="565" y="128" text-anchor="middle">channel gives</text>
-  <rect class="box2" x="710" y="44" width="180" height="96" rx="6"/><text x="800" y="78" text-anchor="middle">presenter</text><text class="small" x="800" y="98" text-anchor="middle">waits for the fence,</text><text class="small" x="800" y="113" text-anchor="middle">copies the texture into</text><text class="small" x="800" y="128" text-anchor="middle">its preview</text>
+  <rect class="box2" x="710" y="44" width="180" height="96" rx="6"/><text x="800" y="78" text-anchor="middle">presenter</text><text class="small" x="800" y="98" text-anchor="middle">waits for the fence,</text><text class="small" x="800" y="113" text-anchor="middle">copies it to its preview</text><text class="small" x="800" y="128" text-anchor="middle">or to the headset</text>
   <path class="arrow" d="M160 64H218"/><path class="arrow" d="M160 120L218 100"/><path class="arrow" d="M420 92H478"/><path class="arrow" d="M650 92H708"/>
   <text class="small" x="10" y="172">The images are those of the frame that ends. No program waits for the graphics card on the converter's side.</text>
 </svg>
@@ -540,7 +540,7 @@
 </figure>
 <ol>
   <li>The converter asks for textures of the size of both eyes, through the channel.</li>
-  <li>The presenter makes three Direct3D 12 textures and a fence, shares them under names, and says so in the channel.</li>
+  <li>The presenter makes three Direct3D 12 textures and a fence (<code>D3D12SharedImages</code>), shares them under names, and says so in the channel.</li>
   <li><code>GLSharedImageWriter</code> imports them (<code>GL_EXT_memory_object_win32</code>, <code>GL_EXT_semaphore_win32</code>) after checking that the program draws on the same graphics card. Until then, and if it fails, the images go through the memory of the channel; the log says which way they go.</li>
   <li>The copy turns the picture over, leaves the bars around it black and sets alpha to one. Every setting that it changes is put back.</li>
   <li>The presenter releases a slot only when its own copy is done, so the converter never writes a texture that is being read, and never waits.</li>

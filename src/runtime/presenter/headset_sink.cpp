@@ -9,6 +9,7 @@
 
 Stereo::Presenter::HeadsetSink::HeadsetSink(Stereo::Transport::IFrameImporter*                  inout_importer_ptr,
                                             std::unique_ptr<Headset::XR::HeadsetSession>        in_session_ptr,
+                                            std::unique_ptr<Headset::D3D12::D3D12SharedImages>  in_shared_images_ptr,
                                             std::unique_ptr<Headset::D3D12::D3D12FrameUploader> in_uploader_ptr,
                                             const ExitFunc&                                     in_exit_func,
                                             const LogFunc&                                      in_log_func,
@@ -28,6 +29,7 @@ Stereo::Presenter::HeadsetSink::HeadsetSink(Stereo::Transport::IFrameImporter*  
      m_shown_timestamp  (0.0),
      m_log_func         (in_log_func),
      m_session_ptr      (std::move(in_session_ptr) ),
+     m_shared_images_ptr(std::move(in_shared_images_ptr) ),
      m_uploader_ptr     (std::move(in_uploader_ptr) )
 {
     const auto on_frame_func = [this](const double& in_period_n_milliseconds)
@@ -76,7 +78,8 @@ std::unique_ptr<Stereo::Presenter::HeadsetSink> Stereo::Presenter::HeadsetSink::
                                                                                            std::string*                       out_error_ptr)
 {
     std::unique_ptr<HeadsetSink>                        result_ptr;
-    auto                                                session_ptr  = Headset::XR::HeadsetSession::create_ptr(out_error_ptr);
+    auto                                                session_ptr       = Headset::XR::HeadsetSession::create_ptr(out_error_ptr);
+    std::unique_ptr<Headset::D3D12::D3D12SharedImages>  shared_images_ptr;
     std::unique_ptr<Headset::D3D12::D3D12FrameUploader> uploader_ptr;
 
     if (session_ptr == nullptr)
@@ -94,8 +97,32 @@ std::unique_ptr<Stereo::Presenter::HeadsetSink> Stereo::Presenter::HeadsetSink::
 
     in_log_func("The headset is " + session_ptr->get_system_name() );
 
+    if (session_ptr->takes_red_first_images() )
+    {
+        std::string sharing_error;
+
+        shared_images_ptr = Headset::D3D12::D3D12SharedImages::create_ptr(session_ptr->get_device_ptr(),
+                                                                         &sharing_error);
+
+        if (shared_images_ptr != nullptr)
+        {
+            uploader_ptr->set_shared_images       (shared_images_ptr.get() );
+            inout_importer_ptr->accept_shared_images();
+        }
+        else
+        {
+            in_log_func("The images are not shared on the graphics card: " +
+                        sharing_error);
+        }
+    }
+    else
+    {
+        in_log_func("The images are not shared on the graphics card: the headset has no swap chain format for them");
+    }
+
     result_ptr.reset(new HeadsetSink(inout_importer_ptr,
                                      std::move(session_ptr),
+                                     std::move(shared_images_ptr),
                                      std::move(uploader_ptr),
                                      in_exit_func,
                                      in_log_func,
@@ -211,6 +238,18 @@ void Stereo::Presenter::HeadsetSink::run_uploads()
         bool                             is_new = false;
         Stereo::Transport::ImportedFrame frame;
 
+        if (m_shared_images_ptr != nullptr)
+        {
+            std::string error;
+
+            if (m_shared_images_ptr->serve_request(m_importer_ptr,
+                                                  &error) == false)
+            {
+                log_once("The images are not shared on the graphics card: " +
+                         error);
+            }
+        }
+
         if (m_importer_ptr->acquire(&frame) )
         {
             is_new = (m_has_frame            == false               ||
@@ -302,6 +341,7 @@ void Stereo::Presenter::HeadsetSink::upload_frame(const Stereo::Transport::Impor
     if (m_session_ptr->acquire_eye_textures((in_frame.info.n_eyes > 1) ? in_frame.info.width / in_frame.info.n_eyes
                                                                        : in_frame.info.width,
                                             in_frame.info.height,
+                                            in_frame.info.kind == Stereo::Transport::TransportKind::SHARED_TEXTURE,
                                            &left_texture_ptr,
                                            &right_texture_ptr,
                                            &error) == false)
