@@ -788,24 +788,15 @@ std::array<float, 16> Analysis::Recipe::RecipeApplier::make_eye_offset_matrix(co
     return result;
 }
 
-std::array<float, 16> Analysis::Recipe::RecipeApplier::make_view_anchor_matrix(const Analysis::Recipe::Eye& in_eye,
-                                                                               const float&                 in_eye_separation,
-                                                                               const uint64_t&              in_shape_key) const
+std::array<float, 16> Analysis::Recipe::RecipeApplier::make_eye_shift_matrix(const Analysis::Recipe::Eye& in_eye,
+                                                                             const float&                 in_eye_separation,
+                                                                             const float&                 in_convergence_distance)
 {
     constexpr float HALF = 0.5f;
 
-    const float scene_limit    = get_scene_max_separation(in_shape_key);
-    const float scene_distance = get_scene_convergence_distance(in_shape_key);
-
-    const float separation = (scene_limit > 0.0f                &&
-                              scene_limit < in_eye_separation) ? scene_limit
-                                                               : in_eye_separation;
-    const float distance   = (scene_distance > 0.0f)            ? scene_distance
-                                                               : m_recipe.view_anchor_shift.convergence_distance;
-
     /* For the left eye the scene moves toward the right, because the camera is to the left. */
-    const float half_shift = (in_eye == Analysis::Recipe::Eye::LEFT) ? separation * HALF
-                                                                    : -separation * HALF;
+    const float half_shift = (in_eye == Analysis::Recipe::Eye::LEFT) ? in_eye_separation * HALF
+                                                                    : -in_eye_separation * HALF;
 
     std::array<float, 16> result =
     {
@@ -818,12 +809,30 @@ std::array<float, 16> Analysis::Recipe::RecipeApplier::make_view_anchor_matrix(c
     /* The shift is x + h + (h / d) * z. The translation h is the fourth column, and the shear h / d is what the depth z adds to x. */
     result.at(12) = half_shift;
 
-    if (distance > 0.0f)
+    if (in_convergence_distance > 0.0f)
     {
-        result.at(8) = half_shift / distance;
+        result.at(8) = half_shift / in_convergence_distance;
     }
 
     return result;
+}
+
+std::array<float, 16> Analysis::Recipe::RecipeApplier::make_view_anchor_matrix(const Analysis::Recipe::Eye& in_eye,
+                                                                               const float&                 in_eye_separation,
+                                                                               const uint64_t&              in_shape_key) const
+{
+    const float scene_limit    = get_scene_max_separation(in_shape_key);
+    const float scene_distance = get_scene_convergence_distance(in_shape_key);
+
+    const float separation = (scene_limit > 0.0f                &&
+                              scene_limit < in_eye_separation) ? scene_limit
+                                                               : in_eye_separation;
+    const float distance   = (scene_distance > 0.0f)            ? scene_distance
+                                                               : m_recipe.view_anchor_shift.convergence_distance;
+
+    return make_eye_shift_matrix(in_eye,
+                                 separation,
+                                 distance);
 }
 
 std::array<float, 16> Analysis::Recipe::RecipeApplier::multiply(const std::array<float, 16>& in_a,

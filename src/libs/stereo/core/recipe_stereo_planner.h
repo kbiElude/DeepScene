@@ -14,6 +14,7 @@
 #include "stereo/core/convergence_model.h"
 #include "stereo/core/depth_range_measurer.h"
 #include "stereo/core/matrix_slots.h"
+#include "stereo/core/scene_depth_tracker.h"
 #include "stereo/core/screen_parallax_planner.h"
 #include "stereo/core/types.h"
 #include <array>
@@ -116,22 +117,20 @@ namespace Stereo
             /* Whether the recipe has the converter measure how deep each frame is (see Comfort::measures_depth). */
             bool get_measures_depth() const;
 
-            /* Reports the depth of the just-presented frame, measured from its depth buffer (see DepthRangeMeasurer), with the x scale of
-             * its projection. The eyes follow the convergence distance and maximum separation that the recipe's comfort settings give for
-             * it (see RecipeApplier::get_comfort_limits()); comfort settings for the frame shape win over baked values. Easing as in
-             * on_frame_completed(). Returns false and does nothing if the range has no depth.
-             */
+            /* See SceneDepthTracker::on_frame_depth(). */
             bool on_frame_depth(const uint64_t&   in_shape_key,
                                 const DepthRange& in_depth_range,
                                 const float&      in_projection_scale);
 
-            /* Reports that the just-presented frame had the shape in_shape_key (see CompletedFrame::shape_key). If the recipe has a
-             * convergence distance for it (see Recipe::scene_convergence_vec), later draws converge there, easing over several frames (by
-             * time with comfort.ease_by_time). The first distance, and a far one with comfort.snap_at_cuts, is taken at once. For an
-             * unknown shape the limit and distance stay, except a distance above the recipe's default for draws (see ViewAnchorShift)
-             * comes down to it.
-             */
+            /* See SceneDepthTracker::on_frame_completed(). */
             void on_frame_completed(const uint64_t& in_shape_key);
+
+            /* See SceneDepthTracker::on_frame_ended(). */
+            bool on_frame_ended(const uint64_t&   in_shape_key,
+                                const bool&       in_has_depth,
+                                const DepthRange& in_depth_range,
+                                const float&      in_projection_scale,
+                                const uint32_t&   in_depth_lag);
 
             /* Handles an application call that sets a matrix (in_matrix is the matrix inside its arguments). Returns true if a rule is
              * about it: the matrix is stored and bound at draw time (see bind_matrices()), so the caller must not execute the call.
@@ -217,7 +216,7 @@ namespace Stereo
                                    const std::string& in_reason) const;
 
             /* Sets the convergence distance, in matrix units, for every draw. The initial 0 leaves it to the recipe: the scene's
-             * distance (see on_frame_completed()), else the draw signature's (see Recipe::convergence_vec), else none.
+             * distance (see on_frame_ended()), else the draw signature's (see Recipe::convergence_vec), else none.
              */
             void set_convergence_distance(const float& in_convergence_distance);
 
@@ -230,9 +229,7 @@ namespace Stereo
             /* Sets the distance between the eyes, in the units of the matrices. */
             void set_eye_separation(const float& in_eye_separation);
 
-            /* Sets the time since the previous frame, used for easing (see ConvergenceModel::get_fraction_of_the_way()). Set it before
-             * on_frame_completed() and on_frame_depth(). Until set, it is a 72 Hz frame.
-             */
+            /* See SceneDepthTracker::set_frame_interval_seconds(). */
             void set_frame_interval_seconds(const float& in_frame_interval_seconds);
 
             /* Sets how the eye distance of the viewer compares with the eye distance that the separation is made for (see
@@ -245,20 +242,16 @@ namespace Stereo
              */
             void set_is_overlay_pushed(const bool& in_is_pushed);
 
-            /* Sets the shape of the last completed frame, which identifies the scene of later draws. on_frame_depth() does not set it. */
+            /* See SceneDepthTracker::set_scene_shape_key(). */
             void set_scene_shape_key(const uint64_t& in_shape_key);
 
         private:
             void  fail(const std::string& in_message) const;
 
-            /* Fraction of the way to a scene's distance and limit the eyes go per frame: by frame time with comfort.ease_by_time, else fixed. */
-            float get_fraction_of_the_way() const;
-
 
             Analysis::Recipe::RecipeApplier m_applier;
-            ConvergenceModel                m_convergence_model;
+            SceneDepthTracker               m_depth_tracker;              /* declared after the applier, which it reads */
             FailFunc                        m_fail_func;
-            float                           m_frame_interval_seconds;     /* the duration of the last completed frame                       */
             bool                            m_is_last_draw_at_fixed_depth; /* the recipe holds the last classified draw at a fixed depth   */
             bool                            m_is_last_draw_covering;      /* the last classified draw covers the whole view                 */
             bool                            m_is_last_draw_eye_space;     /* the recipe says its vertices are in eye space                  */
@@ -271,8 +264,6 @@ namespace Stereo
             float                           m_last_draw_fixed_parallax;   /* used if m_is_last_draw_at_fixed_depth                         */
             MatrixSlots                     m_matrix_slots;
             uint64_t                        m_n_unknown_draws;
-            uint64_t                        m_n_unknown_frames;
-            uint64_t                        m_scene_shape_key;            /* shape of the last completed frame: the scene the draws are in  */
             std::array<float, 16>           m_view_matrix_fp32vec16;
         };
     }

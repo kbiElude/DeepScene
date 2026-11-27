@@ -164,8 +164,6 @@ namespace Stereo
  */
                 bool                                      is_scene_dump_enabled = false; /* writes up to 60 frames of each scene (frame shape) to files: the first when the scene has settled, the others half a second apart
  */
-                uint64_t                                  previous_shape_key = 0;   /* shape key of the frame completed before the last one; the measured depth may belong to that frame
- */
                 int64_t                                   scene_run_begin_qpc = 0;  /* when the current run of frames of the scene scene_run_key began, in performance-counter ticks
  */
                 uint64_t                                  scene_run_key      = 0;

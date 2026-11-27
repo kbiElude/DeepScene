@@ -371,8 +371,9 @@
 <h4>Core</h4>
 <table>
 <tr><th>Group</th><th>Class</th><th>What it does</th></tr>
-<tr><td rowspan="5">Classes of draws</td><td><code>RecipeStereoPlanner</code></td><td>Decides the class of a draw from the recipe and the view matrix, and what to do with draws and frames the recipe does not know. An adapter tells it what the application does and carries out its answers.</td></tr>
+<tr><td rowspan="6">Classes of draws</td><td><code>RecipeStereoPlanner</code></td><td>Decides the class of a draw from the recipe and the view matrix, and what to do with draws and frames the recipe does not know. An adapter tells it what the application does and carries out its answers.</td></tr>
 <tr><td><code>RecipeStereoPlanner</code> questions</td><td><code>is_last_draw_attached_to_camera()</code> says whether a draw is made as it is for both eyes, <code>get_eye_parallax()</code> how far apart the eyes move a point of a given depth, and <code>plan_push_shift_with_layer()</code> how far a pushed draw that the eyes also move is shifted.</td></tr>
+<tr><td><code>SceneDepthTracker</code></td><td>Follows how deep the scene is, frame by frame: it moves the eyes of a <code>ConvergenceModel</code> toward what the recipe or a measured depth gives for the scene of a completed frame.</td></tr>
 <tr><td><code>ConvergenceModel</code></td><td>Says where the eyes converge and how far apart they are. It eases toward the values of a scene, by the frame or, with <code>ease_by_time</code>, by the time, and with <code>snap_at_cuts</code> jumps at a cut.</td></tr>
 <tr><td><code>MatrixSlots</code></td><td>Which matrices a rule is about and which to put in before a draw.</td></tr>
 <tr><td><code>ResolutionPolicy</code></td><td>How much larger than the application asks the converter renders, in each direction.</td></tr>

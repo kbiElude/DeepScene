@@ -10,8 +10,8 @@
 Stereo::Core::RecipeStereoPlanner::RecipeStereoPlanner(const Analysis::Recipe::Recipe& in_recipe,
                                                        const FailFunc&                 in_fail_func)
     :m_applier                    (in_recipe),
+     m_depth_tracker              (m_applier),
      m_fail_func                  (in_fail_func),
-     m_frame_interval_seconds     (ConvergenceModel::get_reference_frame_seconds() ),
      m_is_last_draw_at_fixed_depth(false),
      m_is_last_draw_covering      (false),
      m_is_last_draw_eye_space     (false),
@@ -23,17 +23,12 @@ Stereo::Core::RecipeStereoPlanner::RecipeStereoPlanner(const Analysis::Recipe::R
      m_last_draw_cover_key        (0),
      m_last_draw_fixed_parallax   (0.0f),
      m_n_unknown_draws            (0),
-     m_n_unknown_frames           (0),
-     m_scene_shape_key            (0),
      m_view_matrix_fp32vec16      ()
 {
     m_view_matrix_fp32vec16 = {1.0f, 0.0f, 0.0f, 0.0f,
                                0.0f, 1.0f, 0.0f, 0.0f,
                                0.0f, 0.0f, 1.0f, 0.0f,
                                0.0f, 0.0f, 0.0f, 1.0f};
-
-    m_convergence_model.set_limits_follow_strength(in_recipe.comfort.limits_follow_strength);
-    m_convergence_model.set_snaps_at_cuts         (in_recipe.comfort.snaps_at_cuts);
 
     require_fast_path(in_recipe.is_baked,
                       "The recipe is not baked, so nothing tells the converter what the draws of the application are");
@@ -54,8 +49,8 @@ uint32_t Stereo::Core::RecipeStereoPlanner::bind_matrices(const Analysis::Recipe
 {
     return m_matrix_slots.bind(in_draw_class,
                                in_eye,
-                               m_convergence_model.get_effective_convergence_distance(),
-                               m_convergence_model.get_effective_eye_separation      (),
+                               m_depth_tracker.get_model().get_effective_convergence_distance(),
+                               m_depth_tracker.get_model().get_effective_eye_separation      (),
                                (in_is_final_target && m_is_last_draw_covering == false),
                                (get_is_last_draw_pushed() ) ? m_applier.get_overlay_parallax()
                                                             : 0.0f,
@@ -70,7 +65,7 @@ Analysis::Recipe::DrawClass Stereo::Core::RecipeStereoPlanner::classify_draw(con
 
     query.cover_key                = in_cover_key;
     query.is_sampling_copied_color = in_is_sampling_copied_color;
-    query.shape_key                = m_scene_shape_key;
+    query.shape_key                = m_depth_tracker.get_scene_shape_key();
     query.signature_key            = in_signature_key;
     query.view_matrix              = m_view_matrix_fp32vec16;
 
@@ -81,7 +76,7 @@ Analysis::Recipe::DrawClass Stereo::Core::RecipeStereoPlanner::classify_draw(con
         m_n_unknown_draws++;
     }
 
-    m_convergence_model.set_draw_convergence_distance(m_applier.get_convergence_distance(in_signature_key) );
+    m_depth_tracker.get_model_ptr()->set_draw_convergence_distance(m_applier.get_convergence_distance(in_signature_key) );
 
     m_is_last_draw_covering      = m_applier.is_draw_covering  (in_cover_key);
     m_is_last_draw_eye_space     = m_applier.is_eye_space_cover(in_cover_key);
@@ -126,38 +121,32 @@ float Stereo::Core::RecipeStereoPlanner::get_camera_attached_depth() const
 
 float Stereo::Core::RecipeStereoPlanner::get_convergence_distance() const
 {
-    return m_convergence_model.get_convergence_distance();
+    return m_depth_tracker.get_model().get_convergence_distance();
 }
 
 float Stereo::Core::RecipeStereoPlanner::get_depth_strength() const
 {
-    return m_convergence_model.get_depth_strength();
+    return m_depth_tracker.get_model().get_depth_strength();
 }
 
 float Stereo::Core::RecipeStereoPlanner::get_effective_convergence_distance() const
 {
-    return m_convergence_model.get_effective_convergence_distance();
+    return m_depth_tracker.get_model().get_effective_convergence_distance();
 }
 
 float Stereo::Core::RecipeStereoPlanner::get_effective_eye_separation() const
 {
-    return m_convergence_model.get_effective_eye_separation();
+    return m_depth_tracker.get_model().get_effective_eye_separation();
 }
 
 float Stereo::Core::RecipeStereoPlanner::get_eye_separation() const
 {
-    return m_convergence_model.get_eye_separation();
-}
-
-float Stereo::Core::RecipeStereoPlanner::get_fraction_of_the_way() const
-{
-    return (m_applier.get_comfort().eases_by_time) ? ConvergenceModel::get_fraction_of_the_way(m_frame_interval_seconds)
-                                                   : ConvergenceModel::get_fraction_per_frame();
+    return m_depth_tracker.get_model().get_eye_separation();
 }
 
 float Stereo::Core::RecipeStereoPlanner::get_ipd_scale() const
 {
-    return m_convergence_model.get_ipd_scale();
+    return m_depth_tracker.get_model().get_ipd_scale();
 }
 
 bool Stereo::Core::RecipeStereoPlanner::get_is_last_draw_at_fixed_depth() const
@@ -212,7 +201,7 @@ uint64_t Stereo::Core::RecipeStereoPlanner::get_n_unknown_draws() const
 
 uint64_t Stereo::Core::RecipeStereoPlanner::get_n_unknown_frames() const
 {
-    return m_n_unknown_frames;
+    return m_depth_tracker.get_n_unknown_frames();
 }
 
 float Stereo::Core::RecipeStereoPlanner::get_near_fraction() const
@@ -283,93 +272,36 @@ bool Stereo::Core::RecipeStereoPlanner::make_screen_vertices(const Analysis::Rec
 
 std::array<float, 16> Stereo::Core::RecipeStereoPlanner::make_eye_shift_matrix(const Analysis::Recipe::Eye& in_eye) const
 {
-    constexpr float HALF = 0.5f;
-
-    const float distance   = m_convergence_model.get_effective_convergence_distance();
-    const float separation = m_convergence_model.get_effective_eye_separation      ();
-
-    /* The scene moves toward the right for the left eye: the camera is to the left. */
-    const float half_shift = (in_eye == Analysis::Recipe::Eye::LEFT) ? separation * HALF
-                                                                    : -separation * HALF;
-
-    std::array<float, 16> result =
-    {
-        1.0f, 0.0f, 0.0f, 0.0f,
-        0.0f, 1.0f, 0.0f, 0.0f,
-        0.0f, 0.0f, 1.0f, 0.0f,
-        0.0f, 0.0f, 0.0f, 1.0f
-    };
-
-    result.at(12) = half_shift;
-
-    if (distance > 0.0f)
-    {
-        result.at(8) = half_shift / distance;
-    }
-
-    return result;
+    return Analysis::Recipe::RecipeApplier::make_eye_shift_matrix(in_eye,
+                                                                  m_depth_tracker.get_model().get_effective_eye_separation      (),
+                                                                  m_depth_tracker.get_model().get_effective_convergence_distance() );
 }
 
 void Stereo::Core::RecipeStereoPlanner::on_frame_completed(const uint64_t& in_shape_key)
 {
-    const float fraction_of_the_way = get_fraction_of_the_way();
-    const float scene_distance      = m_applier.get_scene_convergence_distance (in_shape_key);
-
-    m_scene_shape_key = in_shape_key;
-
-    if (m_convergence_model.follow_scene_convergence_distance(scene_distance,
-                                                              fraction_of_the_way) == false)
-    {
-        /* Unknown scene: the previous limit stays (lifting it could over-separate). A distance above the recipe's default for draws
-         * comes down to it, with the natural separation; a lower one stays.
-         */
-        const float anchor_distance  = m_applier.get_view_anchor_shift().convergence_distance;
-        const float current_distance = m_convergence_model.get_scene_convergence_distance();
-        const bool  has_anchor       = m_applier.has_view_anchor_shift();
-
-        if (has_anchor                    &&
-            anchor_distance  >  0.0f      &&
-            current_distance >  anchor_distance)
-        {
-            m_convergence_model.follow_scene_convergence_distance(anchor_distance,
-                                                                  fraction_of_the_way);
-        }
-
-        m_n_unknown_frames++;
-    }
-    else
-    {
-        const float scene_max_separation = m_applier.get_scene_max_separation(in_shape_key);
-
-        m_convergence_model.follow_scene_max_separation(scene_max_separation,
-                                                        fraction_of_the_way);
-    }
+    m_depth_tracker.on_frame_completed(in_shape_key);
 }
 
 bool Stereo::Core::RecipeStereoPlanner::on_frame_depth(const uint64_t&   in_shape_key,
                                                        const DepthRange& in_depth_range,
                                                        const float&      in_projection_scale)
 {
-    const bool result = in_depth_range.has_depth;
+    return m_depth_tracker.on_frame_depth(in_shape_key,
+                                          in_depth_range,
+                                          in_projection_scale);
+}
 
-    if (result)
-    {
-        const auto limits = Analysis::Recipe::RecipeApplier::get_comfort_limits(m_applier.get_comfort           (),
-                                                                                m_applier.find_scene_comfort_ptr(in_shape_key),
-                                                                                in_depth_range.median_depth,
-                                                                                in_depth_range.near_depth,
-                                                                                in_depth_range.far_depth,
-                                                                                in_projection_scale);
-
-        const float fraction_of_the_way = get_fraction_of_the_way();
-
-        m_convergence_model.follow_scene_convergence_distance(limits.distance,
-                                                              fraction_of_the_way);
-        m_convergence_model.follow_scene_max_separation      (limits.max_separation,
-                                                              fraction_of_the_way);
-    }
-
-    return result;
+bool Stereo::Core::RecipeStereoPlanner::on_frame_ended(const uint64_t&   in_shape_key,
+                                                       const bool&       in_has_depth,
+                                                       const DepthRange& in_depth_range,
+                                                       const float&      in_projection_scale,
+                                                       const uint32_t&   in_depth_lag)
+{
+    return m_depth_tracker.on_frame_ended(in_shape_key,
+                                          in_has_depth,
+                                          in_depth_range,
+                                          in_projection_scale,
+                                          in_depth_lag);
 }
 
 bool Stereo::Core::RecipeStereoPlanner::on_matrix_call(const APIInterceptor::APIFunction&                      in_function,
@@ -393,8 +325,8 @@ float Stereo::Core::RecipeStereoPlanner::get_eye_parallax(const float& in_origin
 {
     constexpr float HALF = 0.5f;
 
-    const float distance   = m_convergence_model.get_effective_convergence_distance();
-    const float separation = m_convergence_model.get_effective_eye_separation      ();
+    const float distance   = m_depth_tracker.get_model().get_effective_convergence_distance();
+    const float separation = m_depth_tracker.get_model().get_effective_eye_separation      ();
     float       result     = 0.0f;
 
     if (in_origin_depth < 0.0f &&
@@ -420,7 +352,7 @@ float Stereo::Core::RecipeStereoPlanner::plan_fixed_depth_shift(const Analysis::
                                               in_eye,
                                               in_parallax,
                                               in_picture_width_pixels,
-                                              m_convergence_model.get_effective_eye_separation() );
+                                              m_depth_tracker.get_model().get_effective_eye_separation() );
 }
 
 float Stereo::Core::RecipeStereoPlanner::plan_follow_shift(const Analysis::Recipe::Eye& in_eye,
@@ -467,7 +399,7 @@ float Stereo::Core::RecipeStereoPlanner::plan_part_shift(const Analysis::Recipe:
     if (m_is_last_draw_part)
     {
         const auto& comfort    = m_applier.get_comfort           ();
-        const auto* scene_ptr  = m_applier.find_scene_comfort_ptr(m_scene_shape_key);
+        const auto* scene_ptr  = m_applier.find_scene_comfort_ptr(m_depth_tracker.get_scene_shape_key() );
         const float near_limit = (scene_ptr != nullptr && scene_ptr->max_near_parallax > 0.0f) ? scene_ptr->max_near_parallax
                                                                                                : comfort.max_near_parallax;
         const float far_limit  = (scene_ptr != nullptr && scene_ptr->max_far_parallax  > 0.0f) ? scene_ptr->max_far_parallax
@@ -526,7 +458,7 @@ float Stereo::Core::RecipeStereoPlanner::plan_push_shift(const Analysis::Recipe:
                                   in_parallax,
                                   in_is_moved_by_eyes,
                                   in_picture_width_pixels,
-                                  m_convergence_model.get_effective_eye_separation(),
+                                  m_depth_tracker.get_model().get_effective_eye_separation(),
                                   0.0f /* the effective separation already respects the scene limit */);
 }
 
@@ -538,10 +470,10 @@ Stereo::Core::ScreenShiftPlan Stereo::Core::RecipeStereoPlanner::plan_screen_shi
 {
     ScreenParallaxPlanner::Input input;
 
-    input.convergence_distance = m_convergence_model.get_effective_convergence_distance();
+    input.convergence_distance = m_depth_tracker.get_model().get_effective_convergence_distance();
     input.cover_key            = m_last_draw_cover_key;
     input.eye                  = in_eye;
-    input.eye_separation       = m_convergence_model.get_effective_eye_separation();
+    input.eye_separation       = m_depth_tracker.get_model().get_effective_eye_separation();
     input.has_extent           = in_has_extent;
     input.is_affected          = (m_last_draw_class == Analysis::Recipe::DrawClass::AFFECTED);
     input.is_overlay_pushed    = get_is_last_draw_pushed();
@@ -577,7 +509,7 @@ void Stereo::Core::RecipeStereoPlanner::require_supported(const bool&        in_
 
 void Stereo::Core::RecipeStereoPlanner::set_convergence_distance(const float& in_convergence_distance)
 {
-    if (m_convergence_model.set_convergence_distance(in_convergence_distance) == false)
+    if (m_depth_tracker.get_model_ptr()->set_convergence_distance(in_convergence_distance) == false)
     {
         fail("The convergence distance must be zero (none) or more");
     }
@@ -585,7 +517,7 @@ void Stereo::Core::RecipeStereoPlanner::set_convergence_distance(const float& in
 
 void Stereo::Core::RecipeStereoPlanner::set_depth_strength(const float& in_depth_strength)
 {
-    if (m_convergence_model.set_depth_strength(in_depth_strength) == false)
+    if (m_depth_tracker.get_model_ptr()->set_depth_strength(in_depth_strength) == false)
     {
         fail("The strength of the 3D must be zero or more");
     }
@@ -593,7 +525,7 @@ void Stereo::Core::RecipeStereoPlanner::set_depth_strength(const float& in_depth
 
 void Stereo::Core::RecipeStereoPlanner::set_eye_separation(const float& in_eye_separation)
 {
-    if (m_convergence_model.set_eye_separation(in_eye_separation) == false)
+    if (m_depth_tracker.get_model_ptr()->set_eye_separation(in_eye_separation) == false)
     {
         fail("The eye separation must be zero or more");
     }
@@ -601,12 +533,12 @@ void Stereo::Core::RecipeStereoPlanner::set_eye_separation(const float& in_eye_s
 
 void Stereo::Core::RecipeStereoPlanner::set_frame_interval_seconds(const float& in_frame_interval_seconds)
 {
-    m_frame_interval_seconds = in_frame_interval_seconds;
+    m_depth_tracker.set_frame_interval_seconds(in_frame_interval_seconds);
 }
 
 void Stereo::Core::RecipeStereoPlanner::set_ipd_scale(const float& in_ipd_scale)
 {
-    if (m_convergence_model.set_ipd_scale(in_ipd_scale) == false)
+    if (m_depth_tracker.get_model_ptr()->set_ipd_scale(in_ipd_scale) == false)
     {
         fail("The scale of the distance between the eyes of the person must be more than zero");
     }
@@ -619,5 +551,5 @@ void Stereo::Core::RecipeStereoPlanner::set_is_overlay_pushed(const bool& in_is_
 
 void Stereo::Core::RecipeStereoPlanner::set_scene_shape_key(const uint64_t& in_shape_key)
 {
-    m_scene_shape_key = in_shape_key;
+    m_depth_tracker.set_scene_shape_key(in_shape_key);
 }

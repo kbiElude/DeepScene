@@ -202,6 +202,13 @@ namespace Analysis
                                    std::array<float, 16>*              inout_matrix_ptr,
                                    const float&                        in_convergence_distance = 0.0f);
 
+            /* The matrix that is put in front of a camera for an eye, column-major as OpenGL: half the separation sideways, and the shear
+             * that keeps what is at the convergence distance where it is. Without a distance (0) it is only the translation.
+             */
+            static std::array<float, 16> make_eye_shift_matrix(const Analysis::Recipe::Eye& in_eye,
+                                                               const float&                 in_eye_separation,
+                                                               const float&                 in_convergence_distance);
+
         private:
             /* Maps a signature to the positions of its rules in the draw rules of the recipe. */
             typedef std::unordered_map<uint64_t, std::vector<uint32_t> > DrawRuleIndexMap;

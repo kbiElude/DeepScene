@@ -791,30 +791,20 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_post_callback(APIInterceptor:
             /* The depth buffer can be read into a graphics card buffer that is not waited for (see GLEyeRenderer::get_depth_lag()). Then the depth
              * that is returned belongs to the previous frame, so it is applied to the scene of that frame.
              */
-            const uint32_t depth_lag       = this_ptr->m_live_state.gl_renderer_ptr->get_depth_lag();
-            const uint64_t depth_shape_key = (depth_lag == 0) ? shape_key
-                                                              : this_ptr->m_live_state.previous_shape_key;
+            const uint32_t depth_lag = this_ptr->m_live_state.gl_renderer_ptr->get_depth_lag();
+            const bool     has_depth = this_ptr->m_live_state.gl_renderer_ptr->take_frame_depth(&depth_range,
+                                                                                                &projection_scale);
 
-            const bool is_measured = (this_ptr->m_live_state.gl_renderer_ptr->take_frame_depth(&depth_range,
-                                                                                                &projection_scale) &&
-                                      this_ptr->m_live_state.core_ptr->on_frame_depth      (depth_shape_key,
-                                                                                            depth_range,
-                                                                                            projection_scale) );
+            const bool is_measured = this_ptr->m_live_state.core_ptr->on_frame_ended(shape_key,
+                                                                                     has_depth,
+                                                                                     depth_range,
+                                                                                     projection_scale,
+                                                                                     depth_lag);
 
-            this_ptr->m_live_state.previous_shape_key = shape_key;
-
-
-            if (is_measured == false)
+            if (is_measured)
             {
-                this_ptr->m_live_state.core_ptr->on_frame_completed(shape_key);
-            }
-            else
-            {
-                /* Also set the scene: the clamp of a part is the limit of its scene. */
-                this_ptr->m_live_state.core_ptr->set_scene_shape_key(shape_key);
-
-                this_ptr->m_live_state.last_depth_range       = depth_range;
-                this_ptr->m_live_state.last_projection_scale  = projection_scale;
+                this_ptr->m_live_state.last_depth_range      = depth_range;
+                this_ptr->m_live_state.last_projection_scale = projection_scale;
             }
 
             /* A debugging aid for tuning a recipe: it writes a frame of each scene to a file, together with the key that the recipe knows the scene by. The frame
