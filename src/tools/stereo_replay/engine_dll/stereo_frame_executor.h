@@ -136,6 +136,8 @@ namespace Stereo
                 void find_pushed_draw_calls(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame);
                 /* Finds the calls before a left-out draw's own call (glBegin, vertices) that are left out with it; a draw missing only its glEnd would still show. */
                 void find_skipped_call_ranges(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame);
+                /* Where the eyes are for a draw of a frame of the shape in_shape_key. Needs a recipe. */
+                DrawDepth get_draw_depth(const uint64_t& in_shape_key) const;
                 bool get_eye_history_need    (const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
                                               bool*                                            out_needs_history_ptr,
                                               std::string*                                     out_error_ptr) const;
@@ -188,7 +190,6 @@ namespace Stereo
                 EyeHistory                                                             m_eye_history;
                 std::atomic<float>                                                     m_eye_separation; /* any thread; read once per frame */
                 FrameBuffer                                                            m_frame_buffer; /* current frame (replay thread only) */
-                float                                                                  m_frame_convergence_distance; /* convergence distance of the current frame; 0: none */
                 FrameExecutionOptions                                                  m_frame_execution;
                 float                                                                  m_frame_eye_separation; /* separation of the current frame */
                 FrameExecution                                                         m_frame_mode; /* current frame; with VARIANTS: VARIANTS for the last frame, TWICE before it */

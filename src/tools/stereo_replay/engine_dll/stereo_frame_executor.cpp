@@ -17,7 +17,6 @@
 
 Stereo::Replay::EngineDLL::StereoFrameExecutor::StereoFrameExecutor()
     :m_eye_separation            (0.0f),
-     m_frame_convergence_distance(0.0f),
      m_frame_eye_separation      (0.0f),
      m_frame_mode                (FrameExecution::DIRECT),
      m_host_ptr                  (nullptr),
@@ -218,11 +217,6 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
      */
     m_frame_eye_separation = m_eye_separation;
 
-    /* The eyes converge at the distance of the scene of the frame, which is known when the frame is complete. A frame of a scene that has none
-     * is played with the eyes converging nowhere.
-     */
-    m_frame_convergence_distance = 0.0f;
-
     *out_has_workload_ended_ptr = false;
 
     while (has_boundary == false)
@@ -251,8 +245,6 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
         if (m_recipe_applier_ptr->is_frame_known(frame.shape_key) )
         {
             is_rewritten = true;
-
-            m_frame_convergence_distance = m_recipe_applier_ptr->get_scene_convergence_distance(frame.shape_key);
 
             if (m_frame_mode == FrameExecution::TWICE ||
                 m_frame_mode == FrameExecution::VARIANTS)
@@ -521,11 +513,12 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_draw_call(const Cap
     Stereo::Core::ScreenShiftPlan         plan;
     Capture::APIDumpLoader::DumpedAPICall rewritten;
 
-    /* The scene (the kind of frame, identified by its shape key) provides the convergence distance and the maximum eye separation. */
-    input.convergence_distance = m_recipe_applier_ptr->get_scene_convergence_distance(shape_key);
+    const DrawDepth depth = get_draw_depth(shape_key);
+
+    input.convergence_distance = depth.convergence_distance;
     input.cover_key            = in_cover_key;
     input.eye                  = in_eye;
-    input.eye_separation       = m_frame_eye_separation;
+    input.eye_separation       = depth.eye_separation;
     input.has_extent           = Stereo::Replay::EngineDLL::D3D7DrawRewriter::find_extent(in_call,
                                                                                           in_chunk_source,
                                                                                           picture_width,
@@ -534,7 +527,7 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_draw_call(const Cap
     input.is_overlay_pushed    = in_is_pushed;
     input.is_presented         = in_is_presented;
     input.picture_width        = picture_width;
-    input.separation_limit     = m_recipe_applier_ptr->get_scene_max_separation(shape_key);
+    input.separation_limit     = depth.separation_limit;
 
     plan = Stereo::Core::ScreenParallaxPlanner::plan(*m_recipe_applier_ptr,
                                                      input);
@@ -740,11 +733,13 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
         {
             const bool is_affected = (decision.draw_class == Analysis::Recipe::DrawClass::AFFECTED);
 
+            const DrawDepth depth = get_draw_depth(frame.shape_key);
+
             /* Put the matrices the draw needs on the device first. */
             result = m_matrix_binder_ptr->before_draw(is_affected,
                                                       eye,
-                                                      m_frame_eye_separation,
-                                                      m_frame_convergence_distance);
+                                                      depth.eye_separation,
+                                                      depth.convergence_distance);
 
             if (result)
             {
@@ -801,6 +796,8 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
             place.pass_key = frame.pass_key_vec.at(pass_index);
         }
 
+        const DrawDepth depth = get_draw_depth(frame.shape_key);
+
         /* The binder keeps a call that sets a matrix the recipe changes and executes it before the draw that needs it. If the binder
          * does not take the call, execute it now.
          */
@@ -810,8 +807,8 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
                                          in_chunk_source,
                                          place,
                                          eye,
-                                         m_frame_eye_separation,
-                                         m_frame_convergence_distance) == false)
+                                         depth.eye_separation,
+                                         depth.convergence_distance) == false)
         {
             result = m_host_ptr->execute_call(in_call,
                                               in_chunk_source);
@@ -828,9 +825,10 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_view_anchor_call(co
     constexpr size_t   MATRIX_N_ELEMENTS = 16;
     constexpr uint32_t SHIFT_CHUNK_ID    = 0xfffffff1; /* no chunk of a workload has an ID this big */
 
-    const auto                                        shift = m_recipe_applier_ptr->make_view_anchor_matrix(in_eye,
-                                                                                                           m_frame_eye_separation,
-                                                                                                           m_session_ptr->get_completed_frame().shape_key);
+    const DrawDepth                                   depth  = get_draw_depth(m_session_ptr->get_completed_frame().shape_key);
+    const auto                                        shift  = Analysis::Recipe::RecipeApplier::make_eye_shift_matrix(in_eye,
+                                                                                                                        depth.anchor_separation,
+                                                                                                                        depth.anchor_distance);
     Analysis::APIDumpAnalysis::Frontends::GLMatrix    loaded = shift;
     Capture::APIDumpLoader::DumpedAPICall             rewritten;
     bool                                              result = false;
@@ -1240,6 +1238,23 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::get_eye_history_need(const 
     return result;
 }
 
+Stereo::Replay::EngineDLL::DrawDepth Stereo::Replay::EngineDLL::StereoFrameExecutor::get_draw_depth(const uint64_t& in_shape_key) const
+{
+    DrawDepth result;
+
+    /* The separation is that of the frame; the scene (the kind of frame, identified by its shape key) provides the rest. */
+    const auto anchor = m_recipe_applier_ptr->get_view_anchor_depth(m_frame_eye_separation,
+                                                                    in_shape_key);
+
+    result.anchor_distance      = anchor.convergence_distance;
+    result.anchor_separation    = anchor.eye_separation;
+    result.convergence_distance = m_recipe_applier_ptr->get_scene_convergence_distance(in_shape_key);
+    result.eye_separation       = m_frame_eye_separation;
+    result.separation_limit     = m_recipe_applier_ptr->get_scene_max_separation(in_shape_key);
+
+    return result;
+}
+
 float Stereo::Replay::EngineDLL::StereoFrameExecutor::get_eye_separation() const
 {
     return m_eye_separation;
@@ -1261,8 +1276,9 @@ float Stereo::Replay::EngineDLL::StereoFrameExecutor::get_push_shift_pixels(cons
     const uint64_t pass_key = in_frame.pass_key_vec.at(in_draw.pass_index);
     float          result   = 0.0f;
 
-    const auto decision = decide_draw_here(pass_key,
-                                           in_draw);
+    const auto      decision = decide_draw_here(pass_key,
+                                                in_draw);
+    const DrawDepth depth    = get_draw_depth(in_frame.shape_key);
 
     if (decision.is_at_fixed_depth)
     {
@@ -1270,22 +1286,21 @@ float Stereo::Replay::EngineDLL::StereoFrameExecutor::get_push_shift_pixels(cons
                                                                   in_eye,
                                                                   decision.fixed_parallax,
                                                                   in_viewport_width,
-                                                                  m_frame_eye_separation);
+                                                                  depth.eye_separation);
     }
     else
     if (decision.is_pushed)
     {
         const float cover_parallax = m_recipe_applier_ptr->get_cover_push_parallax(in_draw.cover_key);
         const bool  is_affected    = (decision.draw_class == Analysis::Recipe::DrawClass::AFFECTED);
-        const float scene_limit    = m_recipe_applier_ptr->get_scene_max_separation(in_frame.shape_key);
 
         result = Stereo::Core::PushShiftPlanner::plan(*m_recipe_applier_ptr,
                                                       in_eye,
                                                       cover_parallax,
                                                       is_affected,
                                                       in_viewport_width,
-                                                      m_frame_eye_separation,
-                                                      scene_limit);
+                                                      depth.eye_separation,
+                                                      depth.separation_limit);
     }
 
     return result;
@@ -1509,9 +1524,10 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::remove_eye_shift(const Anal
         /* The shifts of the two eyes undo each other, so the shift of the other eye in front of the view matrix takes this one off. */
         const auto other_eye = (in_eye == Analysis::Recipe::Eye::LEFT) ? Analysis::Recipe::Eye::RIGHT
                                                                        : Analysis::Recipe::Eye::LEFT;
-        const auto unshift   = m_recipe_applier_ptr->make_view_anchor_matrix(other_eye,
-                                                                             m_frame_eye_separation,
-                                                                             m_session_ptr->get_completed_frame().shape_key);
+        const DrawDepth depth     = get_draw_depth(m_session_ptr->get_completed_frame().shape_key);
+        const auto      unshift   = Analysis::Recipe::RecipeApplier::make_eye_shift_matrix(other_eye,
+                                                                                           depth.anchor_separation,
+                                                                                           depth.anchor_distance);
 
         std::array<float, 16> previous_matrix = {};
 

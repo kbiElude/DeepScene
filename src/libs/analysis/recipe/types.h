@@ -321,6 +321,13 @@ namespace Analysis
             uint64_t shape_key      = 0;
         };
 
+        /* Where the eyes converge and how far apart they are in the shift that a camera starts with (see ViewAnchorShift). */
+        struct ViewAnchorDepth
+        {
+            float convergence_distance = 0.0f; /* 0: none */
+            float eye_separation       = 0.0f;
+        };
+
         /* Parallax when the camera is built by many calls on one matrix (OpenGL model-view stack). The call that begins the camera
          * (DrawInstance::view_anchor_call_index: the last glLoadIdentity or glLoadMatrix) loads the eye shift on top of what it loads.
          * In camera space (looking down -z) the shift is x + h + (h / d) * z for the left eye, with h half the eye separation and d the

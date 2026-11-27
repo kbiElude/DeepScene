@@ -571,6 +571,23 @@ Analysis::Recipe::UnknownFramePolicy Analysis::Recipe::RecipeApplier::get_unknow
     return m_recipe.unknown_frame_policy;
 }
 
+Analysis::Recipe::ViewAnchorDepth Analysis::Recipe::RecipeApplier::get_view_anchor_depth(const float&    in_eye_separation,
+                                                                                         const uint64_t& in_shape_key) const
+{
+    const float scene_limit    = get_scene_max_separation(in_shape_key);
+    const float scene_distance = get_scene_convergence_distance(in_shape_key);
+
+    ViewAnchorDepth result;
+
+    result.convergence_distance = (scene_distance > 0.0f)            ? scene_distance
+                                                                     : m_recipe.view_anchor_shift.convergence_distance;
+    result.eye_separation       = (scene_limit > 0.0f                &&
+                                   scene_limit < in_eye_separation) ? scene_limit
+                                                                    : in_eye_separation;
+
+    return result;
+}
+
 const Analysis::Recipe::ViewAnchorShift& Analysis::Recipe::RecipeApplier::get_view_anchor_shift() const
 {
     return m_recipe.view_anchor_shift;
@@ -815,24 +832,6 @@ std::array<float, 16> Analysis::Recipe::RecipeApplier::make_eye_shift_matrix(con
     }
 
     return result;
-}
-
-std::array<float, 16> Analysis::Recipe::RecipeApplier::make_view_anchor_matrix(const Analysis::Recipe::Eye& in_eye,
-                                                                               const float&                 in_eye_separation,
-                                                                               const uint64_t&              in_shape_key) const
-{
-    const float scene_limit    = get_scene_max_separation(in_shape_key);
-    const float scene_distance = get_scene_convergence_distance(in_shape_key);
-
-    const float separation = (scene_limit > 0.0f                &&
-                              scene_limit < in_eye_separation) ? scene_limit
-                                                               : in_eye_separation;
-    const float distance   = (scene_distance > 0.0f)            ? scene_distance
-                                                               : m_recipe.view_anchor_shift.convergence_distance;
-
-    return make_eye_shift_matrix(in_eye,
-                                 separation,
-                                 distance);
 }
 
 std::array<float, 16> Analysis::Recipe::RecipeApplier::multiply(const std::array<float, 16>& in_a,

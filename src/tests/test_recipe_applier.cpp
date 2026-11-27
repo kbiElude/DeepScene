@@ -80,6 +80,23 @@ protected:
     }
 };
 
+namespace
+{
+    /* The matrix that a camera of a scene starts with, as the replay makes it. */
+    std::array<float, 16> make_anchor_matrix(const Analysis::Recipe::RecipeApplier& in_applier,
+                                             const Analysis::Recipe::Eye&           in_eye,
+                                             const float&                           in_eye_separation,
+                                             const uint64_t&                        in_shape_key)
+    {
+        const auto depth = in_applier.get_view_anchor_depth(in_eye_separation,
+                                                            in_shape_key);
+
+        return Analysis::Recipe::RecipeApplier::make_eye_shift_matrix(in_eye,
+                                                                      depth.eye_separation,
+                                                                      depth.convergence_distance);
+    }
+}
+
 TEST_F(RecipeApplierTest, ARuleIsAboutTheFunctionAndTheArgumentsItNames)
 {
     Analysis::Recipe::Recipe recipe;
@@ -1139,12 +1156,14 @@ TEST_F(RecipeApplierTest, TheViewAnchorMatrixMovesTheSceneTowardTheRightForTheLe
 
     const Analysis::Recipe::RecipeApplier applier(recipe);
 
-    const auto left  = applier.make_view_anchor_matrix(Analysis::Recipe::Eye::LEFT,
-                                                       0.2f,
-                                                       0);
-    const auto right = applier.make_view_anchor_matrix(Analysis::Recipe::Eye::RIGHT,
-                                                       0.2f,
-                                                       0);
+    const auto left  = make_anchor_matrix(applier,
+                                          Analysis::Recipe::Eye::LEFT,
+                                          0.2f,
+                                          0);
+    const auto right = make_anchor_matrix(applier,
+                                          Analysis::Recipe::Eye::RIGHT,
+                                          0.2f,
+                                          0);
 
     /* The columns one after the other: x' = x + (h / d) * z + h, with h half of the separation. */
     EXPECT_FLOAT_EQ(left.at(12),
@@ -1189,9 +1208,10 @@ TEST_F(RecipeApplierTest, TheViewAnchorMatrixTakesTheDistanceAndTheLimitOfTheSce
     const Analysis::Recipe::RecipeApplier applier(recipe);
 
     /* The scene of the shape has its own distance and a limit that is less than the separation asked for. */
-    const auto in_scene = applier.make_view_anchor_matrix(Analysis::Recipe::Eye::LEFT,
-                                                          0.2f,
-                                                          11);
+    const auto in_scene = make_anchor_matrix(applier,
+                                             Analysis::Recipe::Eye::LEFT,
+                                             0.2f,
+                                             11);
 
     EXPECT_FLOAT_EQ(in_scene.at(12),
                     0.025f);
@@ -1199,9 +1219,10 @@ TEST_F(RecipeApplierTest, TheViewAnchorMatrixTakesTheDistanceAndTheLimitOfTheSce
                     0.025f / 2.0f);
 
     /* A shape that the recipe does not know has the recipe's distance, and no limit. */
-    const auto elsewhere = applier.make_view_anchor_matrix(Analysis::Recipe::Eye::LEFT,
-                                                           0.2f,
-                                                           99);
+    const auto elsewhere = make_anchor_matrix(applier,
+                                              Analysis::Recipe::Eye::LEFT,
+                                              0.2f,
+                                              99);
 
     EXPECT_FLOAT_EQ(elsewhere.at(12),
                     0.1f);
@@ -1217,9 +1238,10 @@ TEST_F(RecipeApplierTest, WithNoDistanceTheViewAnchorMatrixIsTheTranslationAlone
 
     const Analysis::Recipe::RecipeApplier applier(recipe);
 
-    const auto left = applier.make_view_anchor_matrix(Analysis::Recipe::Eye::LEFT,
-                                                      0.2f,
-                                                      0);
+    const auto left = make_anchor_matrix(applier,
+                                         Analysis::Recipe::Eye::LEFT,
+                                         0.2f,
+                                         0);
 
     EXPECT_FLOAT_EQ(left.at(12),
                     0.1f);

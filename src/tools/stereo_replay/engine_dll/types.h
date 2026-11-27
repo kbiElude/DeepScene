@@ -18,6 +18,16 @@ namespace Stereo
     {
         namespace EngineDLL
         {
+            /* Where the eyes are for a draw, in the units of the program's camera; 0 distances and limits mean none. */
+            struct DrawDepth
+            {
+                float anchor_distance      = 0.0f; /* convergence distance of the shift that a camera starts with (see ViewAnchorDepth) */
+                float anchor_separation    = 0.0f; /* eye separation of that shift                                                      */
+                float convergence_distance = 0.0f; /* of the matrices and of the vertices moved on the processor                        */
+                float eye_separation       = 0.0f; /* of the same                                                                       */
+                float separation_limit     = 0.0f; /* the most that the eyes of a moved or pushed draw may be apart                     */
+            };
+
             /* Which variant of a matrix is in the device, as far as the binder knows. */
             enum class EyeMatrixBinding
             {

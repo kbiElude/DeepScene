@@ -117,6 +117,13 @@ namespace Analysis
 
             Analysis::Recipe::UnknownFramePolicy get_unknown_frame_policy() const;
 
+            /* The distance and the separation of the shift that a draw's camera starts with (see ViewAnchorShift and make_eye_shift_matrix()):
+             * in_eye_separation, capped by the scene (see SceneSeparation), and the scene distance (see SceneConvergence), else the recipe's;
+             * 0 if neither has one.
+             */
+            Analysis::Recipe::ViewAnchorDepth get_view_anchor_depth(const float&    in_eye_separation,
+                                                                    const uint64_t& in_shape_key) const;
+
             /* Returns the view anchor shift of the recipe (see ViewAnchorShift). It is not enabled if the recipe does not have the section. */
             const Analysis::Recipe::ViewAnchorShift& get_view_anchor_shift() const;
 
@@ -174,15 +181,6 @@ namespace Analysis
              */
             bool is_signature_pushed(const uint64_t&              in_signature_key,
                                      const std::array<float, 16>& in_view_matrix) const;
-
-            /* Returns the matrix a draw's camera starts with for the eye (see ViewAnchorShift), column-major as OpenGL. The separation is
-             * in_eye_separation, capped by the scene (see SceneSeparation). Converges at the scene distance (see SceneConvergence), else
-             * the recipe's; with neither the matrix is only the translation.
-             */
-            std::array<float, 16> make_view_anchor_matrix(const Analysis::Recipe::Eye& in_eye,
-                                                          const float&                 in_eye_separation,
-                                                          const uint64_t&              in_shape_key) const;
-
 
             /* Applies the push toward the viewer (see Comfort::overlay_parallax) for the eye. Only for a projection rule (eye convergence)
              * on a perspective matrix: the picture moves sideways, right for the left eye. Otherwise returns false, matrix unchanged.
