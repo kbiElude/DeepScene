@@ -7,6 +7,7 @@
 
 #include "i_frame_executor.h"
 #include "i_frame_image_sink.h"
+#include "replay_scene_depth.h"
 #include "types.h"
 #include "eye_matrix_binder.h"
 #include "frame_buffer.h"
@@ -51,11 +52,13 @@ namespace Stereo
 
                 bool  execute_frame      (::Replay::ReplayEngineDLL::IFrameHost*  in_host_ptr,
                                           bool*                                   out_has_workload_ended_ptr) override;
+                float get_depth_strength () const;
                 float get_eye_separation () const;
                 bool  is_per_eye_texture (const Capture::APIDumpLoader::APIGroup& in_group,
                                           const uint64_t&                         in_address) const;
                 void  on_frame_presented () override;
                 void  on_rewind          () override;
+                void  set_depth_strength (const float&                            in_depth_strength);
                 void  set_eye_separation (const float&                            in_eye_separation);
                 void  set_frame_execution(const FrameExecutionOptions&            in_options);
 
@@ -136,7 +139,9 @@ namespace Stereo
                 void find_pushed_draw_calls(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame);
                 /* Finds the calls before a left-out draw's own call (glBegin, vertices) that are left out with it; a draw missing only its glEnd would still show. */
                 void find_skipped_call_ranges(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame);
-                /* Where the eyes are for a draw of a frame of the shape in_shape_key. Needs a recipe. */
+                /* Where the eyes are for a draw of a frame of the shape in_shape_key: with a depth strength, where live playback would have
+                 * them for the draw last reported to m_scene_depth_ptr. Needs a recipe.
+                 */
                 DrawDepth get_draw_depth(const uint64_t& in_shape_key) const;
                 bool get_eye_history_need    (const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
                                               bool*                                            out_needs_history_ptr,
@@ -164,6 +169,8 @@ namespace Stereo
                 bool is_skipped_by_variant(const uint64_t& in_pass_key,
                                            const uint64_t& in_draw_key) const;
 
+                /* Reads the depth of the pass that ends, if it is to be measured, for the scene depth. */
+                void measure_pass_depth();
                 /* Finds left-out calls, the cut and camera-beginning calls for the variant (null: as the recipe says). False in the cases
                  * of find_view_anchor_calls().
                  */
@@ -173,11 +180,17 @@ namespace Stereo
                 bool read_back_buffer (std::vector<uint8_t>*                            out_pixel_u8_vec_ptr,
                                        FrameImage*                                      out_image_ptr);
                 bool read_next_call   (const Capture::APIDumpLoader::DumpedAPICall**    out_call_ptr_ptr);
+                /* What a call does to the pass whose depth is measured: a clear of the depth ends it, and a block begins. */
+                void read_pass_state  (const Capture::APIDumpLoader::DumpedAPICall&     in_call);
+                /* Reads the projection of the device; false if no executor can. */
+                bool read_projection  (std::array<float, 16>*                           out_projection_f32mat_ptr) const;
                 /* For a draw held at a fixed depth whose camera begins with a call that loads the shift of the eye: takes the shift off the
                  * view matrix for this draw, and keeps the matrix to put back after it. Returns false if no executor can.
                  */
                 bool remove_eye_shift (const Analysis::APIDumpAnalysis::DrawInstance&   in_draw,
                                        const Analysis::Recipe::Eye&                     in_eye);
+                /* Reports an affected draw, with its projection, to the scene depth. */
+                void report_affected_draw(const Capture::APIDumpLoader::DumpedAPICall&  in_call);
                 /* Puts back the view matrix that remove_eye_shift() kept for the draw made by the call; true also if it kept none. */
                 bool restore_view_matrix(const uint64_t&                                in_draw_call_index);
                 void set_executors_eye(const Analysis::Recipe::Eye&                     in_eye);
@@ -187,12 +200,18 @@ namespace Stereo
 
                 bool write_back_buffer(const std::vector<uint8_t>& in_pixel_u8_vec);
 
+                std::array<float, 16>                                                  m_block_projection_f32mat; /* read at the glBegin of the current block */
+                uint64_t                                                               m_boundary_timestamp_qpc; /* of the call that ended the current frame; 0: it has not ended */
+                std::vector<float>                                                     m_depth_f32_vec;
+                std::atomic<float>                                                     m_depth_strength; /* any thread; read once per frame; 0: the eye separation counts */
                 EyeHistory                                                             m_eye_history;
                 std::atomic<float>                                                     m_eye_separation; /* any thread; read once per frame */
                 FrameBuffer                                                            m_frame_buffer; /* current frame (replay thread only) */
                 FrameExecutionOptions                                                  m_frame_execution;
+                float                                                                  m_frame_depth_strength; /* strength of the current frame */
                 float                                                                  m_frame_eye_separation; /* separation of the current frame */
                 FrameExecution                                                         m_frame_mode; /* current frame; with VARIANTS: VARIANTS for the last frame, TWICE before it */
+                bool                                                                   m_has_block_projection;
                 ::Replay::ReplayEngineDLL::IFrameHost*                                 m_host_ptr; /* current frame */
                 const HurriedFrameSelector*                                            m_hurry_ptr;
                 IFrameImageSink*                                                       m_image_sink_ptr;
@@ -203,6 +222,7 @@ namespace Stereo
                 std::unique_ptr<FrameRewriter>                                         m_rewriter_ptr;
                 std::map<uint64_t, Analysis::APIDumpAnalysis::Viewport>                m_saved_viewport_by_draw_call_map; /* current frame: own call of a pushed draw -> the viewport put back after it */
                 std::map<uint64_t, std::array<float, 16> >                             m_saved_view_matrix_by_draw_call_map; /* current frame: own call of a draw whose eye shift was taken off -> the view matrix put back after it */
+                std::unique_ptr<ReplaySceneDepth>                                      m_scene_depth_ptr; /* with a recipe */
                 std::unique_ptr<Analysis::APIDumpAnalysis::Frontends::AnalysisSession> m_session_ptr;
                 uint64_t                                                               m_truncate_after_call; /* current frame: later calls are left out; UINT64_MAX: no cut */
                 std::vector<std::pair<uint64_t, uint64_t> >                            m_skipped_call_range_vec; /* current frame: (first, last) call ranges, in call order */

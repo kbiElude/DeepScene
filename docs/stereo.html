@@ -215,7 +215,7 @@ shift(right eye) = −shift(left eye)
 <tr><td>Depth strength</td><td>The player's <em>Depth</em> choice: Reduced (0.65), Natural (1, the default) or More (1.25).</td><td>VR player; it can change while the program runs.</td></tr>
 <tr><td>IPD scale</td><td>The person's distance between the eyes against the 64 mm that the one thirtieth is meant for. Kept between 0.7 and 1.4.</td><td>The presenter takes the distance between the two views OpenXR gives each frame, smooths it (5% per frame), and sends the scale through the frame channel when it changes by half a percent.</td></tr>
 <tr><td>Ceiling</td><td>What the eyes can bear at the nearest and farthest surfaces of the scene (see <a href="#comfort">The comfort limit</a>). No strength lifts it: a strength above 1 is capped by it, and one below 1 brings it down with it.</td><td>Baked per scene, or measured live.</td></tr>
-<tr><td>No strength set, or no convergence distance</td><td>The separation is the number that was set, and nothing is scaled.</td><td>An offline replay with <code>--eye-separation</code>, or a test.</td></tr>
+<tr><td>No strength set, or no convergence distance</td><td>The separation is the number that was set, and nothing is scaled.</td><td>A replay with <code>--eye-separation</code>, or a test.</td></tr>
 </table>
 
 

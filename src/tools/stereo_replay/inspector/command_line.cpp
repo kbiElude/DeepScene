@@ -44,13 +44,13 @@ const char* Stereo::Replay::Inspector::CommandLine::get_usage_ptr()
 {
     return "Usage:\n"
            "\n"
-           "StereoReplayInspector_x86 file.workload [--from A] [--to B] [--dump-dir DIR] [--recipe FILE [--eye-separation D]]\n"
+           "StereoReplayInspector_x86 file.workload [--from A] [--to B] [--dump-dir DIR] [--recipe FILE [--eye-separation D | --depth-strength S]]\n"
            "                                    [--ways again,twice,restore,recipe] [--parallel]\n"
            "StereoReplayInspector_x86 file.workload --profile [--from A] [--to B] [--recipe FILE]\n"
            "StereoReplayInspector_x86 file.workload --redundant-state --deps FILE [--from A] [--to B] [--recipe FILE]\n"
            "StereoReplayInspector_x86 file.workload --same-frames-as other.workload [--from A] [--to B]\n"
            "StereoReplayInspector_x86 file.workload --screenshot FRAMES --out FILE.png [--recipe FILE [--eye left|right|both|anaglyph]]\n"
-           "StereoReplayInspector_x86 file.workload --overlay-report candidates.json --recipe FILE --dump-dir DIR [--deps FILE] [--eye-separation D]\n"
+           "StereoReplayInspector_x86 file.workload --overlay-report candidates.json --recipe FILE --dump-dir DIR [--deps FILE] [--eye-separation D | --depth-strength S]\n"
            "StereoReplayInspector_x86 file.workload --contact-sheet K --out FILE.png [--from A] [--to B] [--recipe FILE [--eye ...]]\n"
            "StereoReplayInspector_x86 file.workload --index\n"
            "\n"
@@ -63,6 +63,8 @@ const char* Stereo::Replay::Inspector::CommandLine::get_usage_ptr()
            "  --deps FILE      The dependencies of the workload (a .deps file of it, see APIDumpDependencyExtractor): each way goes to the last\n"
            "                   frame as a seek does, leaving out the draws and uploads of the frames which nothing after it reads. For checking\n"
            "                   that it comes out as the replay of every frame does (take two screenshots, with and without, and compare them).\n"
+           "  --depth-strength S  Instead of a distance between the eyes: the eyes follow the scenes as in live playback with this strength (1 is\n"
+           "                   natural). The screenshots then replay every frame before the one asked for. Needs --recipe.\n"
            "  --dump-dir DIR   Write the images of the first frame in which an execution differs, as PNG files\n"
            "  --eye-separation D  The distance between the eyes for the recipe (0 by default)\n"
            "  --recipe FILE    Replay the frames twice with the recipe instead of the last two ways: the first execution is for\n"
@@ -231,6 +233,7 @@ bool Stereo::Replay::Inspector::CommandLine::parse(const std::vector<std::string
         {
             const bool needs_value = (number_ptr != nullptr            ||
                                       text_ptr   != nullptr            ||
+                                      argument   == "--depth-strength" ||
                                       argument   == "--dump-frame"     ||
                                       argument   == "--eye"            ||
                                       argument   == "--eye-separation" ||
@@ -326,6 +329,23 @@ bool Stereo::Replay::Inspector::CommandLine::parse(const std::vector<std::string
             out_options_ptr->has_eye_view = true;
         }
         else
+        if (argument == "--depth-strength")
+        {
+            double             strength   = 0.0;
+            const std::string& value_text = in_argument_vec.at(++n_argument);
+
+            if (Utils::CommandLine::NumberParser::parse_double(value_text,
+                                                              &strength) == false ||
+                strength                                                 <= 0.0)
+            {
+                *out_error_ptr = "--depth-strength needs a number above zero";
+
+                goto end;
+            }
+
+            out_options_ptr->depth_strength = static_cast<float>(strength);
+        }
+        else
         if (argument == "--eye-separation")
         {
             double             separation = 0.0;
@@ -411,6 +431,15 @@ bool Stereo::Replay::Inspector::CommandLine::parse(const std::vector<std::string
     if (out_options_ptr->first_frame > out_options_ptr->last_frame)
     {
         *out_error_ptr = "--from is after --to";
+
+        goto end;
+    }
+
+    if (out_options_ptr->depth_strength > 0.0f                      &&
+        (out_options_ptr->recipe_filename.empty()                    ||
+         out_options_ptr->eye_separation  != 0.0f) )
+    {
+        *out_error_ptr = "--depth-strength needs --recipe, and takes the place of --eye-separation";
 
         goto end;
     }

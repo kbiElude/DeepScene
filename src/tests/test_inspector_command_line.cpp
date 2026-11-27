@@ -59,6 +59,29 @@ TEST(InspectorCommandLineTest, TheOptionsOfTheCheckAreRead)
     EXPECT_TRUE(options.is_parallel);
 }
 
+TEST(InspectorCommandLineTest, TheDepthStrengthNeedsARecipeAndTakesThePlaceOfTheEyeSeparation)
+{
+    std::string                        error;
+    Stereo::Replay::Inspector::Options options;
+
+    ASSERT_TRUE(Stereo::Replay::Inspector::CommandLine::parse({"a.workload", "--recipe", "r.json", "--depth-strength", "1.25"},
+                                                              &options,
+                                                              &error) ) << error;
+
+    EXPECT_FLOAT_EQ(options.depth_strength,
+                    1.25f);
+
+    EXPECT_FALSE(Stereo::Replay::Inspector::CommandLine::parse({"a.workload", "--depth-strength", "1.25"},
+                                                               &options,
+                                                               &error) );
+    EXPECT_FALSE(Stereo::Replay::Inspector::CommandLine::parse({"a.workload", "--recipe", "r.json", "--depth-strength", "0"},
+                                                               &options,
+                                                               &error) );
+    EXPECT_FALSE(Stereo::Replay::Inspector::CommandLine::parse({"a.workload", "--recipe", "r.json", "--depth-strength", "1", "--eye-separation", "0.25"},
+                                                               &options,
+                                                               &error) );
+}
+
 TEST(InspectorCommandLineTest, TheWaysAreListedAndTheListsAreAdded)
 {
     std::string                                 error;

@@ -20,6 +20,12 @@ std::vector<std::string> Stereo::Replay::Player::CommandLine::get_handover_argum
         result_vec.push_back(in_options.recipe_filename);
     }
 
+    if (in_options.has_depth_strength)
+    {
+        result_vec.push_back("--depth-strength");
+        result_vec.push_back(std::to_string(in_options.depth_strength) );
+    }
+
     if (in_options.deps_filename.empty() == false)
     {
         result_vec.push_back("--deps");
@@ -51,7 +57,7 @@ std::vector<std::string> Stereo::Replay::Player::CommandLine::get_handover_argum
 
 const char* Stereo::Replay::Player::CommandLine::get_usage_ptr()
 {
-    return "Usage: StereoReplayPlayer [--console] [--recipe file.json [--eye left|right|both] [--eye-separation D]] [--frames A-B] [file.workload]\n"
+    return "Usage: StereoReplayPlayer [--console] [--recipe file.json [--eye left|right|both] [--eye-separation D | --depth-strength S]] [--frames A-B] [file.workload]\n"
            "Without a file, a window asks for one. The window has the play / pause and reset buttons. With --console,\n"
            "the commands are typed instead:\n"
            "p = play / pause, r = reset, s = status, g <frame> = go to a frame (the frames before it are hurried through, and a frame back in time\n"
@@ -62,6 +68,9 @@ const char* Stereo::Replay::Player::CommandLine::get_usage_ptr()
            "\n"
            "The distance between the eyes is D (0.1 if not given) in the units of the camera of the application; the window has a\n"
            "slider for it, and with --console the command e <D> changes it. The recipe says in which direction the eyes move apart.\n"
+           "\n"
+           "With --depth-strength S instead, the eyes follow the scenes as in live playback (1 is natural, 1.25 is more), so that they are\n"
+           "where the VR player has them. The window then has a slider for the strength, and with --console the command d <S> changes it.\n"
            "\n"
            "With --frames A-B, the replay runs unpaced up to frame A, plays A to B at the recorded pace, and pauses after B.\n"
            "Frames are counted from 0, as the replay presents them.\n"
@@ -136,6 +145,31 @@ bool Stereo::Replay::Player::CommandLine::parse(const int&   in_argc,
 
             out_options_ptr->eye_separation     = static_cast<float>(separation);
             out_options_ptr->has_eye_separation = true;
+
+            ++n_argument;
+        }
+        else
+        if (argument == "--depth-strength")
+        {
+            bool   is_parsed = false;
+            double strength  = 0.0;
+
+            if (has_next)
+            {
+                is_parsed = Utils::CommandLine::NumberParser::parse_double(in_argv[n_argument + 1],
+                                                                           &strength);
+            }
+
+            if (is_parsed == false ||
+                strength  <= 0.0)
+            {
+                *out_error_ptr = "--depth-strength needs a number above zero, such as 1.25";
+
+                goto end;
+            }
+
+            out_options_ptr->depth_strength     = static_cast<float>(strength);
+            out_options_ptr->has_depth_strength = true;
 
             ++n_argument;
         }
@@ -215,6 +249,22 @@ bool Stereo::Replay::Player::CommandLine::parse(const int&   in_argc,
         out_options_ptr->recipe_filename.empty() )
     {
         *out_error_ptr = "--eye needs a recipe";
+
+        goto end;
+    }
+
+    if (out_options_ptr->has_depth_strength      &&
+        out_options_ptr->recipe_filename.empty() )
+    {
+        *out_error_ptr = "--depth-strength needs a recipe";
+
+        goto end;
+    }
+
+    if (out_options_ptr->has_depth_strength &&
+        out_options_ptr->has_eye_separation)
+    {
+        *out_error_ptr = "--depth-strength and --eye-separation cannot both be given";
 
         goto end;
     }

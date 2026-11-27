@@ -229,6 +229,28 @@
   <li><strong>Pushed pre-transformed draws.</strong> A pushed Direct3D 7 draw to what is presented, with <code>overlay_parallax</code> set, has every x moved by the same number of pixels (<code>D3D7DrawRewriter::rewrite_by</code>).</li>
 </ul>
 
+<h3 id="replay-depth">How far apart the eyes are</h3>
+<p>A replay has two ways to place the eyes.</p>
+<table>
+<tr><th>Option</th><th>Where the eyes are</th></tr>
+<tr><td><code>--eye-separation</code></td><td>The distance that is given, for every frame. The eyes converge at the distance that the recipe has for the scene, within the scene's limit.</td></tr>
+<tr><td><code>--depth-strength</code></td><td>Where live playback has them: the converter's own <code>SceneDepthTracker</code> follows the scene frame by frame, and with <code>measure_depth</code> in the recipe the depth buffer is measured (<code>PassDepthMeasurer</code>, <code>GLDepthSampler</code>). See <a href="stereo.html#convergence">Stereo</a>.</td></tr>
+</table>
+<p>With a depth strength, <code>ReplaySceneDepth</code> keeps to the rules of live playback:</p>
+<ul>
+  <li>A frame is drawn with what the frames before it said.</li>
+  <li>The measured depth of a frame arrives when the next frame ends.</li>
+  <li>The eyes ease by the time that the dumped program took between its frames, whatever the speed of the replay.</li>
+</ul>
+<p>The pictures can still differ from those of a live run:</p>
+<table>
+<tr><th>Difference</th><th>Why</th></tr>
+<tr><td>Just after a jump, the eyes are still on their way.</td><td>Frames that a seek leaves out are not measured.</td></tr>
+<tr><td>A frame of a kind that the recipe does not know is not measured.</td><td>The replay plays it as it is.</td></tr>
+<tr><td>Draws that are attached to the camera, and parts that stick out of an object, are not treated apart.</td><td>Only the converter does that.</td></tr>
+<tr><td>Measured values differ a little.</td><td>The size of the picture, and the moments at which a live run drew its frames, are not those of the capture.</td></tr>
+</table>
+
 <h2 id="seek">Seeking</h2>
 <p>There is no way to jump into the middle of a workload: the state of the device is made by every call before it. A seek is a replay up to the frame, which for a long capture is long. The dependencies make most of it unnecessary.</p>
 <table>
@@ -393,6 +415,7 @@
 <tr><td><code>--recipe FILE</code></td><td>Renders for the eyes the recipe says. Frames it does not know are treated as <code>on_unknown_frame</code> says.</td></tr>
 <tr><td><code>--eye left|right|both</code></td><td>Needs a recipe. <code>both</code> (default) executes each frame twice; <code>left</code> or <code>right</code> once, for that eye.</td></tr>
 <tr><td><code>--eye-separation D</code></td><td>Needs a recipe. The distance between the eyes, in the units of the camera of the application (0.1 by default; not negative).</td></tr>
+<tr><td><code>--depth-strength S</code></td><td>Needs a recipe, and takes the place of <code>--eye-separation</code>. The eyes follow the scenes <a href="#replay-depth">as in live playback</a>; 1 is natural.</td></tr>
 <tr><td><code>--frames A-B</code></td><td>Runs unpaced up to frame A, plays A to B at the recorded pace and pauses after B. Frames count from 0.</td></tr>
 <tr><td><code>--deps FILE</code></td><td>The dependencies, for quicker seeks. Without it the <code>.deps</code> file named like the workload is used if it is there.</td></tr>
 <tr><td><code>--console</code></td><td>Commands typed instead of a window (below).</td></tr>
@@ -403,6 +426,7 @@
 <tr><td><code>s</code></td><td>Status: the state, the calls made and the frames presented.</td></tr>
 <tr><td><code>g &lt;frame&gt;</code></td><td>Go to a frame. A frame back in time starts the replay over.</td></tr>
 <tr><td><code>x &lt;speed&gt;</code></td><td>Speed: 1 is the recorded pace, 0 is unlimited.</td></tr>
+<tr><td><code>d &lt;S&gt;</code></td><td>Depth strength, as <code>--depth-strength</code>; 0 goes back to the eye separation.</td></tr>
 <tr><td><code>e &lt;D&gt;</code></td><td>Eye separation, as <code>--eye-separation</code>.</td></tr>
 </table>
 <h3>The player's controls</h3>
@@ -412,6 +436,7 @@
 <tr><td>Play, Pause, Reset</td><td>Play and pause the replay; start it over.</td></tr>
 <tr><td>Frame slider, Step, Go to</td><td>Seek (<code>g &lt;frame&gt;</code> with <code>--console</code>). Step plays the next frame. A frame back in time asks first: <em>Go back</em> or <em>Stay</em>, with <em>Do not ask again</em>.</td></tr>
 <tr><td>Eye separation slider</td><td>With a recipe; 0 to 2. Applies from the next frame. With <em>Show the frame again on release</em> (on by default), letting go of the slider while paused plays the frame on show again.</td></tr>
+<tr><td>Depth strength slider</td><td>Takes the place of the other one with <code>--depth-strength</code>; 0 to 2.</td></tr>
 </table>
 <h3 id="programs-where">Where they are</h3>
 <p>In the release (see <a href="contributing.html#build">Building</a>) the engine and the two programs are in <code>tools\stereo_replay\</code>, each as <code>_x64</code> and <code>_x86</code>. A 64-bit player starts the 32-bit one for a 32-bit workload that has Direct3D 7, Direct3D 8 or OpenGL calls, which are the captures of 32-bit programs. In the source they are in <code>src/tools/stereo_replay</code>, in <code>engine_dll</code>, <code>player</code> and <code>inspector</code>.</p>
@@ -455,6 +480,7 @@
 <tr><td><code>--from A</code>, <code>--to B</code></td><td>The frames the modes work on (0 to 999 by default); A is not after B.</td></tr>
 <tr><td><code>--recipe FILE</code></td><td>Loads the recipe. The check then replays the frames twice with it, the first execution for the left eye and the second for the right. A recipe that cannot be read is exit code 1.</td></tr>
 <tr><td><code>--eye-separation D</code></td><td>The distance between the eyes for the recipe, in the units of the camera of the application (0 by default).</td></tr>
+<tr><td><code>--depth-strength S</code></td><td>Instead of a distance: the eyes follow the scenes <a href="#replay-depth">as in live playback</a>. The screenshots then replay every frame before the one asked for.</td></tr>
 <tr><td><code>--eye left|right|both|anaglyph</code></td><td>The view that a screenshot or a contact sheet shows (<code>both</code> by default; <code>anaglyph</code> is red-cyan). Needs <code>--recipe</code>.</td></tr>
 <tr><td><code>--out FILE.png</code></td><td>The PNG of a screenshot or a contact sheet. They need it, and only they take it.</td></tr>
 <tr><td><code>--deps FILE</code></td><td>The dependencies of the workload. Every way goes to the last frame as a seek does, leaving out what nothing after it reads. Take two screenshots, with and without, to check a seek.</td></tr>

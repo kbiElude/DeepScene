@@ -34,6 +34,7 @@ namespace Stereo
             {
                 std::string              breadcrumb_filename;                         /* the call that the replay is making is written here so that a crash leaves it behind (see CrashBreadcrumb) */
                 uint32_t                 contact_sheet_n_frames         = 0;          /* the frames to show in the contact sheet; 0: no sheet */
+                float                    depth_strength                 = 0.0f;       /* above 0: the eyes follow the scenes as live playback does */
                 std::string              dump_directory;
                 uint32_t                 dump_frame                     = UINT32_MAX; /* the images of this frame are written whether or not it differs */
                 float                    eye_separation                 = 0.0f;

@@ -12,6 +12,9 @@
  */
 static constexpr UINT WM_PLACE_BELOW_REPLAY_WINDOW = WM_APP + 1;
 
+/* The maximum of the depth strength slider. Live playback offers up to 1.25. */
+static constexpr float DEPTH_STRENGTH_MAX = 2.0f;
+
 /* The maximum of the eye separation slider. Human eyes are about 0.065 m apart, but scene units are rarely metres, so the range is
  * much wider.
  */
@@ -23,6 +26,7 @@ Stereo::Replay::Player::ControlWindow::ControlWindow(Stereo::Replay::EngineDLL::
     :ImGuiPlayerWindowBase (get_window_options(in_title) ),
      m_controller_ptr      (in_controller_ptr),
      m_go_to_frame         (0),
+     m_has_depth_strength  (false),
      m_has_eye_separation  (false),
      m_has_pending_seek    (false),
      m_is_back_warning_off (false),
@@ -208,24 +212,35 @@ void Stereo::Replay::Player::ControlWindow::draw_contents(Utils::UI::ContentExte
         }
     }
 
-    if (m_has_eye_separation)
+    if (m_has_depth_strength ||
+        m_has_eye_separation)
     {
-        float separation = m_controller_ptr->get_eye_separation();
+        float value = (m_has_depth_strength) ? m_controller_ptr->get_depth_strength()
+                                             : m_controller_ptr->get_eye_separation();
 
         ImGui::Separator();
 
         ImGui::SetNextItemWidth(2.0f * button_width + style.ItemSpacing.x);
 
-        if (ImGui::SliderFloat("Eye separation",
-                               &separation,
+        if (ImGui::SliderFloat((m_has_depth_strength) ? "Depth strength"
+                                                      : "Eye separation",
+                               &value,
                                0.0f,
-                               EYE_SEPARATION_MAX,
+                               (m_has_depth_strength) ? DEPTH_STRENGTH_MAX
+                                                      : EYE_SEPARATION_MAX,
                                "%.3f") )
         {
-            m_controller_ptr->set_eye_separation(separation);
+            if (m_has_depth_strength)
+            {
+                m_controller_ptr->set_depth_strength(value);
+            }
+            else
+            {
+                m_controller_ptr->set_eye_separation(value);
+            }
         }
 
-        /* A frame that was already played is not played again automatically, so the new distance applies from the next frame. If
+        /* A frame that was already played is not played again automatically, so the new value applies from the next frame. If
          * m_is_redo_on_release is set, releasing the slider shows the current frame again: the replay is reset and plays on to that
          * frame (fast if the dependencies are known).
          */
@@ -455,6 +470,11 @@ void Stereo::Replay::Player::ControlWindow::request_seek(const uint32_t& in_n_fr
 void Stereo::Replay::Player::ControlWindow::set_n_frames(const uint64_t& in_n_frames)
 {
     m_n_frames = in_n_frames;
+}
+
+void Stereo::Replay::Player::ControlWindow::show_depth_strength()
+{
+    m_has_depth_strength = true;
 }
 
 void Stereo::Replay::Player::ControlWindow::show_eye_separation()

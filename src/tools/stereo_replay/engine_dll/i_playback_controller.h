@@ -20,8 +20,17 @@ namespace Stereo
             class IPlaybackController : public ::Replay::ReplayEngineDLL::IPlaybackController
             {
             public:
+                /* See set_depth_strength(). */
+                virtual float get_depth_strength() const = 0;
+
                 /* The distance between the eyes, in the units of the application's camera. */
                 virtual float get_eye_separation() const = 0;
+
+                /* Sets the strength of the depth as live playback has it (1 is natural): above 0, the eyes follow the scenes as the live
+                 * converter has them (see ReplaySceneDepth), and the eye separation does not count. 0, the initial value, leaves it to the
+                 * eye separation. Takes effect from the next frame.
+                 */
+                virtual void set_depth_strength(const float& in_depth_strength) = 0;
 
                 /* Sets the distance between the eyes for frames that are rendered for two eyes; 0 renders the same image for both.
                  * Takes effect from the next frame. A recipe does not contain the separation. It says in which direction the eyes move

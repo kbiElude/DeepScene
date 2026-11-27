@@ -8,6 +8,7 @@
 #include "gl_texture_parameter_cache.h"
 #include "object_remapper.h"
 #include "stereo_gl_call_executor.h"
+#include "stereo/OpenGL/gl_render_target_operations.h"
 #include <algorithm>
 #include <string.h>
 #include <vector>
@@ -299,6 +300,46 @@ end:
     return result;
 }
 
+bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::find_render_target_functions(Stereo::OpenGL::GLRenderTargetFunctions* out_functions_ptr)
+{
+    typedef Stereo::OpenGL::GLRenderTargetFunctions Functions;
+
+    auto& result = *out_functions_ptr;
+
+    result.bind_framebuffer_func_ptr         = reinterpret_cast<Functions::BindFramebufferFunc>        (get_proc_ptr("glBindFramebuffer") );
+    result.bind_renderbuffer_func_ptr        = reinterpret_cast<Functions::BindRenderbufferFunc>       (get_proc_ptr("glBindRenderbuffer") );
+    result.blit_framebuffer_func_ptr         = reinterpret_cast<Functions::BlitFramebufferFunc>        (get_proc_ptr("glBlitFramebuffer") );
+    result.check_framebuffer_status_func_ptr = reinterpret_cast<Functions::CheckFramebufferStatusFunc> (get_proc_ptr("glCheckFramebufferStatus") );
+    result.delete_framebuffers_func_ptr      = reinterpret_cast<Functions::DeleteFramebuffersFunc>     (get_proc_ptr("glDeleteFramebuffers") );
+    result.delete_renderbuffers_func_ptr     = reinterpret_cast<Functions::DeleteRenderbuffersFunc>    (get_proc_ptr("glDeleteRenderbuffers") );
+    result.disable_func_ptr                  = reinterpret_cast<Functions::DisableFunc>                (get_proc_ptr("glDisable") );
+    result.enable_func_ptr                   = reinterpret_cast<Functions::EnableFunc>                 (get_proc_ptr("glEnable") );
+    result.framebuffer_renderbuffer_func_ptr = reinterpret_cast<Functions::FramebufferRenderbufferFunc>(get_proc_ptr("glFramebufferRenderbuffer") );
+    result.gen_framebuffers_func_ptr         = reinterpret_cast<Functions::GenFramebuffersFunc>        (get_proc_ptr("glGenFramebuffers") );
+    result.gen_renderbuffers_func_ptr        = reinterpret_cast<Functions::GenRenderbuffersFunc>       (get_proc_ptr("glGenRenderbuffers") );
+    result.get_integerv_func_ptr             = reinterpret_cast<Functions::GetIntegervFunc>            (get_proc_ptr("glGetIntegerv") );
+    result.is_enabled_func_ptr               = reinterpret_cast<Functions::IsEnabledFunc>              (get_proc_ptr("glIsEnabled") );
+    result.pixel_storei_func_ptr             = reinterpret_cast<Functions::PixelStoreiFunc>            (get_proc_ptr("glPixelStorei") );
+    result.read_pixels_func_ptr              = reinterpret_cast<Functions::ReadPixelsFunc>             (get_proc_ptr("glReadPixels") );
+    result.renderbuffer_storage_func_ptr     = reinterpret_cast<Functions::RenderbufferStorageFunc>    (get_proc_ptr("glRenderbufferStorage") );
+
+    return (result.bind_framebuffer_func_ptr         != nullptr &&
+            result.bind_renderbuffer_func_ptr        != nullptr &&
+            result.check_framebuffer_status_func_ptr != nullptr &&
+            result.delete_framebuffers_func_ptr      != nullptr &&
+            result.delete_renderbuffers_func_ptr     != nullptr &&
+            result.disable_func_ptr                  != nullptr &&
+            result.enable_func_ptr                   != nullptr &&
+            result.framebuffer_renderbuffer_func_ptr != nullptr &&
+            result.gen_framebuffers_func_ptr         != nullptr &&
+            result.gen_renderbuffers_func_ptr        != nullptr &&
+            result.get_integerv_func_ptr             != nullptr &&
+            result.is_enabled_func_ptr               != nullptr &&
+            result.pixel_storei_func_ptr             != nullptr &&
+            result.read_pixels_func_ptr              != nullptr &&
+            result.renderbuffer_storage_func_ptr     != nullptr);
+}
+
 bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::make_twin(const uint32_t& in_dumped_name,
                                                                 const uint32_t& in_live_name)
 {
@@ -409,6 +450,162 @@ bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::premultiply_view_matrix(co
     return result;
 }
 
+bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::read_depth(std::vector<float>* out_depth_f32_vec_ptr)
+{
+    constexpr unsigned int DRAW_FRAMEBUFFER          = 0x8CA9;
+    constexpr unsigned int DRAW_FRAMEBUFFER_BINDING  = 0x8CA6;
+    constexpr unsigned int PIXEL_PACK_BUFFER         = 0x88EB;
+    constexpr unsigned int PIXEL_PACK_BUFFER_BINDING = 0x88ED;
+    constexpr unsigned int READ_FRAMEBUFFER          = 0x8CA8;
+    constexpr unsigned int READ_FRAMEBUFFER_BINDING  = 0x8CAA;
+    constexpr unsigned int RENDERBUFFER              = 0x8D41;
+    constexpr unsigned int RENDERBUFFER_BINDING      = 0x8CA7;
+    constexpr uint32_t     RGBA8                     = 0x8058;
+
+    typedef void (APIENTRY* BindBufferFunc)(unsigned int, unsigned int);
+
+    Stereo::OpenGL::GLRenderTargetFunctions functions;
+    Stereo::Core::PixelRect                 picture;
+    RECT                                    client_rect          = {};
+    bool                                    result               = false;
+    int                                     saved_draw_framebuffer = 0;
+    int                                     saved_pack_buffer      = 0;
+    int                                     saved_read_framebuffer = 0;
+    int                                     saved_renderbuffer     = 0;
+
+    const auto get_error_func_ptr = reinterpret_cast<PFNGETERRORPROC>(get_proc_ptr("glGetError") );
+    const HDC  device             = ::wglGetCurrentDC();
+
+    if (::wglGetCurrentContext() == nullptr ||
+        device                   == nullptr ||
+        get_error_func_ptr       == nullptr)
+    {
+        goto end;
+    }
+
+    if (find_render_target_functions(&functions) == false)
+    {
+        goto end;
+    }
+
+    /* The picture of the program is what its window shows. */
+    if (::GetClientRect(::WindowFromDC(device),
+                       &client_rect) == FALSE)
+    {
+        goto end;
+    }
+
+    picture.height = static_cast<uint32_t>(client_rect.bottom - client_rect.top);
+    picture.width  = static_cast<uint32_t>(client_rect.right  - client_rect.left);
+
+    if (picture.height == 0 ||
+        picture.width  == 0)
+    {
+        goto end;
+    }
+
+    {
+        const auto bind_buffer_func_ptr = reinterpret_cast<BindBufferFunc>(get_proc_ptr("glBindBuffer") );
+
+        functions.get_integerv_func_ptr(DRAW_FRAMEBUFFER_BINDING,
+                                       &saved_draw_framebuffer);
+        functions.get_integerv_func_ptr(READ_FRAMEBUFFER_BINDING,
+                                       &saved_read_framebuffer);
+        functions.get_integerv_func_ptr(RENDERBUFFER_BINDING,
+                                       &saved_renderbuffer);
+
+        /* The depth goes to memory of the replay, not to a buffer of the program. */
+        if (bind_buffer_func_ptr != nullptr)
+        {
+            functions.get_integerv_func_ptr(PIXEL_PACK_BUFFER_BINDING,
+                                           &saved_pack_buffer);
+
+            bind_buffer_func_ptr(PIXEL_PACK_BUFFER,
+                                 0);
+        }
+
+        const bool is_sampler_ready = m_depth_sampler.ensure(functions,
+                                                             RGBA8,
+                                                             picture);
+
+        if (is_sampler_ready)
+        {
+            while (get_error_func_ptr() != 0)
+            {
+                /* Errors of earlier calls are not those of the copy. */
+            }
+
+            m_depth_sampler.sample(functions,
+                                   0, /* in_source_framebuffer */
+                                   picture);
+
+            /* A window whose depth has another format cannot be copied from. */
+            if (get_error_func_ptr() == 0)
+            {
+                out_depth_f32_vec_ptr->resize(static_cast<size_t>(m_depth_sampler.get_width() ) * m_depth_sampler.get_height() );
+
+                m_depth_sampler.read(functions,
+                                     out_depth_f32_vec_ptr->data() );
+
+                result = true;
+            }
+        }
+
+        if (result == false)
+        {
+            out_depth_f32_vec_ptr->resize(static_cast<size_t>(picture.width) * picture.height);
+
+            functions.bind_framebuffer_func_ptr(READ_FRAMEBUFFER,
+                                                0);
+
+            Stereo::OpenGL::GLRenderTargetOperations::read_depth(functions,
+                                                                 0, /* in_x */
+                                                                 0, /* in_y */
+                                                                 picture.width,
+                                                                 picture.height,
+                                                                 out_depth_f32_vec_ptr->data() );
+
+            result = (get_error_func_ptr() == 0);
+        }
+
+        functions.bind_framebuffer_func_ptr (DRAW_FRAMEBUFFER,
+                                             static_cast<unsigned int>(saved_draw_framebuffer) );
+        functions.bind_framebuffer_func_ptr (READ_FRAMEBUFFER,
+                                             static_cast<unsigned int>(saved_read_framebuffer) );
+        functions.bind_renderbuffer_func_ptr(RENDERBUFFER,
+                                             static_cast<unsigned int>(saved_renderbuffer) );
+
+        if (bind_buffer_func_ptr != nullptr)
+        {
+            bind_buffer_func_ptr(PIXEL_PACK_BUFFER,
+                                 static_cast<unsigned int>(saved_pack_buffer) );
+        }
+    }
+
+end:
+    return result;
+}
+
+bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::read_projection(std::array<float, 16>* out_projection_f32mat_ptr)
+{
+    constexpr unsigned int PROJECTION_MATRIX = 0x0BA7;
+
+    bool result = false;
+
+    const auto get_floatv_func_ptr = reinterpret_cast<PFNGETFLOATVPROC>(get_proc_ptr("glGetFloatv") );
+
+    if (::wglGetCurrentContext() != nullptr &&
+        get_floatv_func_ptr      != nullptr)
+    {
+        get_floatv_func_ptr(PROJECTION_MATRIX,
+                            out_projection_f32mat_ptr->data() );
+
+        result = true;
+    }
+
+    return result;
+}
+
 bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::read_viewport(Analysis::APIDumpAnalysis::Viewport* out_viewport_ptr)
 {
     constexpr unsigned int VIEWPORT = 0x0BA2;
@@ -439,6 +636,9 @@ void Stereo::Replay::EngineDLL::StereoGLCallExecutor::reset()
     GLCallExecutor::reset();
 
     m_twin_map.clear();
+
+    /* Its target went with the context. */
+    m_depth_sampler = Stereo::OpenGL::GLDepthSampler();
 }
 
 bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::replicate_for_other_eye(const Capture::APIDumpLoader::DumpedAPICall&   in_call,

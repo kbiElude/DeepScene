@@ -72,6 +72,11 @@ void Stereo::Replay::EngineDLL::StereoReplayEngine::add_replay_observer(IReplayO
     m_engine.add_replay_observer(in_observer_ptr);
 }
 
+float Stereo::Replay::EngineDLL::StereoReplayEngine::get_depth_strength() const
+{
+    return m_stereo_executor.get_depth_strength();
+}
+
 float Stereo::Replay::EngineDLL::StereoReplayEngine::get_eye_separation() const
 {
     return m_stereo_executor.get_eye_separation();
@@ -230,6 +235,11 @@ bool Stereo::Replay::EngineDLL::StereoReplayEngine::set_dependencies_file(const 
 
 end:
     return result;
+}
+
+void Stereo::Replay::EngineDLL::StereoReplayEngine::set_depth_strength(const float& in_depth_strength)
+{
+    m_stereo_executor.set_depth_strength(in_depth_strength);
 }
 
 void Stereo::Replay::EngineDLL::StereoReplayEngine::set_eye_separation(const float& in_eye_separation)

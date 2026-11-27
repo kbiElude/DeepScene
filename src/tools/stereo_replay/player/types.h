@@ -27,9 +27,11 @@ namespace Stereo
             struct Options
             {
                 std::string deps_filename;                   /* the dependencies file that a seek uses to leave frames out; empty: the file named like the workload, if it exists */
+                float       depth_strength      = 0.0f;      /* if has_depth_strength */
                 EyeMode     eye_mode            = EyeMode::BOTH;
                 float       eye_separation      = 0.0f;      /* if has_eye_separation */
                 uint32_t    first_frame         = 0;
+                bool        has_depth_strength  = false;
                 bool        has_eye_mode        = false;
                 bool        has_eye_separation  = false;
                 bool        has_frame_range     = false;

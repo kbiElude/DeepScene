@@ -675,7 +675,7 @@
 <table>
 <tr><th>Option</th><th>What it does</th></tr>
 <tr><td><code>file.workload</code></td><td>The workload. Without it, a window asks for one.</td></tr>
-<tr><td><code>--recipe</code>, <code>--eye</code>, <code>--eye-separation</code></td><td>Renders the frames for the eyes of the recipe: <code>left</code>, <code>right</code> or <code>both</code> (the default), and the distance between the eyes (0.1 by default).</td></tr>
+<tr><td><code>--recipe</code>, <code>--eye</code>, <code>--eye-separation</code>, <code>--depth-strength</code></td><td>Renders the frames for the eyes of the recipe: <code>left</code>, <code>right</code> or <code>both</code> (the default), and the distance between the eyes (0.1 by default). With a depth strength instead of the distance, the eyes follow the scenes <a href="replay.html#replay-depth">as in live playback</a>.</td></tr>
 <tr><td><code>--frames A-B</code></td><td>Runs unpaced up to frame A, plays A to B at the recorded pace, and pauses after B.</td></tr>
 <tr><td><code>--deps</code></td><td>The dependencies of the workload, for a quicker seek. By default, the <code>.deps</code> file next to the workload if there is one.</td></tr>
 <tr><td><code>--console</code></td><td>Commands are typed instead of the window.</td></tr>

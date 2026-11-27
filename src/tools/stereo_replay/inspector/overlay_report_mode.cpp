@@ -82,6 +82,11 @@ bool Stereo::Replay::Inspector::run_report_shards(const Stereo::Replay::Inspecto
             command_line += " --deps \"" + in_options.deps_filename + "\"";
         }
 
+        if (in_options.depth_strength > 0.0f)
+        {
+            command_line += " --depth-strength " + std::to_string(in_options.depth_strength);
+        }
+
         if (in_options.eye_separation != 0.0f)
         {
             command_line += " --eye-separation " + std::to_string(in_options.eye_separation);

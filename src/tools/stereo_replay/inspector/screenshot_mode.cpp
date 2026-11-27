@@ -104,7 +104,9 @@ bool Stereo::Replay::Inspector::take_contact_sheet(const Stereo::Replay::Inspect
                             frame_vec.end() );
     sink.set_frames_to_keep(frame_set);
 
-    options.first_frame = frame_vec.front();
+    /* Where a depth strength puts the eyes depends on every frame before. */
+    options.first_frame = (in_options.depth_strength > 0.0f) ? 0
+                                                             : frame_vec.front();
     options.last_frame  = frame_vec.back();
 
     if (run_variant(options,

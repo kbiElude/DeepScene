@@ -13,12 +13,18 @@
 #include "frame_runner.h"
 #include "i_eye_executor.h"
 #include "stereo_frame_executor.h"
+#include "common/argument_reader.h"
 #include <algorithm>
 
 Stereo::Replay::EngineDLL::StereoFrameExecutor::StereoFrameExecutor()
-    :m_eye_separation            (0.0f),
+    :m_block_projection_f32mat   (),
+     m_boundary_timestamp_qpc    (0),
+     m_depth_strength            (0.0f),
+     m_eye_separation            (0.0f),
+     m_frame_depth_strength      (0.0f),
      m_frame_eye_separation      (0.0f),
      m_frame_mode                (FrameExecution::DIRECT),
+     m_has_block_projection      (false),
      m_host_ptr                  (nullptr),
      m_hurry_ptr                 (nullptr),
      m_image_sink_ptr            (nullptr),
@@ -431,8 +437,15 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
             return is_ok;
         };
 
-        const auto capture_execution_func = [this, in_n_frame, uses_history](const uint32_t& in_n_execution)
+        const auto capture_execution_func = [this, in_n_frame, is_rewritten, uses_history](const uint32_t& in_n_execution)
         {
+            /* The depth of a frame is that of one of its executions, the first. */
+            if (is_rewritten   &&
+                in_n_execution == 0)
+            {
+                measure_pass_depth();
+            }
+
             return capture_execution(in_n_frame,
                                      in_n_execution,
                                      uses_history);
@@ -596,6 +609,15 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_frame(::Replay::Rep
 
     m_host_ptr = in_host_ptr;
 
+    /* Read the strength once per frame, as the separation is. */
+    m_frame_depth_strength   = m_depth_strength;
+    m_boundary_timestamp_qpc = 0;
+
+    if (m_scene_depth_ptr != nullptr)
+    {
+        m_scene_depth_ptr->set_depth_strength(m_frame_depth_strength);
+    }
+
     if (is_buffered)
     {
         result = execute_buffered_frame(n_frame,
@@ -613,6 +635,18 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_frame(::Replay::Rep
 
         result = execute_direct_frame(n_frame,
                                       out_has_workload_ended_ptr);
+    }
+
+    /* The scenes are followed through every frame, however it is played, so that the strength can be changed at any time. The eyes of this
+     * frame are what the frames before it said, as in live playback.
+     */
+    if (result                            &&
+        m_boundary_timestamp_qpc != 0     &&
+        m_scene_depth_ptr        != nullptr)
+    {
+        m_scene_depth_ptr->on_frame_ended(m_session_ptr->get_completed_frame().shape_key,
+                                          m_boundary_timestamp_qpc,
+                                          m_host_ptr->get_segment().qpc_frequency);
     }
 
     return result;
@@ -637,6 +671,16 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
                                     : Analysis::Recipe::Eye::RIGHT;
     }
 
+    /* Depth is measured in the first execution of a frame. */
+    const bool is_measuring = (in_n_execution         == 0    &&
+                               m_frame_depth_strength >  0.0f &&
+                               m_scene_depth_ptr      != nullptr);
+
+    if (is_measuring)
+    {
+        read_pass_state(in_call);
+    }
+
     const auto is_draw_before_call_func = [](const Analysis::APIDumpAnalysis::DrawInstance& in_draw,
                                              const uint64_t&                                in_call_index)
     {
@@ -658,6 +702,8 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
     if (pushed_iterator != m_pushed_draw_by_first_call_map.end() )
     {
         const auto&                               pushed_draw   = frame.draw_instance_vec.at(pushed_iterator->second);
+        m_scene_depth_ptr->on_draw(pushed_draw.signature_key);
+
         const Analysis::APIDumpAnalysis::Viewport base_viewport = find_base_viewport(*get_pass_viewport_ptr(frame,
                                                                                                             pushed_draw) );
         const float                               shift_pixels  = get_push_shift_pixels(frame,
@@ -732,6 +778,14 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
         else
         {
             const bool is_affected = (decision.draw_class == Analysis::Recipe::DrawClass::AFFECTED);
+
+            m_scene_depth_ptr->on_draw(draw_iterator->signature_key);
+
+            if (is_measuring &&
+                is_affected)
+            {
+                report_affected_draw(in_call);
+            }
 
             const DrawDepth depth = get_draw_depth(frame.shape_key);
 
@@ -1238,19 +1292,31 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::get_eye_history_need(const 
     return result;
 }
 
+float Stereo::Replay::EngineDLL::StereoFrameExecutor::get_depth_strength() const
+{
+    return m_depth_strength;
+}
+
 Stereo::Replay::EngineDLL::DrawDepth Stereo::Replay::EngineDLL::StereoFrameExecutor::get_draw_depth(const uint64_t& in_shape_key) const
 {
     DrawDepth result;
 
-    /* The separation is that of the frame; the scene (the kind of frame, identified by its shape key) provides the rest. */
-    const auto anchor = m_recipe_applier_ptr->get_view_anchor_depth(m_frame_eye_separation,
-                                                                    in_shape_key);
+    if (m_frame_depth_strength > 0.0f)
+    {
+        result = m_scene_depth_ptr->get_draw_depth();
+    }
+    else
+    {
+        /* The separation is that of the frame; the scene (the kind of frame, identified by its shape key) provides the rest. */
+        const auto anchor = m_recipe_applier_ptr->get_view_anchor_depth(m_frame_eye_separation,
+                                                                        in_shape_key);
 
-    result.anchor_distance      = anchor.convergence_distance;
-    result.anchor_separation    = anchor.eye_separation;
-    result.convergence_distance = m_recipe_applier_ptr->get_scene_convergence_distance(in_shape_key);
-    result.eye_separation       = m_frame_eye_separation;
-    result.separation_limit     = m_recipe_applier_ptr->get_scene_max_separation(in_shape_key);
+        result.anchor_distance      = anchor.convergence_distance;
+        result.anchor_separation    = anchor.eye_separation;
+        result.convergence_distance = m_recipe_applier_ptr->get_scene_convergence_distance(in_shape_key);
+        result.eye_separation       = m_frame_eye_separation;
+        result.separation_limit     = m_recipe_applier_ptr->get_scene_max_separation(in_shape_key);
+    }
 
     return result;
 }
@@ -1423,6 +1489,36 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::is_per_eye_texture(const Ca
     return result;
 }
 
+void Stereo::Replay::EngineDLL::StereoFrameExecutor::measure_pass_depth()
+{
+    if (m_frame_depth_strength > 0.0f    &&
+        m_scene_depth_ptr      != nullptr)
+    {
+        const bool is_to_be_read = m_scene_depth_ptr->end_pass();
+
+        if (is_to_be_read)
+        {
+            for (const auto executor_ptr : m_host_ptr->get_call_executor_ptr_vec() )
+            {
+                IEyeExecutor* const eye_executor_ptr = dynamic_cast<IEyeExecutor*>(executor_ptr);
+
+                if (eye_executor_ptr != nullptr)
+                {
+                    const bool is_read = eye_executor_ptr->read_depth(&m_depth_f32_vec);
+
+                    if (is_read)
+                    {
+                        m_scene_depth_ptr->add_pass_depths(m_depth_f32_vec.data(),
+                                                           m_depth_f32_vec.size() );
+
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
 void Stereo::Replay::EngineDLL::StereoFrameExecutor::on_frame_presented()
 {
     /* Frames that are not rendered for two eyes use the left eye, so go back to it after each presented frame. */
@@ -1436,6 +1532,8 @@ void Stereo::Replay::EngineDLL::StereoFrameExecutor::on_rewind()
         m_matrix_binder_ptr->forget();
 
         m_session_ptr.reset(new Analysis::APIDumpAnalysis::Frontends::AnalysisSession(false) ); /* in_keeps_history */
+
+        m_scene_depth_ptr->reset();
     }
 
     m_eye_history = EyeHistory();
@@ -1509,6 +1607,69 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::read_next_call(const Captur
     {
         m_session_ptr->process_call(**out_call_ptr_ptr,
                                     m_host_ptr->get_segment() );
+
+        const bool is_boundary = Capture::APIDumpLoader::is_frame_boundary(**out_call_ptr_ptr);
+
+        if (is_boundary)
+        {
+            m_boundary_timestamp_qpc = (*out_call_ptr_ptr)->timestamp_qpc;
+        }
+    }
+
+    return result;
+}
+
+void Stereo::Replay::EngineDLL::StereoFrameExecutor::read_pass_state(const Capture::APIDumpLoader::DumpedAPICall& in_call)
+{
+    constexpr uint32_t DEPTH_BUFFER_BIT = 0x00000100;
+
+    if (in_call.func == APIInterceptor::APIFUNCTION_GL_GLBEGIN)
+    {
+        /* The device cannot be asked for a matrix inside the block, so the projection of its draw is read here. */
+        const bool needs_projection = m_scene_depth_ptr->needs_projection();
+
+        m_has_block_projection = false;
+
+        if (needs_projection)
+        {
+            m_has_block_projection = read_projection(&m_block_projection_f32mat);
+        }
+    }
+    else
+    if (in_call.func == APIInterceptor::APIFUNCTION_GL_GLCLEAR &&
+        in_call.arg_in_vec.empty() == false)
+    {
+        uint32_t mask = 0;
+
+        const bool is_read = APIInterceptor::read_number(in_call.arg_in_vec.at(0),
+                                                        &mask);
+
+        /* What the pass drew stays in the depth buffer until the buffer is cleared. */
+        if (is_read                        &&
+            (mask & DEPTH_BUFFER_BIT) != 0)
+        {
+            measure_pass_depth();
+        }
+    }
+}
+
+bool Stereo::Replay::EngineDLL::StereoFrameExecutor::read_projection(std::array<float, 16>* out_projection_f32mat_ptr) const
+{
+    bool result = false;
+
+    for (const auto executor_ptr : m_host_ptr->get_call_executor_ptr_vec() )
+    {
+        IEyeExecutor* const eye_executor_ptr = dynamic_cast<IEyeExecutor*>(executor_ptr);
+
+        if (eye_executor_ptr != nullptr)
+        {
+            if (eye_executor_ptr->read_projection(out_projection_f32mat_ptr) )
+            {
+                result = true;
+
+                break;
+            }
+        }
     }
 
     return result;
@@ -1555,6 +1716,25 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::remove_eye_shift(const Anal
     }
 
     return result;
+}
+
+void Stereo::Replay::EngineDLL::StereoFrameExecutor::report_affected_draw(const Capture::APIDumpLoader::DumpedAPICall& in_call)
+{
+    const bool needs_projection = m_scene_depth_ptr->needs_projection();
+
+    if (needs_projection)
+    {
+        std::array<float, 16> projection_f32mat = m_block_projection_f32mat;
+
+        const bool is_block_end = (in_call.func == APIInterceptor::APIFUNCTION_GL_GLEND);
+        const bool is_known     = (is_block_end) ? m_has_block_projection
+                                                 : read_projection(&projection_f32mat);
+
+        if (is_known)
+        {
+            m_scene_depth_ptr->on_affected_draw(projection_f32mat);
+        }
+    }
 }
 
 bool Stereo::Replay::EngineDLL::StereoFrameExecutor::restore_view_matrix(const uint64_t& in_draw_call_index)
@@ -1611,6 +1791,11 @@ void Stereo::Replay::EngineDLL::StereoFrameExecutor::set_executors_n_executions(
     }
 }
 
+void Stereo::Replay::EngineDLL::StereoFrameExecutor::set_depth_strength(const float& in_depth_strength)
+{
+    m_depth_strength = in_depth_strength;
+}
+
 void Stereo::Replay::EngineDLL::StereoFrameExecutor::set_eye_separation(const float& in_eye_separation)
 {
     m_eye_separation = in_eye_separation;
@@ -1645,6 +1830,7 @@ void Stereo::Replay::EngineDLL::StereoFrameExecutor::set_recipe(const Analysis::
 
     m_matrix_binder_ptr.reset (new EyeMatrixBinder                                      (*m_rewriter_ptr,
                                                                                          execute_call_func) );
+    m_scene_depth_ptr.reset   (new ReplaySceneDepth                                     (*m_recipe_applier_ptr) );
     m_session_ptr.reset       (new Analysis::APIDumpAnalysis::Frontends::AnalysisSession(false) ); /* in_keeps_history */
 }
 

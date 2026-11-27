@@ -373,8 +373,15 @@ int Stereo::Replay::Player::run(int   in_argc,
         engine_ptr->set_frame_image_sink(preview_ptr.get() );
         engine_ptr->set_recipe          (recipe);
 
-        controller_ptr->set_eye_separation(options.has_eye_separation ? options.eye_separation
-                                                                      : DEFAULT_EYE_SEPARATION);
+        if (options.has_depth_strength)
+        {
+            controller_ptr->set_depth_strength(options.depth_strength);
+        }
+        else
+        {
+            controller_ptr->set_eye_separation(options.has_eye_separation ? options.eye_separation
+                                                                          : DEFAULT_EYE_SEPARATION);
+        }
     }
 
     if (options.is_console)
@@ -416,7 +423,14 @@ int Stereo::Replay::Player::run(int   in_argc,
 
         if (options.recipe_filename.empty() == false)
         {
-            window.show_eye_separation();
+            if (options.has_depth_strength)
+            {
+                window.show_depth_strength();
+            }
+            else
+            {
+                window.show_eye_separation();
+            }
         }
 
         /* The seek slider needs the number of frames, which the workload index provides. The index is built the first time and stored
@@ -515,6 +529,25 @@ void Stereo::Replay::Player::run_console(Stereo::Replay::EngineDLL::IPlaybackCon
                     state_name_ptr,
                     static_cast<unsigned long long>(status.n_calls_executed),
                     status.n_frames_presented);
+        }
+
+        if (command.compare(0,
+                            2,
+                            "d ") == 0)
+        {
+            double            strength      = 0.0;
+            const std::string strength_text = command.substr(2);
+
+            if (Utils::CommandLine::NumberParser::parse_double(strength_text,
+                                                               &strength) )
+            {
+                in_controller_ptr->set_depth_strength(static_cast<float>(strength) );
+            }
+            else
+            {
+                fprintf(stderr,
+                        "[!] d needs a strength which is not negative, such as 1.25 (0: the eye separation counts)\n");
+            }
         }
 
         if (command.compare(0,

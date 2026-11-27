@@ -91,6 +91,33 @@ TEST(CommandLineTest, TheEyeSeparationIsReadAndNeedsARecipeAndANumber)
                        &error) );
 }
 
+TEST(CommandLineTest, TheDepthStrengthIsReadNeedsARecipeAndTakesThePlaceOfTheEyeSeparation)
+{
+    Stereo::Replay::Player::Options options;
+    std::string                     error;
+
+    ASSERT_TRUE(parse({"--recipe", "r.json", "--depth-strength", "1.25"},
+                      &options,
+                      &error) );
+
+    EXPECT_TRUE(options.has_depth_strength);
+    EXPECT_FLOAT_EQ(options.depth_strength,
+                    1.25f);
+
+    EXPECT_FALSE(parse({"--depth-strength", "1.25"},
+                       &options,
+                       &error) );
+    EXPECT_FALSE(parse({"--recipe", "r.json", "--depth-strength", "0"},
+                       &options,
+                       &error) );
+    EXPECT_FALSE(parse({"--recipe", "r.json", "--depth-strength"},
+                       &options,
+                       &error) );
+    EXPECT_FALSE(parse({"--recipe", "r.json", "--depth-strength", "1", "--eye-separation", "0.25"},
+                       &options,
+                       &error) );
+}
+
 TEST(CommandLineTest, TheFrameRangeIsRead)
 {
     Stereo::Replay::Player::Options options;

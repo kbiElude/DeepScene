@@ -7,6 +7,8 @@
 
 #include "gl_call_executor.h"
 #include "i_eye_executor.h"
+#include "stereo/OpenGL/gl_depth_sampler.h"
+#include "stereo/OpenGL/types.h"
 #include <map>
 
 namespace Stereo
@@ -37,6 +39,8 @@ namespace Stereo
                                              std::string*                                   out_error_ptr)           override;
                 bool premultiply_view_matrix(const std::array<float, 16>&                   in_matrix,
                                              std::array<float, 16>*                         out_previous_matrix_ptr) override;
+                bool read_depth             (std::vector<float>*                            out_depth_f32_vec_ptr)   override;
+                bool read_projection        (std::array<float, 16>*                         out_projection_f32mat_ptr) override;
                 bool read_viewport          (Analysis::APIDumpAnalysis::Viewport*           out_viewport_ptr)        override;
                 void reset                  ()                                                                       override;
                 void restore_state          ()                                                                       override;
@@ -70,6 +74,9 @@ namespace Stereo
                  */
                 void apply_eye();
 
+                /* The functions that the render target code of the stereo library calls; false if one that it cannot do without is missing. */
+                bool find_render_target_functions(Stereo::OpenGL::GLRenderTargetFunctions* out_functions_ptr);
+
                 /* Creates the copy of a texture once the analysis knows the texture has a copy per eye. The copy is a new GL texture with
                  * the parameters of the bound texture, stored under the dumped name of the texture. Returns false if GL does not return
                  * a name.
@@ -89,6 +96,7 @@ namespace Stereo
                 static const unsigned int TEXTURE_2D;
                 static const unsigned int TEXTURE_BINDING_2D;
 
+                Stereo::OpenGL::GLDepthSampler           m_depth_sampler;
                 Analysis::Recipe::Eye                    m_eye;
                 bool                                     m_is_replicating;   /* the call is being run again for the other eye */
                 uint32_t                                 m_n_executions;     /* executions of the frame being played: 1 or 2   */

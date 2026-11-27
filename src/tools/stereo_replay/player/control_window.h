@@ -44,6 +44,9 @@ namespace Stereo
                  */
                 void set_n_frames(const uint64_t& in_n_frames);
 
+                /* Adds the depth strength slider. Use it for a replay that has a recipe and a depth strength. */
+                void show_depth_strength();
+
                 /* Adds the eye separation slider. Use it for a replay that has a recipe. */
                 void show_eye_separation();
 
@@ -77,6 +80,7 @@ namespace Stereo
 
                 Stereo::Replay::EngineDLL::IPlaybackController* m_controller_ptr;
                 int                                             m_go_to_frame;
+                bool                                            m_has_depth_strength;
                 bool                                            m_has_eye_separation;
                 bool                                            m_has_pending_seek;
                 bool                                            m_is_back_warning_off;

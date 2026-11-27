@@ -32,6 +32,7 @@ namespace Stereo
 
                 void                 add_call_interceptor       (ICallInterceptor*               in_interceptor_ptr)          override;
                 void                 add_replay_observer        (IReplayObserver*                in_observer_ptr)             override;
+                float                get_depth_strength         ()                                                   const    override;
                 float                get_eye_separation         ()                                                   const    override;
                 IPlaybackController* get_playback_controller_ptr()                                                            override;
                 PlaybackStatus       get_status                 ()                                                   const    override;
@@ -45,6 +46,7 @@ namespace Stereo
                 void                 reset                      ()                                                            override;
                 bool                 set_dependencies_file      (const char*                     in_filename_ptr,
                                                                  std::string*                    out_error_ptr)               override;
+                void                 set_depth_strength         (const float&                    in_depth_strength)           override;
                 void                 set_eye_separation         (const float&                    in_eye_separation)           override;
                 void                 set_frame_execution        (const FrameExecutionOptions&    in_options)                  override;
                 void                 set_frame_image_sink       (IFrameImageSink*                in_sink_ptr)                 override;
