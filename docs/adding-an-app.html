@@ -56,7 +56,7 @@
 <h2 id="capture">1. Capture the program</h2>
 <pre><code>tools\api_dumper\APIDumper_x86.exe --dump-n-frames 3000 --max-frame-rate 60 c:\path\to\app.exe [app arguments]</code></pre>
 <p><strong>Result:</strong> <code>result_dump.workload</code>, a recording of every API call and of the data they point to. Run it from the folder of the program (the working directory is where the file goes).</p>
-<p>Capture the program the way the catalog launches it, with the same choices in its start dialog (<code>untick_checkbox</code>, the video mode). A program that does not set a viewport draws to the whole of its window, and the size of the window is part of what identifies each draw: a recipe made from a capture of another mode matches nothing when the program is played.</p>
+<p>Capture the program the way the catalog launches it, with the same choices in its start dialog (<code>untick_checkboxes</code>, the video mode). A program that does not set a viewport draws to the whole of its window, and the size of the window is part of what identifies each draw: a recipe made from a capture of another mode matches nothing when the program is played.</p>
 
 <h3>The options</h3>
 <table>
@@ -360,7 +360,7 @@ runtime\StereoLauncher_x86.exe --recipe my_demo.json --session test --log --wait
 <tr><td><code>--recipe</code>, <code>--session</code></td><td>Both required. The session names the playback, so that the programs that take part in it find each other.</td></tr>
 <tr><td><code>--arguments "text"</code></td><td>The command line of the application, as it is. Arguments after the application's path are an error.</td></tr>
 <tr><td><code>--working-directory</code></td><td>Where the application runs; the current directory by default.</td></tr>
-<tr><td><code>--click-button "text"</code>, <code>--untick-checkbox "text"</code></td><td>For the dialog that a program shows before it starts: untick the checkbox, press the button (not looking at case or at <code>&amp;</code>); given up after a minute. The checkbox needs the button. The catalog's <code>launch_button</code> and <code>untick_checkbox</code> are these.</td></tr>
+<tr><td><code>--click-button "text"</code>, <code>--untick-checkbox "text"</code></td><td>For the dialog that a program shows before it starts: untick the checkboxes (the option once for each), press the button (not looking at case or at <code>&amp;</code>); given up after a minute. A checkbox needs the button. The catalog's <code>launch_button</code> and <code>untick_checkboxes</code> are these.</td></tr>
 <tr><td><code>--log</code></td><td>The converter writes a session log; without it, only why it stops the application is written.</td></tr>
 <tr><td><code>--wait</code></td><td>Does not return until the application exits, and then prints its exit code (and, with <code>--log</code>, the summary).</td></tr>
 <tr><td>Exit code</td><td>0 done, 1 bad arguments, 2 the program or the converter or the recipe cannot be used, 3 (with <code>--wait</code>) the converter stopped the application and the log says why. The launcher has to be of the architecture of the application.</td></tr>
@@ -441,7 +441,7 @@ runtime\StereoLauncher_x86.exe --recipe my_demo.json --session test --log --wait
 <tr><td><code>arguments</code></td><td>no</td><td>The command line of the application, as <code>--arguments</code> of the launcher.</td></tr>
 <tr><td><code>working_directory</code></td><td>no</td><td>Relative to the catalog. The directory of the executable by default.</td></tr>
 <tr><td><code>launch_button</code></td><td>no</td><td>The text of a button in the dialog that the program shows first. The launcher presses it for the user, and waits up to a minute for it.</td></tr>
-<tr><td><code>untick_checkbox</code></td><td>no</td><td>The text of a checkbox in that dialog, which the launcher unticks just before it presses the button. Needs <code>launch_button</code>. A program that asks to run full screen would otherwise change the screen resolution and cover the window that shows the images.</td></tr>
+<tr><td><code>untick_checkboxes</code></td><td>no</td><td>A list of the texts of checkboxes in that dialog, which the launcher unticks just before it presses the button. Needs <code>launch_button</code>. A program that asks to run full screen would otherwise change the screen resolution and cover the window that shows the images, and one that waits for the vertical sync of the monitor cannot keep the pace of a headset.</td></tr>
 <tr><td><code>thumbnail</code></td><td>no</td><td>The <code>https</code> address of a picture of the program, shown on its card. It is fetched once into <code>apps/thumbnails/</code> and kept. A page of the program on scene.org has one, credited to pouët.net; the window says so at the bottom of the list.</td></tr>
 <tr><td><code>unavailable_reason</code></td><td>no</td><td>Why the player cannot start the program although the recipe is there. The entry is listed with this reason.</td></tr>
 <tr><td><code>download</code></td><td>no</td><td>Where the program comes from when it is not there (below).</td></tr>

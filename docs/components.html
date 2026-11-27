@@ -407,7 +407,7 @@
 <tr><th>What an entry of the catalog has</th><th>Fields</th></tr>
 <tr><td>What to start, and where</td><td>the executable, <code>arguments</code>, the working directory</td></tr>
 <tr><td>How to convert it</td><td>the recipe; the name and the description come from the recipe if the catalog does not give them (<code>title</code>)</td></tr>
-<tr><td>The dialog that the application shows first</td><td><code>launch_button</code>, the button that the launcher presses; <code>untick_checkbox</code>, the checkbox it unticks first</td></tr>
+<tr><td>The dialog that the application shows first</td><td><code>launch_button</code>, the button that the launcher presses; <code>untick_checkboxes</code>, the checkboxes it unticks first</td></tr>
 <tr><td>If it is not there</td><td><code>download</code>, where to get it from; <code>unavailable_reason</code>, why it cannot be launched</td></tr>
 </table>
 <p>The installer writes under the directory of the applications only: it unpacks into a directory beside the application's own and moves the result into place whole, so that a cancel or a failure leaves nothing behind.</p>
@@ -480,14 +480,14 @@
 <tr><td><code>--recipe</code>, <code>--session</code></td><td>The recipe that converts the application, and the id of the playback, so that the programs of it find each other. Both are required.</td></tr>
 <tr><td><code>--arguments</code>, <code>--working-directory</code></td><td>The command line of the application, and where it runs.</td></tr>
 <tr><td><code>--click-button</code></td><td>Presses the button of that text in a window of the program, for the dialog that a program shows before it starts (<code>ButtonClicker</code>).</td></tr>
-<tr><td><code>--untick-checkbox</code></td><td>Unticks the checkbox of that text in the same dialog just before the button is pressed: the option to run full screen, which would change the screen resolution and cover the window that shows the images. It is of use only with <code>--click-button</code>.</td></tr>
+<tr><td><code>--untick-checkbox</code></td><td>Unticks the checkbox of that text in the same dialog just before the button is pressed: the option to run full screen, which would change the screen resolution and cover the window that shows the images, or the one to wait for the vertical sync. It may be given once for each checkbox. It is of use only with <code>--click-button</code>.</td></tr>
 <tr><td><code>--log</code></td><td>The converter logs what it does. Without it, only why it stops the application is written.</td></tr>
 <tr><td><code>--wait</code></td><td>Waits until the application exits. With <code>--log</code> it then prints a summary of the run from the log.</td></tr>
 </table>
 <table>
 <tr><th>Class</th><th>What it does</th></tr>
-<tr><td><code>ButtonClicker</code></td><td>Searches the windows of the process for the button until it exits or a minute passes, unticks the checkbox if one is named, and presses the button.</td></tr>
-<tr><td><code>CheckboxOutcome</code></td><td>What became of the checkbox: already unticked, not asked, not found, still ticked after the click, or unticked. The launcher says it.</td></tr>
+<tr><td><code>ButtonClicker</code></td><td>Searches the windows of the process for the button until it exits or a minute passes, unticks the checkboxes that are named, and presses the button.</td></tr>
+<tr><td><code>CheckboxOutcome</code></td><td>What became of a checkbox: already unticked, not found, still ticked after the click, or unticked. The launcher says it for each.</td></tr>
 <tr><td><code>LogSummarizer</code></td><td>The summary of a run, from the last statistics line of the converter's log: the frames converted, and what the converter could not do.</td></tr>
 </table>
 <p>Exit codes: 0 done, 1 bad arguments, 2 the application could not be started, 3 the converter stopped the application.</p>

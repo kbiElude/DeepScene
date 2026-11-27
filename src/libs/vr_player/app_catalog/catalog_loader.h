@@ -15,7 +15,7 @@
  *         "working_directory": "example",            (optional) default: the executable's directory
  *         "title": "Example"                         (optional) default: the recipe target name
  *         "launch_button": "Launch",                 (optional) button in the first dialog, pressed by the launcher
- *         "untick_checkbox": "Fullscreen",           (optional) checkbox in that dialog, unticked before the button is pressed
+ *         "untick_checkboxes": ["Fullscreen"],       (optional) checkboxes in that dialog, unticked before the button is pressed
  *         "unavailable_reason": "...",               (optional) why the application cannot be started
  *         "download": {                              (optional) source if the executable is missing:
  *           "urls": ["https://..."],                 https only; tried in order until one works
@@ -84,6 +84,11 @@ namespace VRPlayer
                                                   const bool&                          in_is_required,
                                                   const std::string&                   in_path,
                                                   std::string*                         out_string_ptr,
+                                                  std::string*                         out_error_ptr);
+            static bool        parse_string_list (const Utils::Json::JsonValue&        in_object,
+                                                  const std::string&                   in_key,
+                                                  const std::string&                   in_path,
+                                                  std::vector<std::string>*            out_string_vec_ptr,
                                                   std::string*                         out_error_ptr);
             static std::string resolve_path      (const std::string&                   in_base_directory,
                                                   const std::string&                   in_path);

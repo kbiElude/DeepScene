@@ -148,19 +148,29 @@ TEST_F(CatalogLoaderTest, TheCatalogCanSayWhichButtonOfTheFirstDialogIsPressedFo
               "Launch");
 }
 
-TEST_F(CatalogLoaderTest, TheCatalogCanSayWhichCheckboxOfTheFirstDialogIsUntickedForTheUser)
+TEST_F(CatalogLoaderTest, TheCatalogCanSayWhichCheckboxesOfTheFirstDialogAreUntickedForTheUser)
 {
-    ASSERT_TRUE(parse(get_text(", \"launch_button\": \"Play\", \"untick_checkbox\": \"Fullscreen\"") ) ) << m_error;
+    ASSERT_TRUE(parse(get_text(", \"launch_button\": \"Play\", \"untick_checkboxes\": [\"Fullscreen\", \"VSync\"]") ) ) << m_error;
 
-    EXPECT_EQ(m_catalog.app_vec.at(0).untick_checkbox_text,
-              "Fullscreen");
+    EXPECT_EQ(m_catalog.app_vec.at(0).untick_checkbox_text_vec,
+              (std::vector<std::string>{"Fullscreen", "VSync"}) );
+}
+
+TEST_F(CatalogLoaderTest, AListOfCheckboxesThatIsNotAListOfTextsIsRefused)
+{
+    for (const char* value_ptr : {"\"Fullscreen\"", "[]", "[\"\"]", "[1]"})
+    {
+        EXPECT_FALSE(parse(get_text(std::string(", \"untick_checkboxes\": ") + value_ptr) ) ) << value_ptr;
+        EXPECT_NE   (m_error.find("untick_checkboxes"),
+                     std::string::npos) << m_error;
+    }
 }
 
 TEST_F(CatalogLoaderTest, NoCheckboxIsUntickedUnlessTheCatalogNamesOne)
 {
     ASSERT_TRUE(parse(get_text("") ) ) << m_error;
 
-    EXPECT_TRUE(m_catalog.app_vec.at(0).untick_checkbox_text.empty() );
+    EXPECT_TRUE(m_catalog.app_vec.at(0).untick_checkbox_text_vec.empty() );
 }
 
 TEST_F(CatalogLoaderTest, TheCatalogCanSayWhyAnApplicationWhoseRecipeIsThereCannotBeStarted)
@@ -361,8 +371,8 @@ TEST_F(CatalogLoaderTest, TheCatalogWhichComesWithTheRepositoryListsTheAppsOfThe
     EXPECT_TRUE(m_catalog.app_vec.at(3).unavailable_reason.empty() ) << m_catalog.app_vec.at(3).unavailable_reason;
     EXPECT_EQ(m_catalog.app_vec.at(3).launch_button_text,
               "Start");
-    EXPECT_EQ(m_catalog.app_vec.at(3).untick_checkbox_text,
-              "Fullscreen");
+    EXPECT_EQ(m_catalog.app_vec.at(3).untick_checkbox_text_vec,
+              std::vector<std::string>{"Fullscreen"});
     EXPECT_GE(m_catalog.app_vec.at(3).install_spec.url_vec.size(),
               2u);
     EXPECT_EQ(m_catalog.app_vec.at(3).install_spec.sha256_hex.size(),
@@ -388,15 +398,17 @@ TEST_F(CatalogLoaderTest, TheCatalogWhichComesWithTheRepositoryListsTheAppsOfThe
     EXPECT_NE(m_catalog.app_vec.at(4).install_spec.install_directory.find("\\apps\\tesla"),
               std::string::npos);
 
-    /* we cell (OpenGL): started like the others (Fullscreen unticked, Run pressed), a recipe which is valid, and an archive to download. */
+    /* we cell (OpenGL): Fullscreen and VSync unticked (it would wait for the monitor and not for the headset), Run pressed, a recipe which is
+     * valid, and an archive to download.
+     */
     EXPECT_EQ(m_catalog.app_vec.at(5).id,
               "we_cell");
     EXPECT_EQ(m_catalog.app_vec.at(5).name,
               "we cell by Kewlers (2004)");
     EXPECT_EQ(m_catalog.app_vec.at(5).launch_button_text,
               "Run");
-    EXPECT_EQ(m_catalog.app_vec.at(5).untick_checkbox_text,
-              "Fullscreen");
+    EXPECT_EQ(m_catalog.app_vec.at(5).untick_checkbox_text_vec,
+              (std::vector<std::string>{"Fullscreen", "VSync"}) );
     EXPECT_EQ(m_catalog.app_vec.at(5).unavailable_reason.find("recipe"),
               std::string::npos) << m_catalog.app_vec.at(5).unavailable_reason;
     EXPECT_GE(m_catalog.app_vec.at(5).install_spec.url_vec.size(),

@@ -85,10 +85,10 @@ std::string VRPlayer::AppSession::get_command_line(const SessionRequest& in_requ
                   quote_argument(in_request.launch_button_text);
     }
 
-    if (in_request.untick_checkbox_text.empty() == false)
+    for (const auto& untick_checkbox_text : in_request.untick_checkbox_text_vec)
     {
-        result += " --untick-checkbox "                           +
-                  quote_argument(in_request.untick_checkbox_text);
+        result += " --untick-checkbox "                +
+                  quote_argument(untick_checkbox_text);
     }
 
     if (in_request.working_directory.empty() == false)
@@ -290,7 +290,7 @@ bool VRPlayer::AppSession::start(const VRPlayer::AppCatalog::AppEntry& in_app,
     request.recipe_path          = in_app.recipe_path;
     request.session_id           = std::to_string(::GetCurrentProcessId() ) + "-" + std::to_string(::GetTickCount64() );
     request.title                = in_app.name;
-    request.untick_checkbox_text = in_app.untick_checkbox_text;
+    request.untick_checkbox_text_vec = in_app.untick_checkbox_text_vec;
     request.use_headset          = in_use_headset;
 
     request.presenter_path     = in_launcher_directory + "\\StereoPresenter_x64.exe";

@@ -44,17 +44,17 @@ TEST(StereoLauncherCommandLineTest, TheButtonToPressIsRead)
               "Launch");
 }
 
-TEST(StereoLauncherCommandLineTest, TheCheckboxToUntickIsRead)
+TEST(StereoLauncherCommandLineTest, EveryCheckboxToUntickIsRead)
 {
     std::string               error;
     Stereo::Launcher::Options options;
 
-    ASSERT_TRUE(Stereo::Launcher::CommandLine::parse({"--session", "s", "--recipe", "r.json", "--click-button", "Play", "--untick-checkbox", "Fullscreen", "demo.exe"},
+    ASSERT_TRUE(Stereo::Launcher::CommandLine::parse({"--session", "s", "--recipe", "r.json", "--click-button", "Play", "--untick-checkbox", "Fullscreen", "--untick-checkbox", "VSync", "demo.exe"},
                                                      &options,
                                                      &error) ) << error;
 
-    EXPECT_EQ(options.untick_checkbox_text,
-              "Fullscreen");
+    EXPECT_EQ(options.untick_checkbox_text_vec,
+              (std::vector<std::string>{"Fullscreen", "VSync"}) );
 }
 
 TEST(StereoLauncherCommandLineTest, NoCheckboxIsUntickedUnlessOneIsGiven)
@@ -66,7 +66,7 @@ TEST(StereoLauncherCommandLineTest, NoCheckboxIsUntickedUnlessOneIsGiven)
                                                      &options,
                                                      &error) ) << error;
 
-    EXPECT_TRUE(options.untick_checkbox_text.empty() );
+    EXPECT_TRUE(options.untick_checkbox_text_vec.empty() );
 }
 
 TEST(StereoLauncherCommandLineTest, NoButtonIsPressedUnlessOneIsGiven)

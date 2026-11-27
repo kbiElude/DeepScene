@@ -67,7 +67,6 @@ std::string Stereo::Launcher::describe_checkbox_outcome(const CheckboxOutcome& i
             break;
         }
 
-        case CheckboxOutcome::NOT_ASKED:
         default:
         {
             break;
@@ -266,21 +265,27 @@ int Stereo::Launcher::run(const std::vector<std::string>& in_argument_vec)
     {
         constexpr DWORD CLICK_TIMEOUT_MILLISECONDS = 60000;
 
-        CheckboxOutcome checkbox_outcome = CheckboxOutcome::NOT_ASKED;
+        std::vector<CheckboxOutcome> checkbox_outcome_vec;
 
         const bool is_clicked = ButtonClicker::click_when_shown(process_info.hProcess,
                                                                 process_info.dwProcessId,
                                                                 options.click_button_text,
-                                                                options.untick_checkbox_text,
+                                                                options.untick_checkbox_text_vec,
                                                                 CLICK_TIMEOUT_MILLISECONDS,
-                                                               &checkbox_outcome);
+                                                               &checkbox_outcome_vec);
 
-        const std::string checkbox_message = describe_checkbox_outcome(checkbox_outcome,
-                                                                       options.untick_checkbox_text);
+        for (size_t n_checkbox = 0;
+                    n_checkbox < checkbox_outcome_vec.size();
+                  ++n_checkbox)
+        {
+            const std::string checkbox_message = describe_checkbox_outcome(checkbox_outcome_vec.at            (n_checkbox),
+                                                                           options.untick_checkbox_text_vec.at(n_checkbox) );
 
-        fprintf(stdout,
-                "%s",
-                checkbox_message.c_str() );
+            fprintf(stdout,
+                    "%s",
+                    checkbox_message.c_str() );
+        }
+
         fprintf(stdout,
                 (is_clicked) ? "[*] Pressed the button [%s].\n"
                              : "[!] The button [%s] was not found; it has to be pressed by hand.\n",

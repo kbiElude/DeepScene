@@ -6,30 +6,42 @@
 #include <algorithm>
 #include <cctype>
 
-bool Stereo::Launcher::ButtonClicker::click_once(const DWORD&       in_process_id,
-                                                 const std::string& in_button_text,
-                                                 const std::string& in_checkbox_text,
-                                                 CheckboxOutcome*   out_checkbox_outcome_ptr)
+bool Stereo::Launcher::ButtonClicker::click_once(const DWORD&                    in_process_id,
+                                                 const std::string&              in_button_text,
+                                                 const std::vector<std::string>& in_checkbox_text_vec,
+                                                 std::vector<CheckboxOutcome>*   out_checkbox_outcome_vec_ptr)
 {
     bool   result = false;
     Search search;
 
-    search.button_text   = get_normalized_text(in_button_text);
-    search.checkbox_text = get_normalized_text(in_checkbox_text);
-    search.process_id    = in_process_id;
+    search.button_text = get_normalized_text(in_button_text);
+    search.process_id  = in_process_id;
+
+    for (const auto& checkbox_text : in_checkbox_text_vec)
+    {
+        search.checkbox_text_vec.push_back(get_normalized_text(checkbox_text) );
+    }
+
+    search.checkbox_vec.assign(in_checkbox_text_vec.size(),
+                               nullptr);
 
     ::EnumWindows(on_top_level_window,
                   reinterpret_cast<LPARAM>(&search) );
 
-    *out_checkbox_outcome_ptr = (in_checkbox_text.empty() ) ? CheckboxOutcome::NOT_ASKED
-                                                            : CheckboxOutcome::NOT_FOUND;
+    out_checkbox_outcome_vec_ptr->assign(in_checkbox_text_vec.size(),
+                                         CheckboxOutcome::NOT_FOUND);
 
     if (search.button != nullptr)
     {
-        /* The checkbox is unticked before the button is pressed, because the application reads it when the button is pressed. */
-        if (search.checkbox != nullptr)
+        /* The checkboxes are unticked before the button is pressed, because the application reads them when the button is pressed. */
+        for (size_t n_checkbox = 0;
+                    n_checkbox < search.checkbox_vec.size();
+                  ++n_checkbox)
         {
-            *out_checkbox_outcome_ptr = untick_checkbox(search.checkbox);
+            if (search.checkbox_vec.at(n_checkbox) != nullptr)
+            {
+                out_checkbox_outcome_vec_ptr->at(n_checkbox) = untick_checkbox(search.checkbox_vec.at(n_checkbox) );
+            }
         }
 
         /* The click is posted, not sent. The application may run the demo from inside its click handler, and a sent message would block until that handler returns. */
@@ -42,28 +54,28 @@ bool Stereo::Launcher::ButtonClicker::click_once(const DWORD&       in_process_i
     return result;
 }
 
-bool Stereo::Launcher::ButtonClicker::click_when_shown(const HANDLE&      in_process,
-                                                       const DWORD&       in_process_id,
-                                                       const std::string& in_button_text,
-                                                       const std::string& in_checkbox_text,
-                                                       const DWORD&       in_timeout_milliseconds,
-                                                       CheckboxOutcome*   out_checkbox_outcome_ptr)
+bool Stereo::Launcher::ButtonClicker::click_when_shown(const HANDLE&                   in_process,
+                                                       const DWORD&                    in_process_id,
+                                                       const std::string&              in_button_text,
+                                                       const std::vector<std::string>& in_checkbox_text_vec,
+                                                       const DWORD&                    in_timeout_milliseconds,
+                                                       std::vector<CheckboxOutcome>*   out_checkbox_outcome_vec_ptr)
 {
     constexpr DWORD POLL_INTERVAL_MILLISECONDS = 250;
 
     DWORD n_waited_milliseconds = 0;
     bool  result                = false;
 
-    *out_checkbox_outcome_ptr = (in_checkbox_text.empty() ) ? CheckboxOutcome::NOT_ASKED
-                                                            : CheckboxOutcome::NOT_FOUND;
+    out_checkbox_outcome_vec_ptr->assign(in_checkbox_text_vec.size(),
+                                         CheckboxOutcome::NOT_FOUND);
 
     while (n_waited_milliseconds < in_timeout_milliseconds &&
            result                == false)
     {
         const bool is_clicked = click_once(in_process_id,
                                            in_button_text,
-                                           in_checkbox_text,
-                                           out_checkbox_outcome_ptr);
+                                           in_checkbox_text_vec,
+                                           out_checkbox_outcome_vec_ptr);
 
         if (is_clicked)
         {
@@ -102,6 +114,16 @@ std::string Stereo::Launcher::ButtonClicker::get_normalized_text(const std::stri
     return result;
 }
 
+bool Stereo::Launcher::ButtonClicker::is_search_done(const Search& in_search)
+{
+    const auto first_missing_iterator = std::find(in_search.checkbox_vec.begin(),
+                                                  in_search.checkbox_vec.end  (),
+                                                  static_cast<HWND>(nullptr) );
+
+    return (in_search.button       != nullptr                      &&
+            first_missing_iterator == in_search.checkbox_vec.end() );
+}
+
 BOOL CALLBACK Stereo::Launcher::ButtonClicker::on_child_window(HWND   in_window,
                                                                LPARAM in_search_ptr)
 {
@@ -129,29 +151,31 @@ BOOL CALLBACK Stereo::Launcher::ButtonClicker::on_child_window(HWND   in_window,
                                 is_enabled                   &&
                                 is_shown                     &&
                                 text == search_ptr->button_text);
-    const bool is_box_hit    = (search_ptr->checkbox_text.empty() == false &&
-                                is_checkbox                                &&
-                                is_enabled                                 &&
-                                is_shown                                   &&
-                                text == search_ptr->checkbox_text);
+    const bool is_box        = (is_checkbox &&
+                                is_enabled  &&
+                                is_shown);
 
     if (is_button_hit)
     {
         search_ptr->button = in_window;
     }
     else
-    if (is_box_hit)
+    if (is_box)
     {
-        search_ptr->checkbox = in_window;
+        for (size_t n_checkbox = 0;
+                    n_checkbox < search_ptr->checkbox_text_vec.size();
+                  ++n_checkbox)
+        {
+            if (search_ptr->checkbox_text_vec.at(n_checkbox) == text)
+            {
+                search_ptr->checkbox_vec.at(n_checkbox) = in_window;
+            }
+        }
     }
 
-    /* The search goes on until both are found, if a checkbox is looked for: it can come after the button. */
-    const bool is_done = (search_ptr->button   != nullptr &&
-                          (search_ptr->checkbox_text.empty() ||
-                           search_ptr->checkbox != nullptr) );
-
-    return (is_done) ? FALSE
-                     : TRUE;
+    /* The search goes on until all are found: a checkbox can come after the button. */
+    return (is_search_done(*search_ptr) ) ? FALSE
+                                          : TRUE;
 }
 
 BOOL CALLBACK Stereo::Launcher::ButtonClicker::on_top_level_window(HWND   in_window,
@@ -170,12 +194,8 @@ BOOL CALLBACK Stereo::Launcher::ButtonClicker::on_top_level_window(HWND   in_win
                            in_search_ptr);
     }
 
-    const bool is_done = (search_ptr->button   != nullptr &&
-                          (search_ptr->checkbox_text.empty() ||
-                           search_ptr->checkbox != nullptr) );
-
-    return (is_done) ? FALSE
-                     : TRUE;
+    return (is_search_done(*search_ptr) ) ? FALSE
+                                          : TRUE;
 }
 
 Stereo::Launcher::CheckboxOutcome Stereo::Launcher::ButtonClicker::untick_checkbox(const HWND& in_checkbox)

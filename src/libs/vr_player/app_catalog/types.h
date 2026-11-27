@@ -31,7 +31,7 @@ namespace VRPlayer
             std::string                         thumbnail_path;             /* where the picture of the application is kept once it is downloaded; empty if the catalog gives no address */
             std::string                         thumbnail_url;              /* https address of the picture; empty if there is none                             */
             std::string                         unavailable_reason;         /* empty if the application can be launched                                         */
-            std::string                         untick_checkbox_text;       /* text of a checkbox in the same dialog, which the launcher unticks before it presses the button; empty: none */
+            std::vector<std::string>            untick_checkbox_text_vec;   /* texts of checkboxes in the same dialog, which the launcher unticks before it presses the button */
             std::string                         working_directory;          /* absolute; the directory of the executable unless the catalog names another       */
         };
 

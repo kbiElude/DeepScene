@@ -275,7 +275,7 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_app(const Utils::Json::JsonValue
                                                                           "thumbnail",
                                                                           "title",
                                                                           "unavailable_reason",
-                                                                          "untick_checkbox",
+                                                                          "untick_checkboxes",
                                                                           "working_directory"});
 
         if (unknown_key_ptr != nullptr)
@@ -336,12 +336,11 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_app(const Utils::Json::JsonValue
 
         if (is_parsed)
         {
-            is_parsed = parse_string(in_app,
-                                     "untick_checkbox",
-                                     false, /* in_is_required */
-                                     in_path,
-                                    &out_app_ptr->untick_checkbox_text,
-                                     out_error_ptr);
+            is_parsed = parse_string_list(in_app,
+                                          "untick_checkboxes",
+                                          in_path,
+                                         &out_app_ptr->untick_checkbox_text_vec,
+                                          out_error_ptr);
         }
 
         if (is_parsed)
@@ -719,6 +718,56 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_string(const Utils::Json::JsonVa
 
     *out_string_ptr = value_ptr->string_value;
     result          = true;
+
+end:
+    return result;
+}
+
+bool VRPlayer::AppCatalog::CatalogLoader::parse_string_list(const Utils::Json::JsonValue& in_object,
+                                                            const std::string&            in_key,
+                                                            const std::string&            in_path,
+                                                            std::vector<std::string>*     out_string_vec_ptr,
+                                                            std::string*                  out_error_ptr)
+{
+    const auto* value_ptr = in_object.find_ptr(in_key);
+    bool        is_valid  = true;
+    bool        result    = false;
+
+    out_string_vec_ptr->clear();
+
+    if (value_ptr != nullptr)
+    {
+        const bool is_empty = value_ptr->item_vec.empty();
+
+        is_valid = (value_ptr->type == Utils::Json::JsonValueType::ARRAY &&
+                    is_empty        == false);
+
+        if (is_valid)
+        {
+            for (const auto& item : value_ptr->item_vec)
+            {
+                const bool is_text_empty = item.string_value.empty();
+
+                is_valid = (is_valid                                           &&
+                            item.type     == Utils::Json::JsonValueType::STRING &&
+                            is_text_empty == false);
+
+                out_string_vec_ptr->push_back(item.string_value);
+            }
+        }
+    }
+
+    if (is_valid == false)
+    {
+        *out_error_ptr = in_path                                             +
+                         "."                                                 +
+                         in_key                                              +
+                         ": expected a list of texts which are not empty, with one at least";
+
+        goto end;
+    }
+
+    result = true;
 
 end:
     return result;

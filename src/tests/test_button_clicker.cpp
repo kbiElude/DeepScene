@@ -2,23 +2,27 @@
  *
  * This code is licensed under MIT license (see LICENSE.txt for details)
  *
- * Tests for ButtonClicker: a button of a dialog is pressed, and a checkbox of the dialog is unticked before it.
+ * Tests for ButtonClicker: a button of a dialog is pressed, and checkboxes of the dialog are unticked before it.
  */
 #include <gtest/gtest.h>
 #include "runtime/launcher/button_clicker.h"
 #include <atomic>
+#include <string>
 #include <thread>
+#include <vector>
 #include <Windows.h>
 
 namespace
 {
     constexpr int  CHECKBOX_ID  = 101;
     constexpr int  PLAY_ID      = 102;
+    constexpr int  VSYNC_ID     = 103;
     constexpr DWORD TIMEOUT_MILLISECONDS = 5000;
 
-    /* The state of the checkbox when the button was pressed: the application reads it then. */
+    /* The state of the checkboxes when the button was pressed: the application reads them then. */
     std::atomic<int>  g_checkbox_state_at_play = -1;
     std::atomic<bool> g_is_play_pressed        = false;
+    std::atomic<int>  g_vsync_state_at_play    = -1;
 
     LRESULT CALLBACK dialog_procedure(HWND   in_window,
                                       UINT   in_message,
@@ -35,6 +39,11 @@ namespace
                                                                        BM_GETCHECK,
                                                                        0,
                                                                        0) );
+            g_vsync_state_at_play    = static_cast<int>(::SendDlgItemMessageA(in_window,
+                                                                              VSYNC_ID,
+                                                                              BM_GETCHECK,
+                                                                              0,
+                                                                              0) );
             g_is_play_pressed        = true;
         }
 
@@ -44,7 +53,9 @@ namespace
                                 in_l_param);
     }
 
-    /* A window of its own thread with a checkbox and a button, like the dialog that a demo shows before it starts. */
+    /* A window of its own thread with two checkboxes and a button, like the dialog that a demo shows before it starts. The second checkbox,
+     * "VSync", is ticked and comes after the button.
+     */
     class TestDialog
     {
     public:
@@ -53,6 +64,7 @@ namespace
         {
             g_checkbox_state_at_play = -1;
             g_is_play_pressed        = false;
+            g_vsync_state_at_play    = -1;
 
             m_thread = std::thread([this, in_is_checkbox_ticked, in_checkbox_text]()
             {
@@ -101,6 +113,23 @@ namespace
                                 reinterpret_cast<HMENU>(static_cast<INT_PTR>(PLAY_ID) ),
                                 window_class.hInstance,
                                 nullptr);
+
+                const HWND vsync_checkbox = ::CreateWindowA("BUTTON",
+                                                            "VSync",
+                                                            WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
+                                                            10,
+                                                            90,
+                                                            200,
+                                                            24,
+                                                            window,
+                                                            reinterpret_cast<HMENU>(static_cast<INT_PTR>(VSYNC_ID) ),
+                                                            window_class.hInstance,
+                                                            nullptr);
+
+                ::SendMessageA(vsync_checkbox,
+                               BM_SETCHECK,
+                               BST_CHECKED,
+                               0);
 
                 ::SendMessageA(checkbox,
                                BM_SETCHECK,
@@ -162,41 +191,42 @@ namespace
 
 TEST(ButtonClicker, TheButtonOfTheDialogIsPressed)
 {
-    Stereo::Launcher::CheckboxOutcome outcome = Stereo::Launcher::CheckboxOutcome::UNTICKED;
+    std::vector<Stereo::Launcher::CheckboxOutcome> outcome_vec;
     const TestDialog                  dialog(true,
                                              "Fullscreen");
 
     const bool is_clicked = Stereo::Launcher::ButtonClicker::click_when_shown(::GetCurrentProcess(),
                                                                               ::GetCurrentProcessId(),
                                                                               "play >",
-                                                                              std::string(),
+                                                                              std::vector<std::string>(),
                                                                              TIMEOUT_MILLISECONDS,
-                                                                             &outcome);
+                                                                             &outcome_vec);
 
     EXPECT_TRUE(is_clicked);
     EXPECT_TRUE(wait_for_play() );
-    EXPECT_EQ  (outcome,
-                Stereo::Launcher::CheckboxOutcome::NOT_ASKED);
+    EXPECT_TRUE(outcome_vec.empty() );
     EXPECT_EQ  (g_checkbox_state_at_play.load(),
                 static_cast<int>(BST_CHECKED) );
 }
 
 TEST(ButtonClicker, ATickedCheckboxIsUntickedBeforeTheButtonIsPressed)
 {
-    Stereo::Launcher::CheckboxOutcome outcome = Stereo::Launcher::CheckboxOutcome::NOT_ASKED;
+    std::vector<Stereo::Launcher::CheckboxOutcome> outcome_vec;
     const TestDialog                  dialog(true,
                                              "&Fullscreen");
 
     const bool is_clicked = Stereo::Launcher::ButtonClicker::click_when_shown(::GetCurrentProcess(),
                                                                               ::GetCurrentProcessId(),
                                                                               "Play >",
-                                                                              "fullscreen",
+                                                                              std::vector<std::string>{"fullscreen"},
                                                                              TIMEOUT_MILLISECONDS,
-                                                                             &outcome);
+                                                                             &outcome_vec);
 
     EXPECT_TRUE(is_clicked);
     EXPECT_TRUE(wait_for_play() );
-    EXPECT_EQ  (outcome,
+    ASSERT_EQ  (outcome_vec.size(),
+                1u);
+    EXPECT_EQ  (outcome_vec.at(0),
                 Stereo::Launcher::CheckboxOutcome::UNTICKED);
 
     /* The application read the checkbox when the button was pressed: it was not ticked then. */
@@ -206,20 +236,22 @@ TEST(ButtonClicker, ATickedCheckboxIsUntickedBeforeTheButtonIsPressed)
 
 TEST(ButtonClicker, ACheckboxWhichIsNotTickedIsLeftAlone)
 {
-    Stereo::Launcher::CheckboxOutcome outcome = Stereo::Launcher::CheckboxOutcome::NOT_ASKED;
+    std::vector<Stereo::Launcher::CheckboxOutcome> outcome_vec;
     const TestDialog                  dialog(false,
                                              "Fullscreen");
 
     const bool is_clicked = Stereo::Launcher::ButtonClicker::click_when_shown(::GetCurrentProcess(),
                                                                               ::GetCurrentProcessId(),
                                                                               "Play >",
-                                                                              "Fullscreen",
+                                                                              std::vector<std::string>{"Fullscreen"},
                                                                              TIMEOUT_MILLISECONDS,
-                                                                             &outcome);
+                                                                             &outcome_vec);
 
     EXPECT_TRUE(is_clicked);
     EXPECT_TRUE(wait_for_play() );
-    EXPECT_EQ  (outcome,
+    ASSERT_EQ  (outcome_vec.size(),
+                1u);
+    EXPECT_EQ  (outcome_vec.at(0),
                 Stereo::Launcher::CheckboxOutcome::ALREADY_UNTICKED);
     EXPECT_EQ  (g_checkbox_state_at_play.load(),
                 static_cast<int>(BST_UNCHECKED) );
@@ -227,19 +259,46 @@ TEST(ButtonClicker, ACheckboxWhichIsNotTickedIsLeftAlone)
 
 TEST(ButtonClicker, ACheckboxThatTheDialogDoesNotHaveIsReportedAndTheButtonIsPressedAllTheSame)
 {
-    Stereo::Launcher::CheckboxOutcome outcome = Stereo::Launcher::CheckboxOutcome::NOT_ASKED;
+    std::vector<Stereo::Launcher::CheckboxOutcome> outcome_vec;
     const TestDialog                  dialog(true,
                                              "Fullscreen");
 
     const bool is_clicked = Stereo::Launcher::ButtonClicker::click_when_shown(::GetCurrentProcess(),
                                                                               ::GetCurrentProcessId(),
                                                                               "Play >",
-                                                                              "Windowed",
+                                                                              std::vector<std::string>{"Windowed"},
                                                                              TIMEOUT_MILLISECONDS,
-                                                                             &outcome);
+                                                                             &outcome_vec);
 
     EXPECT_TRUE(is_clicked);
     EXPECT_TRUE(wait_for_play() );
-    EXPECT_EQ  (outcome,
+    ASSERT_EQ  (outcome_vec.size(),
+                1u);
+    EXPECT_EQ  (outcome_vec.at(0),
                 Stereo::Launcher::CheckboxOutcome::NOT_FOUND);
+}
+
+TEST(ButtonClicker, EveryNamedCheckboxIsUntickedBeforeTheButtonIsPressedAlsoOneThatComesAfterIt)
+{
+    std::vector<Stereo::Launcher::CheckboxOutcome> outcome_vec;
+    const TestDialog                               dialog(true,
+                                                          "Fullscreen");
+
+    const bool is_clicked = Stereo::Launcher::ButtonClicker::click_when_shown(::GetCurrentProcess(),
+                                                                              ::GetCurrentProcessId(),
+                                                                              "Play >",
+                                                                              std::vector<std::string>{"Fullscreen", "vsync", "Loop"},
+                                                                             TIMEOUT_MILLISECONDS,
+                                                                             &outcome_vec);
+
+    EXPECT_TRUE(is_clicked);
+    EXPECT_TRUE(wait_for_play() );
+    EXPECT_EQ  (outcome_vec,
+                (std::vector<Stereo::Launcher::CheckboxOutcome>{Stereo::Launcher::CheckboxOutcome::UNTICKED,
+                                                                Stereo::Launcher::CheckboxOutcome::UNTICKED,
+                                                                Stereo::Launcher::CheckboxOutcome::NOT_FOUND}) );
+    EXPECT_EQ  (g_checkbox_state_at_play.load(),
+                static_cast<int>(BST_UNCHECKED) );
+    EXPECT_EQ  (g_vsync_state_at_play.load(),
+                static_cast<int>(BST_UNCHECKED) );
 }

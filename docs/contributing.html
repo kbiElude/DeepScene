@@ -212,7 +212,7 @@
 <tr><td>2 Analyse</td><td><code>APIDumpAnalysisExtractor</code>, <code>APIDumpDependencyExtractor</code>, the query tools</td><td><code>.passes</code> and <code>.deps</code> files, and what they say</td></tr>
 <tr><td>3 Decide</td><td>the query tools, <code>StereoReplayInspector</code> screenshots</td><td>what each pass is, with evidence</td></tr>
 <tr><td>4 Bake</td><td><code>RecipeBake</code></td><td>the recipe, with the rules written by hand</td></tr>
-<tr><td>5 Check, add</td><td><code>RecipeBake --check</code> and <code>--parity</code>, the replay</td><td>a recipe that knows the workload, and a row in <code>apps/apps.json</code> (it can name an <code>untick_checkbox</code> for a dialog of the program)</td></tr>
+<tr><td>5 Check, add</td><td><code>RecipeBake --check</code> and <code>--parity</code>, the replay</td><td>a recipe that knows the workload, and a row in <code>apps/apps.json</code> (it can name <code>untick_checkboxes</code> for a dialog of the program)</td></tr>
 </table>
 <p><code>scripts/analyze_capture.ps1</code> runs the extractors (step 2), the bake (step 4) and <code>--check</code> and <code>--parity</code> (step 5) in one command.</p>
 <p><a href="adding-an-app.html">Adding an application</a> has every step, the commands and a prompt that works for the part an LLM does well.</p>
