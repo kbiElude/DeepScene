@@ -110,6 +110,8 @@ void Stereo::ConverterDLL::LiveCallAnalyzer::analyze(const Capture::APIDumpLoade
         /* The ids are sorted, so the ids that are too far from the first one are at the end. */
         while (m_chunk_id_vec.back() - first_chunk_id >= MAX_CHUNK_ID_SPAN)
         {
+            APIInterceptor::release_data_chunk(m_chunk_id_vec.back() );
+
             m_chunk_id_vec.pop_back();
         }
 

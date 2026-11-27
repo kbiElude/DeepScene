@@ -128,6 +128,22 @@ namespace Stereo
                                          void*                                      in_user_arg_ptr,
                                          bool*                                      out_should_pass_through_ptr);
 
+            /* For the calls that the converter has no other use for: releases their data chunks. */
+            static void on_unused_post_callback(APIInterceptor::APIFunction                in_api_func,
+                                                void*                                      in_user_arg_ptr,
+                                                uint32_t                                   in_n_arguments_out,
+                                                const APIInterceptor::APIFunctionArgument* in_arguments_out_ptr,
+                                                const APIInterceptor::APIFunctionArgument* in_returned_value_ptr);
+            static void on_unused_pre_callback (APIInterceptor::APIFunction                in_api_func,
+                                                uint32_t                                   in_n_arguments,
+                                                const APIInterceptor::APIFunctionArgument* in_arguments_ptr,
+                                                void*                                      in_user_arg_ptr,
+                                                bool*                                      out_should_pass_through_ptr);
+
+            /* Releases the data chunks among the arguments. One that was taken or released already is left alone. */
+            static void release_chunks(const uint32_t&                            in_n_arguments,
+                                       const APIInterceptor::APIFunctionArgument* in_arguments_ptr);
+
 
             /* The state of the converter while the application runs. Lock order: no other lock is taken while its mutex is held. */
             struct LiveState

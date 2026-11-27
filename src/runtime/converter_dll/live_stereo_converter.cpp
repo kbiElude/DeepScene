@@ -77,7 +77,8 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
                   n_api_func < APIInterceptor::APIFUNCTION_COUNT;
                 ++n_api_func)
     {
-        const auto function = static_cast<APIInterceptor::APIFunction>(n_api_func);
+        const auto function    = static_cast<APIInterceptor::APIFunction>(n_api_func);
+        bool       has_handler = false;
 
         if (LiveCallAnalyzer::is_followed(function) )
         {
@@ -101,6 +102,8 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
                 APIInterceptor::register_for_pre_callback(function,
                                                          &LiveStereoConverter::on_attribute_callback,
                                                           this);
+
+                has_handler = true;
             }
             else
             if (is_unneeded == false)
@@ -115,7 +118,22 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
                 APIInterceptor::register_for_pre_callback(function,
                                                          &LiveStereoConverter::on_pre_callback,
                                                           this);
+
+                has_handler = true;
             }
+        }
+
+        /* A hook makes the data chunks of its call whether the converter looks at the call or not, and a chunk that nobody releases is kept
+         * for as long as the application runs.
+         */
+        if (has_handler == false)
+        {
+            APIInterceptor::register_for_post_callback(function,
+                                                      &LiveStereoConverter::on_unused_post_callback,
+                                                       this);
+            APIInterceptor::register_for_pre_callback (function,
+                                                      &LiveStereoConverter::on_unused_pre_callback,
+                                                       this);
         }
     }
 
@@ -710,6 +728,10 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_attribute_callback(APIInterce
                                                                                             in_n_arguments,
                                                                                             in_arguments_ptr);
     }
+
+    /* The analysis is not given these calls, and the renderer keeps the values, not the chunk. */
+    release_chunks(in_n_arguments,
+                   in_arguments_ptr);
 }
 
 void Stereo::ConverterDLL::LiveStereoConverter::on_post_callback(APIInterceptor::APIFunction                in_api_func,
@@ -720,6 +742,12 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_post_callback(APIInterceptor:
 {
     auto*      this_ptr    = static_cast<LiveStereoConverter*>(in_user_arg_ptr);
     const bool is_own_call = OwnCallScope::is_active();
+
+    if (is_own_call)
+    {
+        release_chunks(in_n_arguments_out,
+                       in_arguments_out_ptr);
+    }
 
     if (is_own_call == false)
     {
@@ -1212,6 +1240,11 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_pre_callback(APIInterceptor::
             static_cast<LiveStereoConverter*>(in_user_arg_ptr)->m_live_state.n_callback_ticks += (end_qpc.QuadPart - start_qpc.QuadPart) * N_CALLS_PER_TIMING;
         }
     }
+    else
+    {
+        release_chunks(in_n_arguments,
+                       in_arguments_ptr);
+    }
 }
 
 void Stereo::ConverterDLL::LiveStereoConverter::on_present_starting(const APIInterceptor::APIFunctionArgument* in_arguments_ptr,
@@ -1271,6 +1304,34 @@ bool Stereo::ConverterDLL::LiveStereoConverter::on_set_transform(const uint32_t&
     }
 
     return result;
+}
+
+void Stereo::ConverterDLL::LiveStereoConverter::on_unused_post_callback(APIInterceptor::APIFunction                in_api_func,
+                                                                        void*                                      in_user_arg_ptr,
+                                                                        uint32_t                                   in_n_arguments_out,
+                                                                        const APIInterceptor::APIFunctionArgument* in_arguments_out_ptr,
+                                                                        const APIInterceptor::APIFunctionArgument* in_returned_value_ptr)
+{
+    (void) in_api_func;
+    (void) in_user_arg_ptr;
+    (void) in_returned_value_ptr;
+
+    release_chunks(in_n_arguments_out,
+                   in_arguments_out_ptr);
+}
+
+void Stereo::ConverterDLL::LiveStereoConverter::on_unused_pre_callback(APIInterceptor::APIFunction                in_api_func,
+                                                                       uint32_t                                   in_n_arguments,
+                                                                       const APIInterceptor::APIFunctionArgument* in_arguments_ptr,
+                                                                       void*                                      in_user_arg_ptr,
+                                                                       bool*                                      out_should_pass_through_ptr)
+{
+    (void) in_api_func;
+    (void) in_user_arg_ptr;
+    (void) out_should_pass_through_ptr;
+
+    release_chunks(in_n_arguments,
+                   in_arguments_ptr);
 }
 
 void Stereo::ConverterDLL::LiveStereoConverter::pass_d3d7_frame(void* in_primary_surface_ptr,
@@ -1450,6 +1511,20 @@ void Stereo::ConverterDLL::LiveStereoConverter::read_channel_settings(std::vecto
 
             out_log_line_vec_ptr->push_back("The convergence distance is now " +
                                             std::to_string(convergence_distance) );
+        }
+    }
+}
+
+void Stereo::ConverterDLL::LiveStereoConverter::release_chunks(const uint32_t&                            in_n_arguments,
+                                                               const APIInterceptor::APIFunctionArgument* in_arguments_ptr)
+{
+    for (uint32_t n_argument = 0;
+                  n_argument < in_n_arguments;
+                ++n_argument)
+    {
+        if (in_arguments_ptr[n_argument].type == APIInterceptor::ARGTYPE_DATA_CHUNK_ID)
+        {
+            APIInterceptor::release_data_chunk(in_arguments_ptr[n_argument].get_data_chunk_id() );
         }
     }
 }
