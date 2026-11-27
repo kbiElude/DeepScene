@@ -33,7 +33,8 @@ Stereo::ConverterDLL::GLEyeRenderer::GLEyeRenderer(Stereo::Core::RecipeStereoPla
      m_defers_right_eye   (false),
      m_depth_generation   (0),
      m_depth_lag          (0),
-     m_fast_depth_range_measurer     (true),
+     m_depth_measurer     (in_core_ptr->get_measures_depth(),
+                           in_core_ptr->get_near_fraction () ),
      m_get_chunk_func     (),
      m_get_matrices_func  (),
      m_has_failed         (false),
@@ -43,12 +44,10 @@ Stereo::ConverterDLL::GLEyeRenderer::GLEyeRenderer(Stereo::Core::RecipeStereoPla
      m_is_run_open        (false),
      m_is_shown_elsewhere (in_is_shown_elsewhere),
      m_matrix_mode_shadow (0x1700),
-     m_measures_depth     (in_core_ptr->get_measures_depth() ),
      m_n_flushes          (0),
      m_n_failed_attempts  (0),
      m_n_tracked_matrix_reads(0),
      m_n_unanalyzed_vertices(0),
-     m_pass_has_affected_draws(false),
      m_records_immediate_mode_blocks(false),
      m_scaler             (in_target_width,
                            in_target_height,
@@ -96,24 +95,17 @@ void Stereo::ConverterDLL::GLEyeRenderer::collect_depth_reads(const bool& in_onl
 {
     Stereo::Core::PendingDepthRead read;
 
-    bool is_popped = m_depth_ledger.pop_pending(in_only_older_frames,
-                                               &read);
+    bool is_popped = m_depth_measurer.pop_pending(in_only_older_frames,
+                                                  &read);
 
     while (is_popped)
     {
         /* The depth is measured in place, in the buffer of the graphics card. The pass it belongs to is identified by the z scale and shift saved when the read started. */
         const auto depth_func = [this, &read](const float* in_depth_ptr, const size_t& in_n_depths)
         {
-            const auto range = measure_depths(read.z_scale,
-                                              read.z_shift,
-                                              in_depth_ptr,
-                                              in_n_depths);
-
-            if (range.has_depth)
-            {
-                m_depth_ledger.add_result(read,
-                                          range);
-            }
+            m_depth_measurer.add_result(read,
+                                        in_depth_ptr,
+                                        in_n_depths);
         };
 
         m_targets.finish_depth_read(read.slot,
@@ -125,8 +117,8 @@ void Stereo::ConverterDLL::GLEyeRenderer::collect_depth_reads(const bool& in_onl
         }
         else
         {
-            is_popped = m_depth_ledger.pop_pending(in_only_older_frames,
-                                                  &read);
+            is_popped = m_depth_measurer.pop_pending(in_only_older_frames,
+                                                     &read);
         }
     }
 }
@@ -519,7 +511,7 @@ void Stereo::ConverterDLL::GLEyeRenderer::forget_lost_depth_reads()
 
     if (generation != m_depth_generation)
     {
-        m_depth_ledger.forget_pending();
+        m_depth_measurer.forget_pending();
 
         m_depth_generation = generation;
     }
@@ -612,18 +604,19 @@ Stereo::ConverterDLL::GLEyeRenderer::EyePlan Stereo::ConverterDLL::GLEyeRenderer
         result.is_part = true;
     }
 
-    if (result.is_affected                  &&
-        m_measures_depth                    &&
-        m_pass_has_affected_draws == false)
-    {
-        get_projection_func(&m_pass_projection_f32mat);
-
-        /* A projection that is not perspective carries no depth information. */
-        m_pass_has_affected_draws = Analysis::APIDumpAnalysis::DrawMeasurer::is_perspective_projection(m_pass_projection_f32mat);
-    }
-
     if (result.is_affected)
     {
+        const bool needs_projection = m_depth_measurer.needs_projection();
+
+        if (needs_projection)
+        {
+            std::array<float, 16> projection_f32mat;
+
+            get_projection_func(&projection_f32mat);
+
+            m_depth_measurer.on_affected_draw(projection_f32mat);
+        }
+
         if (result.has_tracked_matrices == false)
         {
             GLDriverFunctions::get().get_integerv_func_ptr(GL_MATRIX_MODE,
@@ -837,33 +830,12 @@ end:
     return result;
 }
 
-Stereo::Core::DepthRange Stereo::ConverterDLL::GLEyeRenderer::measure_depths(const float&  in_z_scale,
-                                                                             const float&  in_z_shift,
-                                                                             const float*  in_depth_ptr,
-                                                                             const size_t& in_n_depths)
-{
-    /* A depth array larger than N_DEPTHS_LOOKED_AT_WHOLE is a whole depth buffer (the small copy could not be made), so every fourth pixel is measured. The small copy is measured at every pixel. */
-    constexpr size_t N_DEPTHS_LOOKED_AT_WHOLE = 100000;
-    constexpr size_t N_PIXELS_BETWEEN_SAMPLES = 4;
-
-    const float  near_fraction = m_core_ptr->get_near_fraction();
-    const size_t step          = (in_n_depths > N_DEPTHS_LOOKED_AT_WHOLE) ? N_PIXELS_BETWEEN_SAMPLES
-                                                                          : 1;
-
-    return m_fast_depth_range_measurer.measure(in_depth_ptr,
-                                               in_n_depths,
-                                               step,
-                                               in_z_scale,
-                                               in_z_shift,
-                                               near_fraction);
-}
-
 void Stereo::ConverterDLL::GLEyeRenderer::measure_pass_depth()
 {
-    const bool is_ready = m_targets.is_ready();
+    const bool is_to_be_read = m_depth_measurer.end_pass();
+    const bool is_ready      = m_targets.is_ready();
 
-    if (m_measures_depth          &&
-        m_pass_has_affected_draws &&
+    if (is_to_be_read &&
         is_ready)
     {
         forget_lost_depth_reads();
@@ -878,8 +850,6 @@ void Stereo::ConverterDLL::GLEyeRenderer::measure_pass_depth()
             read_depth_at_once();
         }
     }
-
-    m_pass_has_affected_draws = false;
 }
 
 bool Stereo::ConverterDLL::GLEyeRenderer::mirror_copy(const APIInterceptor::APIFunction&         in_function,
@@ -1141,7 +1111,7 @@ bool Stereo::ConverterDLL::GLEyeRenderer::on_frame_ending(GLFrameImages* out_ima
     m_depth_lag = (m_targets.has_depth_read_buffers() ) ? 1
                                                         : 0;
 
-    m_depth_ledger.end_frame(m_depth_lag);
+    m_depth_measurer.end_frame(m_depth_lag);
 
     {
         const bool is_taken_from_targets = (m_takes_targets_func) ? m_takes_targets_func(m_targets)
@@ -1782,16 +1752,8 @@ void Stereo::ConverterDLL::GLEyeRenderer::read_depth_at_once()
 
     if (is_read)
     {
-        const auto range = measure_depths(m_pass_projection_f32mat.at(10),
-                                          m_pass_projection_f32mat.at(14),
-                                          m_depth_f32_vec.data(),
-                                          m_depth_f32_vec.size() );
-
-        if (range.has_depth)
-        {
-            m_depth_ledger.add_result_now(range,
-                                          m_pass_projection_f32mat.at(0) );
-        }
+        m_depth_measurer.add_result_now(m_depth_f32_vec.data(),
+                                        m_depth_f32_vec.size() );
     }
 }
 
@@ -2104,18 +2066,15 @@ void Stereo::ConverterDLL::GLEyeRenderer::start_depth_read()
 
     if (is_started)
     {
-        m_depth_ledger.add_pending(slot,
-                                   m_pass_projection_f32mat.at(0),
-                                   m_pass_projection_f32mat.at(10),
-                                   m_pass_projection_f32mat.at(14) );
+        m_depth_measurer.add_pending(slot);
     }
 }
 
 bool Stereo::ConverterDLL::GLEyeRenderer::take_frame_depth(Stereo::Core::DepthRange* out_depth_range_ptr,
                                                            float*                    out_projection_scale_ptr)
 {
-    return m_depth_ledger.take_ready(out_depth_range_ptr,
-                                     out_projection_scale_ptr);
+    return m_depth_measurer.take_ready(out_depth_range_ptr,
+                                       out_projection_scale_ptr);
 }
 
 std::vector<std::string> Stereo::ConverterDLL::GLEyeRenderer::take_notes()

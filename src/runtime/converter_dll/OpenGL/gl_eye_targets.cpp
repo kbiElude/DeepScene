@@ -7,6 +7,7 @@
 #include "gl_color_target_formats.h"
 #include "gl_driver_functions.h"
 #include "own_call_scope.h"
+#include "stereo/OpenGL/gl_render_target_operations.h"
 #include <algorithm>
 #include <array>
 
@@ -23,13 +24,10 @@ Stereo::ConverterDLL::GLEyeTargets::GLEyeTargets()
      m_depth_buffer_array        (),
      m_generation                (0),
      m_has_functions             (false),
-     m_has_depth_probe           (false),
      m_has_readback_target       (false),
      m_height                    (0),
      m_is_depth_buffer_busy_array(),
      m_is_ready                  (false),
-     m_probe_height              (0),
-     m_probe_width               (0),
      m_readback_height           (0),
      m_readback_width            (0),
      m_width                     (0)
@@ -92,7 +90,6 @@ bool Stereo::ConverterDLL::GLEyeTargets::begin_depth_read(uint32_t* out_slot_ptr
 
         if (n_slot < N_DEPTH_READ_SLOTS)
         {
-            GLint saved_alignment   = 4;
             GLint saved_pack_buffer = 0;
 
             GLDriverFunctions::get().get_integerv_func_ptr(PIXEL_PACK_BUFFER_BINDING,
@@ -106,7 +103,7 @@ bool Stereo::ConverterDLL::GLEyeTargets::begin_depth_read(uint32_t* out_slot_ptr
                 m_functions.bind_buffer_func_ptr(PIXEL_PACK_BUFFER,
                                                  m_depth_buffer_array.at(n_slot) );
                 m_functions.buffer_data_func_ptr(PIXEL_PACK_BUFFER,
-                                                 static_cast<ptrdiff_t>(m_probe_width) * m_probe_height * N_BYTES_PER_DEPTH,
+                                                 static_cast<ptrdiff_t>(m_depth_sampler.get_width() ) * m_depth_sampler.get_height() * N_BYTES_PER_DEPTH,
                                                  nullptr,
                                                  STREAM_READ);
             }
@@ -117,31 +114,13 @@ bool Stereo::ConverterDLL::GLEyeTargets::begin_depth_read(uint32_t* out_slot_ptr
             }
 
             /* The depth buffer is copied to the small copy, and from there to the buffer of the slot. The graphics card does both without the CPU waiting. */
-            blit_left_eye(m_picture,
-                          m_depth_probe.framebuffer,
-                          m_probe_width,
-                          m_probe_height,
-                          DEPTH_BUFFER_BIT);
-
-            m_functions.bind_framebuffer_func_ptr(FRAMEBUFFER,
-                                                  m_depth_probe.framebuffer);
-
-            GLDriverFunctions::get().get_integerv_func_ptr(PACK_ALIGNMENT,
-                                                          &saved_alignment);
-            GLDriverFunctions::get().pixel_storei_func_ptr(PACK_ALIGNMENT,
-                                                           1);
+            m_depth_sampler.sample(m_render_target_functions,
+                                   m_left.framebuffer,
+                                   m_picture);
 
             /* With a buffer bound, the pixels go into it starting at its beginning. */
-            GLDriverFunctions::get().read_pixels_func_ptr(0,
-                                                          0,
-                                                          static_cast<GLsizei>(m_probe_width),
-                                                          static_cast<GLsizei>(m_probe_height),
-                                                          GL_DEPTH_COMPONENT,
-                                                          GL_FLOAT,
-                                                          nullptr);
-
-            GLDriverFunctions::get().pixel_storei_func_ptr(PACK_ALIGNMENT,
-                                                           saved_alignment);
+            m_depth_sampler.read(m_render_target_functions,
+                                 nullptr); /* out_depth_ptr */
 
             /* The pixel-pack buffer that the application had bound is bound again. */
             m_functions.bind_buffer_func_ptr(PIXEL_PACK_BUFFER,
@@ -179,37 +158,13 @@ void Stereo::ConverterDLL::GLEyeTargets::blit_left_eye(const Stereo::Core::Pixel
                                                        const uint32_t&                in_destination_height,
                                                        const GLbitfield&              in_mask)
 {
-    constexpr GLenum DRAW_FRAMEBUFFER = 0x8CA9;
-    constexpr GLenum READ_FRAMEBUFFER = 0x8CA8;
-    constexpr GLenum SCISSOR_TEST     = 0x0C11;
-
-    /* With the scissor test on, a blit is clipped to the scissor box, which the application has set for its own drawing. */
-    const bool is_scissor_on = (GLDriverFunctions::get().is_enabled_func_ptr(SCISSOR_TEST) != GL_FALSE);
-
-    if (is_scissor_on)
-    {
-        GLDriverFunctions::get().disable_func_ptr(SCISSOR_TEST);
-    }
-
-    m_functions.bind_framebuffer_func_ptr(READ_FRAMEBUFFER,
-                                          m_left.framebuffer);
-    m_functions.bind_framebuffer_func_ptr(DRAW_FRAMEBUFFER,
-                                          in_destination_framebuffer);
-    m_functions.blit_framebuffer_func_ptr(static_cast<GLint>(in_source.x),
-                                          static_cast<GLint>(in_source.y),
-                                          static_cast<GLint>(in_source.x + in_source.width),
-                                          static_cast<GLint>(in_source.y + in_source.height),
-                                          0,
-                                          0,
-                                          static_cast<GLint>(in_destination_width),
-                                          static_cast<GLint>(in_destination_height),
-                                          in_mask,
-                                          GL_NEAREST);
-
-    if (is_scissor_on)
-    {
-        GLDriverFunctions::get().enable_func_ptr(SCISSOR_TEST);
-    }
+    Stereo::OpenGL::GLRenderTargetOperations::blit(m_render_target_functions,
+                                                   m_left.framebuffer,
+                                                   in_source,
+                                                   in_destination_framebuffer,
+                                                   in_destination_width,
+                                                   in_destination_height,
+                                                   in_mask);
 }
 
 void Stereo::ConverterDLL::GLEyeTargets::blit_left_to_window()
@@ -236,9 +191,6 @@ bool Stereo::ConverterDLL::GLEyeTargets::ensure(const void*                    i
                                                 const uint32_t&                in_height,
                                                 const Stereo::Core::PixelRect& in_picture)
 {
-    /* The depth is read to measure how deep the scene is, and a copy of this width is enough for that. */
-    constexpr uint32_t DEPTH_PROBE_WIDTH = 320;
-
     const OwnCallScope own_call_scope;
 
     if (m_is_ready                              &&
@@ -267,6 +219,8 @@ bool Stereo::ConverterDLL::GLEyeTargets::ensure(const void*                    i
     if (m_has_functions == false)
     {
         m_has_functions = m_functions.load();
+
+        fill_render_target_functions();
     }
 
     if (m_has_functions                      == false ||
@@ -317,21 +271,9 @@ bool Stereo::ConverterDLL::GLEyeTargets::ensure(const void*                    i
     }
 
     /* The small depth copy is not needed for rendering. If it cannot be made, the depth is read from the full buffer. */
-    if (m_functions.blit_framebuffer_func_ptr != nullptr)
-    {
-        m_probe_width     = (std::min)(m_picture.width,
-                                     DEPTH_PROBE_WIDTH);
-        m_probe_height    = (std::max<uint32_t>)(1,
-                                               static_cast<uint32_t>(static_cast<uint64_t>(m_picture.height) * m_probe_width / m_picture.width) );
-        m_has_depth_probe = make_target(m_probe_width,
-                                        m_probe_height,
-                                       &m_depth_probe);
-
-        if (m_has_depth_probe == false)
-        {
-            release_target(&m_depth_probe);
-        }
-    }
+    m_depth_sampler.ensure(m_render_target_functions,
+                           m_color_internal_format,
+                           m_picture);
 
     m_is_ready = true;
 
@@ -340,6 +282,28 @@ bool Stereo::ConverterDLL::GLEyeTargets::ensure(const void*                    i
 
 end:
     return m_is_ready;
+}
+
+void Stereo::ConverterDLL::GLEyeTargets::fill_render_target_functions()
+{
+    const auto& driver_functions = GLDriverFunctions::get();
+
+    m_render_target_functions.bind_framebuffer_func_ptr         = m_functions.bind_framebuffer_func_ptr;
+    m_render_target_functions.bind_renderbuffer_func_ptr        = m_functions.bind_renderbuffer_func_ptr;
+    m_render_target_functions.blit_framebuffer_func_ptr         = m_functions.blit_framebuffer_func_ptr;
+    m_render_target_functions.check_framebuffer_status_func_ptr = m_functions.check_framebuffer_status_func_ptr;
+    m_render_target_functions.delete_framebuffers_func_ptr      = m_functions.delete_framebuffers_func_ptr;
+    m_render_target_functions.delete_renderbuffers_func_ptr     = m_functions.delete_renderbuffers_func_ptr;
+    m_render_target_functions.disable_func_ptr                  = driver_functions.disable_func_ptr;
+    m_render_target_functions.enable_func_ptr                   = driver_functions.enable_func_ptr;
+    m_render_target_functions.framebuffer_renderbuffer_func_ptr = m_functions.framebuffer_renderbuffer_func_ptr;
+    m_render_target_functions.gen_framebuffers_func_ptr         = m_functions.gen_framebuffers_func_ptr;
+    m_render_target_functions.gen_renderbuffers_func_ptr        = m_functions.gen_renderbuffers_func_ptr;
+    m_render_target_functions.get_integerv_func_ptr             = driver_functions.get_integerv_func_ptr;
+    m_render_target_functions.is_enabled_func_ptr               = driver_functions.is_enabled_func_ptr;
+    m_render_target_functions.pixel_storei_func_ptr             = driver_functions.pixel_storei_func_ptr;
+    m_render_target_functions.read_pixels_func_ptr              = driver_functions.read_pixels_func_ptr;
+    m_render_target_functions.renderbuffer_storage_func_ptr     = m_functions.renderbuffer_storage_func_ptr;
 }
 
 bool Stereo::ConverterDLL::GLEyeTargets::finish_depth_read(const uint32_t&  in_slot,
@@ -370,7 +334,7 @@ bool Stereo::ConverterDLL::GLEyeTargets::finish_depth_read(const uint32_t&  in_s
             if (data_ptr != nullptr)
             {
                 in_depth_func(static_cast<const float*>(data_ptr),
-                              static_cast<size_t>(m_probe_width) * m_probe_height);
+                              static_cast<size_t>(m_depth_sampler.get_width() ) * m_depth_sampler.get_height() );
 
                 m_functions.unmap_buffer_func_ptr(PIXEL_PACK_BUFFER);
 
@@ -431,7 +395,7 @@ uint32_t Stereo::ConverterDLL::GLEyeTargets::get_width() const
 bool Stereo::ConverterDLL::GLEyeTargets::has_depth_read_buffers() const
 {
     return (m_is_ready                                     &&
-            m_has_depth_probe                              &&
+            m_depth_sampler.is_ready()                     &&
             m_functions.bind_buffer_func_ptr    != nullptr &&
             m_functions.buffer_data_func_ptr    != nullptr &&
             m_functions.delete_buffers_func_ptr != nullptr &&
@@ -445,50 +409,15 @@ bool Stereo::ConverterDLL::GLEyeTargets::is_ready() const
     return m_is_ready;
 }
 
-bool Stereo::ConverterDLL::GLEyeTargets::make_target(const uint32_t& in_width,
-                                                     const uint32_t& in_height,
-                                                     EyeTarget*      out_target_ptr)
+bool Stereo::ConverterDLL::GLEyeTargets::make_target(const uint32_t&                 in_width,
+                                                     const uint32_t&                 in_height,
+                                                     Stereo::OpenGL::GLRenderTarget* out_target_ptr)
 {
-    constexpr GLenum COLOR_ATTACHMENT0        = 0x8CE0;
-    constexpr GLenum DEPTH24_STENCIL8         = 0x88F0;
-    constexpr GLenum DEPTH_STENCIL_ATTACHMENT = 0x821A;
-    constexpr GLenum FRAMEBUFFER_COMPLETE     = 0x8CD5;
-    constexpr GLenum RENDERBUFFER             = 0x8D41;
-
-    m_functions.gen_renderbuffers_func_ptr(1,
-                                          &out_target_ptr->color_renderbuffer);
-    m_functions.gen_renderbuffers_func_ptr(1,
-                                          &out_target_ptr->depth_renderbuffer);
-    m_functions.gen_framebuffers_func_ptr (1,
-                                          &out_target_ptr->framebuffer);
-
-    m_functions.bind_renderbuffer_func_ptr   (RENDERBUFFER,
-                                              out_target_ptr->color_renderbuffer);
-    m_functions.renderbuffer_storage_func_ptr(RENDERBUFFER,
-                                              m_color_internal_format,
-                                              static_cast<GLsizei>(in_width),
-                                              static_cast<GLsizei>(in_height) );
-    m_functions.bind_renderbuffer_func_ptr   (RENDERBUFFER,
-                                              out_target_ptr->depth_renderbuffer);
-    m_functions.renderbuffer_storage_func_ptr(RENDERBUFFER,
-                                              DEPTH24_STENCIL8,
-                                              static_cast<GLsizei>(in_width),
-                                              static_cast<GLsizei>(in_height) );
-    m_functions.bind_renderbuffer_func_ptr   (RENDERBUFFER,
-                                              0);
-
-    m_functions.bind_framebuffer_func_ptr        (FRAMEBUFFER,
-                                                  out_target_ptr->framebuffer);
-    m_functions.framebuffer_renderbuffer_func_ptr(FRAMEBUFFER,
-                                                  COLOR_ATTACHMENT0,
-                                                  RENDERBUFFER,
-                                                  out_target_ptr->color_renderbuffer);
-    m_functions.framebuffer_renderbuffer_func_ptr(FRAMEBUFFER,
-                                                  DEPTH_STENCIL_ATTACHMENT,
-                                                  RENDERBUFFER,
-                                                  out_target_ptr->depth_renderbuffer);
-
-    return (m_functions.check_framebuffer_status_func_ptr(FRAMEBUFFER) == FRAMEBUFFER_COMPLETE);
+    return Stereo::OpenGL::GLRenderTargetOperations::make_target(m_render_target_functions,
+                                                                 m_color_internal_format,
+                                                                 in_width,
+                                                                 in_height,
+                                                                 out_target_ptr);
 }
 
 bool Stereo::ConverterDLL::GLEyeTargets::read_depth(std::vector<float>* out_depth_f32_vec_ptr,
@@ -496,57 +425,41 @@ bool Stereo::ConverterDLL::GLEyeTargets::read_depth(std::vector<float>* out_dept
                                                     uint32_t*           out_height_ptr)
 {
     const OwnCallScope own_call_scope;
-    GLint              saved_alignment = 4;
-    const bool         result          = m_is_ready;
+    const bool         result = m_is_ready;
 
     if (m_is_ready)
     {
-        const uint32_t width  = (m_has_depth_probe) ? m_probe_width
-                                                    : m_picture.width;
-        const uint32_t height = (m_has_depth_probe) ? m_probe_height
-                                                    : m_picture.height;
-        const GLint    x      = (m_has_depth_probe) ? 0
-                                                    : static_cast<GLint>(m_picture.x);
-        const GLint    y      = (m_has_depth_probe) ? 0
-                                                    : static_cast<GLint>(m_picture.y);
+        const bool     is_sampled = m_depth_sampler.is_ready();
+        const uint32_t height     = (is_sampled) ? m_depth_sampler.get_height()
+                                                 : m_picture.height;
+        const uint32_t width      = (is_sampled) ? m_depth_sampler.get_width()
+                                                 : m_picture.width;
 
         out_depth_f32_vec_ptr->resize(static_cast<size_t>(width) * height);
 
         *out_height_ptr = height;
         *out_width_ptr  = width;
 
-        if (m_has_depth_probe)
+        if (is_sampled)
         {
             /* The graphics card scales the whole depth buffer down to the small copy. */
-            blit_left_eye(m_picture,
-                          m_depth_probe.framebuffer,
-                          m_probe_width,
-                          m_probe_height,
-                          DEPTH_BUFFER_BIT);
-
-            m_functions.bind_framebuffer_func_ptr(FRAMEBUFFER,
-                                                  m_depth_probe.framebuffer);
+            m_depth_sampler.sample(m_render_target_functions,
+                                   m_left.framebuffer,
+                                   m_picture);
+            m_depth_sampler.read  (m_render_target_functions,
+                                   out_depth_f32_vec_ptr->data() );
         }
         else
         {
             bind_eye(Analysis::Recipe::Eye::LEFT);
+
+            Stereo::OpenGL::GLRenderTargetOperations::read_depth(m_render_target_functions,
+                                                                 m_picture.x,
+                                                                 m_picture.y,
+                                                                 width,
+                                                                 height,
+                                                                 out_depth_f32_vec_ptr->data() );
         }
-
-        GLDriverFunctions::get().get_integerv_func_ptr(PACK_ALIGNMENT,
-                                                       &saved_alignment);
-        GLDriverFunctions::get().pixel_storei_func_ptr(PACK_ALIGNMENT,
-                                                       1);
-
-        GLDriverFunctions::get().read_pixels_func_ptr(x,
-                                                      y,
-                                                      static_cast<GLsizei>(width),
-                                                      static_cast<GLsizei>(height),
-                                                      GL_DEPTH_COMPONENT,
-                                                      GL_FLOAT,
-                                                      out_depth_f32_vec_ptr->data() );
-
-        GLDriverFunctions::get().pixel_storei_func_ptr(PACK_ALIGNMENT,
-                                                       saved_alignment);
 
         bind_eye(Analysis::Recipe::Eye::LEFT);
     }
@@ -667,32 +580,19 @@ bool Stereo::ConverterDLL::GLEyeTargets::read_picture(const uint32_t&       in_w
     return result;
 }
 
-void Stereo::ConverterDLL::GLEyeTargets::release_target(EyeTarget* inout_target_ptr)
+void Stereo::ConverterDLL::GLEyeTargets::release_target(Stereo::OpenGL::GLRenderTarget* inout_target_ptr)
 {
-    if (inout_target_ptr->framebuffer != 0)
-    {
-        m_functions.delete_framebuffers_func_ptr (1,
-                                                 &inout_target_ptr->framebuffer);
-    }
-
-    if (inout_target_ptr->color_renderbuffer != 0)
-    {
-        m_functions.delete_renderbuffers_func_ptr(1,
-                                                 &inout_target_ptr->color_renderbuffer);
-    }
-
-    if (inout_target_ptr->depth_renderbuffer != 0)
-    {
-        m_functions.delete_renderbuffers_func_ptr(1,
-                                                 &inout_target_ptr->depth_renderbuffer);
-    }
-
-    *inout_target_ptr = EyeTarget();
+    Stereo::OpenGL::GLRenderTargetOperations::release_target(m_render_target_functions,
+                                                             inout_target_ptr);
 }
 
 void Stereo::ConverterDLL::GLEyeTargets::release_targets()
 {
-    release_target(&m_depth_probe);
+    if (m_has_functions)
+    {
+        m_depth_sampler.release(m_render_target_functions);
+    }
+
     release_target(&m_left);
     release_target(&m_readback_target);
     release_target(&m_right);
@@ -714,7 +614,6 @@ void Stereo::ConverterDLL::GLEyeTargets::release_targets()
 
     m_generation++;
 
-    m_has_depth_probe     = false;
     m_has_readback_target = false;
     m_is_ready            = false;
     m_readback_height     = 0;

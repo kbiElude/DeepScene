@@ -8,6 +8,8 @@
 #include "analysis/recipe/types.h"
 #include "gl_extension_functions.h"
 #include "stereo/core/types.h"
+#include "stereo/OpenGL/gl_depth_sampler.h"
+#include "stereo/OpenGL/types.h"
 #include <array>
 #include <functional>
 #include <stdint.h>
@@ -95,13 +97,6 @@ namespace Stereo
                               std::vector<uint8_t>* out_rgba_u8_vec_ptr);
 
         private:
-            struct EyeTarget
-            {
-                uint32_t color_renderbuffer = 0;
-                uint32_t depth_renderbuffer = 0;
-                uint32_t framebuffer        = 0;
-            };
-
             /* Copies a rectangle of the left eye (colors or depth per in_mask) into the destination framebuffer, scaled, scissor off.
              * The destination is bound for drawing and the left eye for reading. */
             void blit_left_eye(const Stereo::Core::PixelRect& in_source,
@@ -110,14 +105,17 @@ namespace Stereo
                                const uint32_t&                in_destination_height,
                                const GLbitfield&              in_mask);
 
+            /* Fills the table of functions that the render target code of the stereo library calls. */
+            void fill_render_target_functions();
+
             /* The whole left eye as a rectangle. */
             Stereo::Core::PixelRect get_whole_eye() const;
 
-            bool make_target(const uint32_t& in_width,
-                             const uint32_t& in_height,
-                             EyeTarget*      out_target_ptr);
+            bool make_target(const uint32_t&                 in_width,
+                             const uint32_t&                 in_height,
+                             Stereo::OpenGL::GLRenderTarget* out_target_ptr);
 
-            void release_target(EyeTarget* inout_target_ptr);
+            void release_target(Stereo::OpenGL::GLRenderTarget* inout_target_ptr);
 
             void release_targets();
 
@@ -138,23 +136,21 @@ namespace Stereo
             uint32_t                                 m_color_internal_format;      /* the renderbuffer format of the color of the eyes */
             const void*                              m_context_ptr;
             std::array<uint32_t, N_DEPTH_READ_SLOTS> m_depth_buffer_array;         /* GPU buffers the depth is read into; made on first use */
-            EyeTarget                                m_depth_probe;
+            Stereo::OpenGL::GLDepthSampler           m_depth_sampler;
             GLExtensionFunctions                     m_functions;
             uint32_t                                 m_generation;                 /* times the targets were released; detects reads whose buffers are gone */
             bool                                     m_has_functions;
-            bool                                     m_has_depth_probe;
             bool                                     m_has_readback_target;
             uint32_t                                 m_height;
             std::array<bool, N_DEPTH_READ_SLOTS>     m_is_depth_buffer_busy_array; /* a read into the buffer is in progress and not finished */
             bool                                     m_is_ready;
-            EyeTarget                                m_left;
+            Stereo::OpenGL::GLRenderTarget           m_left;
             Stereo::Core::PixelRect                  m_picture;                    /* where the application's picture is in the eyes */
-            uint32_t                                 m_probe_height;
-            uint32_t                                 m_probe_width;
             uint32_t                                 m_readback_height;
-            EyeTarget                                m_readback_target;            /* window-size picture read_picture() reads from; made once per size */
+            Stereo::OpenGL::GLRenderTarget           m_readback_target;            /* window-size picture read_picture() reads from; made once per size */
             uint32_t                                 m_readback_width;
-            EyeTarget                                m_right;
+            Stereo::OpenGL::GLRenderTargetFunctions  m_render_target_functions;
+            Stereo::OpenGL::GLRenderTarget           m_right;
             uint32_t                                 m_width;
         };
     }

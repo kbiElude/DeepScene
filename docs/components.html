@@ -381,10 +381,13 @@
 <tr><td><code>ScreenSpaceVertexShifter</code></td><td>Moves the bytes of such vertices (<code>make_parameters()</code> and <code>apply_plan()</code> turn a plan into the move). It works on the bytes, so the replay engine, with a dumped draw, and the live converter, with the application's draw, share it.</td></tr>
 <tr><td><code>RecipeStereoPlanner::make_screen_vertices()</code></td><td>Gives an adapter the moved copy of a draw's vertices.</td></tr>
 <tr><td><code>PushShiftPlanner</code></td><td>Says how far a draw that the recipe names as pushed moves sideways for an eye.</td></tr>
-<tr><td rowspan="4">How deep a scene is (from the depth buffer)</td><td><code>DepthRangeMeasurer</code></td><td>Measures the nearest, median and farthest distance of what a frame drew.</td></tr>
+<tr><td rowspan="7">How deep a scene is (from the depth buffer)</td><td><code>DepthRangeMeasurer</code></td><td>Measures the nearest, median and farthest distance of what a frame drew.</td></tr>
 <tr><td><code>FastDepthRangeMeasurer</code></td><td>The same, with the same numbers, in a fraction of the time on a processor with AVX2.</td></tr>
 <tr><td><code>DepthHistogramAvx2</code></td><td>The pixel pass of <code>FastDepthRangeMeasurer</code> for AVX2, in a class of its own because its file is built with AVX2 enabled.</td></tr>
 <tr><td><code>FrameDepthLedger</code></td><td>Keeps the results of reads that are not waited for until the frame they belong to has ended.</td></tr>
+<tr><td><code>PassDepthMeasurer</code></td><td>Decides which passes are measured, measures the depths that an adapter reads for them and gathers the results by frame (with the two measurers and the ledger).</td></tr>
+<tr><td><code>GLDepthSampler</code></td><td>OpenGL (<code>libs/stereo/OpenGL</code>). Holds the small copy of a depth buffer that is measured, and makes and reads it.</td></tr>
+<tr><td><code>GLRenderTargetOperations</code></td><td>OpenGL. Makes, copies between, reads and releases render targets, with the functions that the caller gives.</td></tr>
 <tr><td>Reads of the picture</td><td><code>PictureReadbackCache</code></td><td>Answers the one-pixel reads that an application makes of its picture from one read of the whole picture.</td></tr>
 </table>
 

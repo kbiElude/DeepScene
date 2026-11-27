@@ -611,7 +611,7 @@
 <p>With <code>measure_depth</code> in the comfort of the recipe, <code>GLEyeRenderer</code> reads the depth buffer of the left eye before a pass is cleared and at the end of the frame.</p>
 
 <h4>Measuring</h4>
-<p>The read is of a copy of the depth buffer that the graphics card makes small. <code>DepthRangeMeasurer</code> turns the depths into distances with the projection of the pass. The nearest and farthest surfaces are the edges of what was drawn. What was not drawn is the sky, which counts as being at the far plane when it covers enough of the picture.</p>
+<p>The read is of a copy of the depth buffer that the graphics card makes small (<code>GLDepthSampler</code>). <code>PassDepthMeasurer</code> says which passes are read: those with an affected draw of a perspective projection. <code>DepthRangeMeasurer</code> turns the depths into distances with the projection of the pass. The nearest and farthest surfaces are the edges of what was drawn. What was not drawn is the sky, which counts as being at the far plane when it covers enough of the picture.</p>
 <p><code>FastDepthRangeMeasurer</code> gives the same numbers as <code>DepthRangeMeasurer::measure()</code> to the last bit.</p>
 <ul>
   <li>On a processor with AVX2 (found out at its start; <code>DepthHistogramAvx2</code> in <code>libs/stereo/core</code>) it counts the distances in a histogram, the bins being the top bits of the distance as a float, with the pixels taken eight at a time. It picks the three distances among those of three bins only.</li>

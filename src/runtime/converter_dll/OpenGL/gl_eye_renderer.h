@@ -8,8 +8,7 @@
 #include "analysis/recipe/types.h"
 #include "common/api_function_argument.h"
 #include "common/types.h"
-#include "stereo/core/fast_depth_range_measurer.h"
-#include "stereo/core/frame_depth_ledger.h"
+#include "stereo/core/pass_depth_measurer.h"
 #include "stereo/core/picture_readback_cache.h"
 #include "stereo/core/recipe_stereo_planner.h"
 #include "gl_block_recorder.h"
@@ -253,12 +252,6 @@ namespace Stereo
             /* Forgets pending depth reads if the targets were recreated (their buffers are gone). */
             void forget_lost_depth_reads();
 
-            /* Measures how deep the drawn surfaces are in a depth read (see FastDepthRangeMeasurer), using the z scale and z shift of the projection. */
-            Stereo::Core::DepthRange measure_depths(const float&  in_z_scale,
-                                                    const float&  in_z_shift,
-                                                    const float*  in_depth_ptr,
-                                                    const size_t& in_n_depths);
-
             /* Reads the left eye's depth and records how deep the ending pass was; the result goes to the frame when the read completes. */
             void measure_pass_depth();
 
@@ -306,8 +299,7 @@ namespace Stereo
             std::vector<float>                    m_depth_f32_vec;
             uint32_t                              m_depth_generation;       /* targets generation when the pending depth reads began (see GLEyeTargets::get_generation()) */
             uint32_t                              m_depth_lag;              /* see get_depth_lag() */
-            Stereo::Core::FrameDepthLedger        m_depth_ledger;
-            Stereo::Core::FastDepthRangeMeasurer  m_fast_depth_range_measurer;
+            Stereo::Core::PassDepthMeasurer       m_depth_measurer;
             uint32_t                              m_active_unit;
             uint32_t                              m_applied_height; /* framebuffer size the viewport and scissor were last set for */
             uint32_t                              m_applied_width;
@@ -332,14 +324,11 @@ namespace Stereo
             bool                                  m_is_in_block;
             bool                                  m_is_recording;      /* a block is being recorded */
             bool                                  m_is_shown_elsewhere;
-            bool                                  m_measures_depth;
             uint32_t                              m_n_failed_attempts;
             uint64_t                              m_n_tracked_matrix_reads;
             uint32_t                              m_n_unanalyzed_vertices; /* vertices of the block that the analysis did not see as calls */
             std::vector<std::string>              m_note_vec;
             std::vector<std::string>              m_noted_key_vec;
-            std::array<float, 16>                 m_pass_projection_f32mat; /* projection of the first affected draw of the pass */
-            bool                                  m_pass_has_affected_draws;
             Stereo::Core::PictureReadbackCache    m_readback_cache;
             bool                                  m_records_immediate_mode_blocks;    /* see set_records_immediate_mode_blocks() */
             GLResolutionScaler                    m_scaler;
