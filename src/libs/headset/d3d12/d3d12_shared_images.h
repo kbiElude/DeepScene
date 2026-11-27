@@ -5,6 +5,7 @@
 #ifndef HEADSET_D3D12_D3D12_SHARED_IMAGES_H
 #define HEADSET_D3D12_D3D12_SHARED_IMAGES_H
 
+#include "stereo/transport/frame_channel.h"
 #include "stereo/transport/i_frame_importer.h"
 #include "stereo/transport/types.h"
 #include <array>
@@ -81,14 +82,14 @@ namespace Headset
 
             void release_images();
 
-            ID3D12Device*                                                                            m_device_ptr;
-            HANDLE                                                                                   m_event;
-            HANDLE                                                                                   m_fence_handle;
-            Microsoft::WRL::ComPtr<ID3D12Fence>                                                      m_fence_ptr;         /* the producer signals it when an image is written */
-            uint32_t                                                                                 m_generation;        /* 0: no textures */
-            uint32_t                                                                                 m_served_generation; /* of the last request that was tried */
-            std::array<HANDLE, Stereo::Transport::N_CHANNEL_SLOTS>                                   m_texture_handle_array;
-            std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, Stereo::Transport::N_CHANNEL_SLOTS>   m_texture_ptr_array;
+            ID3D12Device*                                                                                m_device_ptr;
+            HANDLE                                                                                       m_event;
+            HANDLE                                                                                       m_fence_handle;
+            Microsoft::WRL::ComPtr<ID3D12Fence>                                                          m_fence_ptr;         /* the producer signals it when an image is written */
+            uint32_t                                                                                     m_generation;        /* 0: no textures */
+            uint32_t                                                                                     m_served_generation; /* of the last request that was tried */
+            std::array<HANDLE, Stereo::Transport::FrameChannel::N_SLOTS>                                 m_texture_handle_array;
+            std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, Stereo::Transport::FrameChannel::N_SLOTS> m_texture_ptr_array;
         };
     }
 }

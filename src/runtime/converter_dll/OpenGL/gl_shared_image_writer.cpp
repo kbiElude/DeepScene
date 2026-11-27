@@ -40,11 +40,11 @@ bool Stereo::ConverterDLL::GLSharedImageWriter::import_images(const Stereo::Tran
     constexpr GLenum RGBA8                          = 0x8058;
     constexpr GLenum TEXTURE_BINDING_2D             = 0x8069;
 
-    GLint        saved_framebuffer = 0;
-    GLint        saved_texture     = 0;
-    bool         result            = false;
     uint64_t     device_luid       = 0;
     std::wstring fence_name;
+    bool         result            = false;
+    GLint        saved_framebuffer = 0;
+    GLint        saved_texture     = 0;
 
     /* An import of memory of another graphics card fails in ways that are hard to see, so the card is checked first. */
     m_functions.get_unsigned_bytev_func_ptr(DEVICE_LUID,
@@ -73,7 +73,7 @@ bool Stereo::ConverterDLL::GLSharedImageWriter::import_images(const Stereo::Tran
     result = true;
 
     for (uint32_t n_slot = 0;
-                  n_slot < Stereo::Transport::N_CHANNEL_SLOTS;
+                  n_slot < Stereo::Transport::FrameChannel::N_SLOTS;
                 ++n_slot)
     {
         if (result)
@@ -141,15 +141,15 @@ end:
 
 bool Stereo::ConverterDLL::GLSharedImageWriter::prepare(const GLEyeTargets& in_targets)
 {
-    const OwnCallScope                     own_call_scope;
-    const Stereo::Transport::TransportKind kind           = m_channel_ptr->get_negotiated_kind();
     const uint32_t                         eye_width      = in_targets.get_width ();
+    uint32_t                               generation     = 0;
     const uint32_t                         height         = in_targets.get_height();
     const bool                             is_ready       = in_targets.is_ready();
+    const Stereo::Transport::TransportKind kind           = m_channel_ptr->get_negotiated_kind();
     const uint32_t                         max_height     = Stereo::Transport::FrameChannel::get_max_height();
     const uint32_t                         max_width      = Stereo::Transport::FrameChannel::get_max_width ();
+    const OwnCallScope                     own_call_scope;
     bool                                   result         = false;
-    uint32_t                               generation     = 0;
 
     if (kind               != Stereo::Transport::TransportKind::SHARED_TEXTURE ||
         is_ready           == false                                            ||
@@ -278,13 +278,13 @@ bool Stereo::ConverterDLL::GLSharedImageWriter::write(const GLEyeTargets&       
     constexpr GLenum READ_FRAMEBUFFER_BINDING = 0x8CAA;
     constexpr GLenum SCISSOR_TEST             = 0x0C11;
 
-    const OwnCallScope           own_call_scope;
     const GLDriverFunctions&     driver         = GLDriverFunctions::get();
     Stereo::Transport::FrameInfo info           = in_info;
+    uint32_t                     n_slot         = 0;
+    const OwnCallScope           own_call_scope;
+    bool                         result         = false;
     const uint32_t               targets_height = in_targets.get_height();
     const uint32_t               targets_width  = in_targets.get_width () * N_EYES;
-    uint32_t                     n_slot         = 0;
-    bool                         result         = false;
 
     if (m_imported_generation == 0              ||
         m_width               != targets_width  ||
@@ -306,13 +306,13 @@ bool Stereo::ConverterDLL::GLSharedImageWriter::write(const GLEyeTargets&       
     }
 
     {
-        const Stereo::Core::PixelRect& picture                  = in_targets.get_picture();
         const uint32_t                 eye_width                = in_targets.get_width  ();
-        const GLSharedSlot&            slot                     = m_slot_array.at(n_slot);
+        const Stereo::Core::PixelRect& picture                  = in_targets.get_picture();
         GLfloat                        saved_color_fp32vec4[4]  = {};
-        GLint                          saved_mask_i32vec4  [4]  = {};
         GLint                          saved_draw_framebuffer   = 0;
+        GLint                          saved_mask_i32vec4  [4]  = {};
         GLint                          saved_read_framebuffer   = 0;
+        const GLSharedSlot&            slot                     = m_slot_array.at(n_slot);
 
         const bool is_scissor_on = (driver.is_enabled_func_ptr(SCISSOR_TEST) != GL_FALSE);
 

@@ -85,11 +85,11 @@ std::unique_ptr<Stereo::Presenter::SharedPreviewImages> Stereo::Presenter::Share
                                                                                                            ID3D11DeviceContext* in_context_ptr,
                                                                                                            std::string*         out_error_ptr)
 {
-    std::unique_ptr<SharedPreviewImages> result_ptr(new SharedPreviewImages() );
     Microsoft::WRL::ComPtr<IDXGIAdapter> adapter_ptr;
     Microsoft::WRL::ComPtr<IDXGIDevice>  dxgi_device_ptr;
     HRESULT                              hresult = S_OK;
     bool                                 is_made = false;
+    std::unique_ptr<SharedPreviewImages> result_ptr(new SharedPreviewImages() );
 
     hresult = in_device_ptr->QueryInterface(IID_PPV_ARGS(&result_ptr->m_device_ptr) );
 
@@ -193,7 +193,7 @@ bool Stereo::Presenter::SharedPreviewImages::open_images()
                                                 IID_PPV_ARGS(&m_written_fence_ptr) );
 
         for (uint32_t n_slot = 0;
-                      n_slot < Stereo::Transport::N_CHANNEL_SLOTS;
+                      n_slot < Stereo::Transport::FrameChannel::N_SLOTS;
                     ++n_slot)
         {
             if (SUCCEEDED(hresult) )

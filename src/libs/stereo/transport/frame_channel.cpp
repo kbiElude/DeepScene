@@ -51,7 +51,7 @@ struct Stereo::Transport::FrameChannel::Header
     volatile LONG   target_eye_height;         /* valid if has_target_eye_size is not 0                  */
     volatile LONG   target_eye_width;          /* valid if has_target_eye_size is not 0                  */
     volatile LONG   version;
-    Slot            slot_array[Stereo::Transport::N_CHANNEL_SLOTS];
+    Slot            slot_array[N_SLOTS];
 };
 
 constexpr uint32_t BYTES_PER_PIXEL       = 4;
@@ -193,7 +193,7 @@ bool Stereo::Transport::FrameChannel::describe_free_slot(const FrameInfo&     in
     {
         /* Of the three slots, one is the newest and one may be in use by the reader. A slot that is neither is free. */
         for (uint32_t n_slot = 0;
-                      n_slot < N_CHANNEL_SLOTS;
+                      n_slot < N_SLOTS;
                     ++n_slot)
         {
             if (result                    == false         &&
@@ -402,7 +402,7 @@ bool Stereo::Transport::FrameChannel::get_target_eye_size(uint32_t* out_width_pt
 std::unique_ptr<Stereo::Transport::FrameChannel> Stereo::Transport::FrameChannel::open_ptr(const std::string& in_session_id,
                                                                                            std::string*       out_error_ptr)
 {
-    constexpr uint64_t N_BYTES = HEADER_N_BYTES + N_CHANNEL_SLOTS * SLOT_N_BYTES;
+    constexpr uint64_t N_BYTES = HEADER_N_BYTES + N_SLOTS * SLOT_N_BYTES;
 
     Header*                        header_ptr = nullptr;
     HANDLE                         mapping    = nullptr;

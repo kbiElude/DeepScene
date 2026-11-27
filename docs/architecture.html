@@ -171,7 +171,7 @@
 <ol>
   <li>VRPlayer makes a session id, opens the frame channel that the id names, and starts the presenter and the launcher with it.</li>
   <li>The launcher puts the converter in the application.</li>
-  <li>The converter writes the two images into the frame channel (shared memory).</li>
+  <li>The converter passes the two images on through the frame channel (shared memory): in the channel, or, for OpenGL, in textures shared on the graphics card.</li>
   <li>The presenter, which is always 64-bit, takes them from it.</li>
   <li>The controls of the player travel the other way through the same channel.</li>
 </ol>

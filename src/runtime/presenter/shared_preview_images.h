@@ -6,6 +6,7 @@
 #define STEREO_PRESENTER_SHARED_PREVIEW_IMAGES_H
 
 #include "headset/d3d12/d3d12_shared_images.h"
+#include "stereo/transport/frame_channel.h"
 #include "stereo/transport/i_frame_importer.h"
 #include <array>
 #include <d3d11_4.h>
@@ -51,16 +52,16 @@ namespace Stereo
             /* Opens the textures and the fence there are on the window's device, if they are not open yet. */
             bool open_images();
 
-            Microsoft::WRL::ComPtr<ID3D11DeviceContext4>                                              m_context_ptr;
-            Microsoft::WRL::ComPtr<ID3D11Fence>                                                       m_copy_fence_ptr;    /* counts the copies that the card has done */
-            uint64_t                                                                                  m_copy_fence_value;
-            Microsoft::WRL::ComPtr<ID3D12Device>                                                      m_d3d12_device_ptr;
-            Microsoft::WRL::ComPtr<ID3D11Device5>                                                     m_device_ptr;
-            HANDLE                                                                                    m_event;
-            std::unique_ptr<Headset::D3D12::D3D12SharedImages>                                        m_images_ptr;        /* declared after its device */
-            uint32_t                                                                                  m_open_generation;   /* 0: nothing is open */
-            std::array<Microsoft::WRL::ComPtr<ID3D11Texture2D>, Stereo::Transport::N_CHANNEL_SLOTS>   m_texture_ptr_array;
-            Microsoft::WRL::ComPtr<ID3D11Fence>                                                       m_written_fence_ptr; /* the producer signals it when an image is written */
+            Microsoft::WRL::ComPtr<ID3D11DeviceContext4>                                                  m_context_ptr;
+            Microsoft::WRL::ComPtr<ID3D11Fence>                                                           m_copy_fence_ptr;    /* counts the copies that the card has done */
+            uint64_t                                                                                      m_copy_fence_value;
+            Microsoft::WRL::ComPtr<ID3D12Device>                                                          m_d3d12_device_ptr;
+            Microsoft::WRL::ComPtr<ID3D11Device5>                                                         m_device_ptr;
+            HANDLE                                                                                        m_event;
+            std::unique_ptr<Headset::D3D12::D3D12SharedImages>                                            m_images_ptr;        /* declared after its device */
+            uint32_t                                                                                      m_open_generation;   /* 0: nothing is open */
+            std::array<Microsoft::WRL::ComPtr<ID3D11Texture2D>, Stereo::Transport::FrameChannel::N_SLOTS> m_texture_ptr_array;
+            Microsoft::WRL::ComPtr<ID3D11Fence>                                                           m_written_fence_ptr; /* the producer signals it when an image is written */
         };
     }
 }

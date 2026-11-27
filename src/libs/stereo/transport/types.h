@@ -65,8 +65,6 @@ namespace Stereo
             const uint8_t* pixel_ptr = nullptr; /* for the host memory kind */
         };
 
-        /* A channel holds this many images, and a set of shared textures has one texture for each. */
-        constexpr uint32_t N_CHANNEL_SLOTS = 3;
 
         /* The textures that the program that shows the images has made for the shared kind: one for each slot, and a fence. They are
          * Direct3D 12 resources of 8 bits each of red, green, blue and alpha, shared under names (see FrameChannel::get_shared_texture_name()).

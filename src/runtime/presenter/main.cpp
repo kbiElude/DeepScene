@@ -75,7 +75,7 @@ int WINAPI WinMain(HINSTANCE in_instance,
 
     Utils::UI::ImGuiPlayerWindowBase::enable_dpi_awareness();
 
-    /* The converters (Direct3D 7, Direct3D 8, OpenGL) pass their images through the memory of the channel, which the importer reads. */
+    /* The converters pass their images through the channel, which the importer reads: in its memory, or, for OpenGL, in shared textures. */
     {
         std::unique_ptr<Stereo::Transport::IFrameImporter> importer_ptr(new Stereo::Transport::ChannelFrameImporter(std::move(channel_ptr) ));
 

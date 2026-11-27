@@ -212,7 +212,7 @@
 <tr><td><code>StereoLauncher</code></td><td>Starts the program suspended and injects the converter DLL.</td></tr>
 <tr><td>Program + <code>StereoConverterDLL</code></td><td>The program, with the converter that makes both eyes inside it.</td></tr>
 <tr><td><code>StereoPresenter</code></td><td>Receives the frames through the channel and sends them to a sink: the preview window or the headset. It is 64-bit whatever the program is, because it talks to the VR runtime.</td></tr>
-<tr><td>Frame channel</td><td>Shared memory with room for three images of at most 8192 x 4096 (two eyes of 4096 each). The converter writes and never waits for the reader; the reader sees the newest image, never one being written. Whichever side opens it first creates it.</td></tr>
+<tr><td>Frame channel</td><td>Shared memory with room for three images of at most 8192 x 4096 (two eyes of 4096 each). The converter writes and never waits for the reader; the reader sees the newest image, never one being written. An OpenGL image can be in a texture shared on the graphics card instead, and the channel then says which. Whichever side opens it first creates it.</td></tr>
 </table>
 <h3>Frame number and time</h3>
 <p>While the headset shows the images, the window reads <em>Showing in the headset (no preview while it does)</em> and, once a frame has been shown, <em>Frame N  t = S s</em>.</p>

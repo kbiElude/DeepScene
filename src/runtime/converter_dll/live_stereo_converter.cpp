@@ -740,8 +740,8 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_post_callback(APIInterceptor:
                                                                  const APIInterceptor::APIFunctionArgument* in_arguments_out_ptr,
                                                                  const APIInterceptor::APIFunctionArgument* in_returned_value_ptr)
 {
-    auto*      this_ptr    = static_cast<LiveStereoConverter*>(in_user_arg_ptr);
     const bool is_own_call = OwnCallScope::is_active();
+    auto*      this_ptr    = static_cast<LiveStereoConverter*>(in_user_arg_ptr);
 
     if (is_own_call)
     {

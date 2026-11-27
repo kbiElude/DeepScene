@@ -67,7 +67,7 @@ ID3D12Resource* Headset::D3D12::D3D12SharedImages::get_texture_ptr(const Stereo:
 
     if (m_generation              != 0            &&
         in_info.shared_generation == m_generation &&
-        in_info.slot              <  Stereo::Transport::N_CHANNEL_SLOTS)
+        in_info.slot              <  Stereo::Transport::FrameChannel::N_SLOTS)
     {
         result_ptr = m_texture_ptr_array.at(in_info.slot).Get();
     }
@@ -79,8 +79,8 @@ bool Headset::D3D12::D3D12SharedImages::make(const Stereo::Transport::IFrameImpo
                                              const Stereo::Transport::SharedImagesRequest& in_request,
                                              std::string*                                  out_error_ptr)
 {
-    D3D12_RESOURCE_DESC description = {};
     bool                are_made    = false;
+    D3D12_RESOURCE_DESC description = {};
     bool                result      = false;
 
     release_images();
@@ -104,7 +104,7 @@ bool Headset::D3D12::D3D12SharedImages::make(const Stereo::Transport::IFrameImpo
     }
 
     for (uint32_t n_slot = 0;
-                  n_slot < Stereo::Transport::N_CHANNEL_SLOTS;
+                  n_slot < Stereo::Transport::FrameChannel::N_SLOTS;
                 ++n_slot)
     {
         if (are_made)
@@ -185,7 +185,7 @@ bool Headset::D3D12::D3D12SharedImages::make_texture(const D3D12_RESOURCE_DESC& 
 void Headset::D3D12::D3D12SharedImages::release_images()
 {
     for (uint32_t n_slot = 0;
-                  n_slot < Stereo::Transport::N_CHANNEL_SLOTS;
+                  n_slot < Stereo::Transport::FrameChannel::N_SLOTS;
                 ++n_slot)
     {
         m_texture_ptr_array.at(n_slot).Reset();

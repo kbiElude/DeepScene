@@ -14,9 +14,9 @@ namespace Stereo
 {
     namespace ConverterDLL
     {
-        /* The base of the exporters that pass the images through the host memory of the frame channel. It offers only that transport kind, and it
-         * keeps time the same way for all of them: pace() waits for the viewer, and holds the application to a rate if the recipe says so (see
-         * Analysis::Recipe::FramePacing) when the viewer does not keep time.
+        /* The base of the exporters that pass the images through the host memory of the frame channel. It offers that transport kind, to which
+         * a derived exporter can add better ones, and it keeps time the same way for all of them: pace() waits for the viewer, and holds the
+         * application to a rate if the recipe says so (see Analysis::Recipe::FramePacing) when the viewer does not keep time.
          */
         class HostMemoryExporterBase : public Stereo::Transport::IFrameExporter
         {

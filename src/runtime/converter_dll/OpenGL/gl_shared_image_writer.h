@@ -55,18 +55,18 @@ namespace Stereo
             /* Deletes the objects that stand for the imported textures and fence. */
             void release_images();
 
-            Stereo::Transport::FrameChannel*                              m_channel_ptr;
-            uint32_t                                                      m_failed_generation;
-            uint64_t                                                      m_fence_value;
-            GLExtensionFunctions                                          m_functions;
-            bool                                                          m_has_functions;
-            uint32_t                                                      m_height;
-            uint32_t                                                      m_imported_generation; /* 0: nothing is imported */
-            bool                                                          m_is_load_tried;
-            const SessionLog&                                             m_log;
-            uint32_t                                                      m_semaphore;
-            std::array<GLSharedSlot, Stereo::Transport::N_CHANNEL_SLOTS>  m_slot_array;
-            uint32_t                                                      m_width; /* of both eyes */
+            Stereo::Transport::FrameChannel*                                   m_channel_ptr;
+            uint32_t                                                           m_failed_generation;
+            uint64_t                                                           m_fence_value;
+            GLExtensionFunctions                                               m_functions;
+            bool                                                               m_has_functions;
+            uint32_t                                                           m_height;
+            uint32_t                                                           m_imported_generation; /* 0: nothing is imported */
+            bool                                                               m_is_load_tried;
+            const SessionLog&                                                  m_log;
+            uint32_t                                                           m_semaphore;
+            std::array<GLSharedSlot, Stereo::Transport::FrameChannel::N_SLOTS> m_slot_array;
+            uint32_t                                                           m_width; /* of both eyes */
         };
     }
 }

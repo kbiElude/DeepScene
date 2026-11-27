@@ -24,6 +24,9 @@ namespace Stereo
         class FrameChannel
         {
         public:
+            /* A channel holds this many images, and a set of shared textures has one texture for each. */
+            static constexpr uint32_t N_SLOTS = 3;
+
             ~FrameChannel();
 
             /* Producer. Returns the memory to write to (rows one pitch apart), or nullptr if the image does not fit. Hidden until end_write(). */
