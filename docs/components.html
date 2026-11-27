@@ -352,7 +352,7 @@
 <tr><th>Part</th><th>What it is for</th><th>Classes</th></tr>
 <tr><td>Core</td><td>The decisions of the conversion, without an API (below).</td><td></td></tr>
 <tr><td>Session</td><td>How the launcher hands a playback over to the converter in the application.</td><td><code>SessionEnvironment</code>, <code>SessionInfo</code></td></tr>
-<tr><td>Transport</td><td>The channel between the converter and the presenter, in shared memory.</td><td><code>FrameChannel</code>, <code>IFrameExporter</code>, <code>IFrameImporter</code>, <code>HostMemoryImporter</code></td></tr>
+<tr><td>Transport</td><td>The channel between the converter and the presenter, in shared memory.</td><td><code>FrameChannel</code>, <code>IFrameExporter</code>, <code>IFrameImporter</code>, <code>ChannelFrameImporter</code></td></tr>
 </table>
 
 <h4>Session and Transport in detail</h4>
@@ -364,7 +364,7 @@
 <tr><td><code>FrameChannel</code> settings</td><td>Transport</td><td>The two sides say which kinds of transport they offer and accept. The consumer also gives how far to converge, how far apart the eyes are and how strong the 3D is.</td></tr>
 <tr><td><code>IFrameExporter</code></td><td>Transport</td><td>The producer's end, for one graphics API: takes the eye images that the application drew and gets them to the program that shows them.</td></tr>
 <tr><td><code>IFrameImporter</code></td><td>Transport</td><td>The consumer's end: makes the newest frame available until it is released.</td></tr>
-<tr><td><code>HostMemoryImporter</code></td><td>Transport</td><td>The importer for frames that the producer wrote in the memory of the channel.</td></tr>
+<tr><td><code>ChannelFrameImporter</code></td><td>Transport</td><td>The importer for the frames of a channel: in its memory, or in textures shared on the graphics card.</td></tr>
 </table>
 <p>The converter does not know what is on the other end of the interfaces.</p>
 
@@ -434,7 +434,7 @@
   <rect class="box4" x="310" y="100" width="280" height="176" rx="8"/><text class="title" x="450" y="122" text-anchor="middle">D3D7/</text>
   <text class="small" x="324" y="146">D3D7EyeRenderer</text><text class="small" x="324" y="166">D3D7SurfaceTwins</text><text class="small" x="324" y="186">D3D7WindowedMode</text><text class="small" x="324" y="206">D3D7HostMemoryExporter</text><text class="small" x="324" y="236">the right eye on twin surfaces;</text><text class="small" x="324" y="252">no resolution scaler</text>
   <rect class="box4" x="610" y="100" width="280" height="176" rx="8"/><text class="title" x="750" y="122" text-anchor="middle">OpenGL/</text>
-  <text class="small" x="624" y="146">GLEyeRenderer, GLEyeTargets: both eyes</text><text class="small" x="624" y="162">rendered into targets of its own</text><text class="small" x="624" y="182">GLFrameReader: reads the frame</text><text class="small" x="624" y="202">GLResolutionScaler: scales resolution</text><text class="small" x="624" y="222">GLHostMemoryExporter: frame to channel</text><text class="small" x="624" y="242">GLDriverFunctions, GLExtensionFunctions</text><text class="small" x="624" y="258">the functions of the driver</text>
+  <text class="small" x="624" y="146">GLEyeRenderer, GLEyeTargets: both eyes</text><text class="small" x="624" y="162">rendered into targets of its own</text><text class="small" x="624" y="182">GLFrameReader: reads the frame</text><text class="small" x="624" y="202">GLResolutionScaler: scales resolution</text><text class="small" x="624" y="222">GLFrameExporter: frame to channel</text><text class="small" x="624" y="242">GLDriverFunctions, GLExtensionFunctions</text><text class="small" x="624" y="258">the functions of the driver</text>
   <rect class="box2" x="10" y="298" width="880" height="90" rx="8"/><text class="title" x="450" y="320" text-anchor="middle">Helpers the adapters share</text><text class="small" x="450" y="342" text-anchor="middle">RenderScalePlanner, ResolutionHazardGate (decide the scale) · EyeImageLimits · PixelRowWriter</text><text class="small" x="450" y="358" text-anchor="middle">InvisibleWindowManager (hides the application's windows) · OwnCallScope (keeps the converter's own calls apart)</text><text class="small" x="450" y="374" text-anchor="middle">HostMemoryExporterBase (what the exporters share) · EnvironmentVariableReader · ScopedTickAdder</text>
   <path class="arrow" d="M330 35H262"/><path class="arrow" d="M400 60L200 98"/><path class="arrow" d="M450 60V98"/><path class="arrow" d="M500 60L700 98"/><path class="arrow" d="M570 35H638"/><path class="arrow" d="M450 276V296"/>
 </svg>
@@ -452,13 +452,14 @@
 <tr><td><code>D3D7SurfaceTwins</code></td><td>Holds the right eye's copies of the surfaces that the application renders to.</td></tr>
 <tr><td><code>D3D7WindowedMode</code></td><td>Makes the application render to a window and makes it invisible.</td></tr>
 <tr><td><code>D3D7HostMemoryExporter</code></td><td>Exports the eye images into the channel's memory by locking the surfaces.</td></tr>
-<tr><td rowspan="6">OpenGL adapter (<code>OpenGL/</code>)</td><td><code>GLEyeRenderer</code></td><td>Renders the second eye while the application runs.</td></tr>
+<tr><td rowspan="9">OpenGL adapter (<code>OpenGL/</code>)</td><td><code>GLEyeRenderer</code></td><td>Renders the second eye while the application runs.</td></tr>
 <tr><td><code>GLEyeTargets</code></td><td>One framebuffer per eye, and a small one for reading the depth. The color has the channels of the window's pixel format (<code>GLColorTargetFormats</code>).</td></tr>
 <tr><td><code>GLBlockRecorder</code></td><td>The calls of one <code>glBegin</code> to <code>glEnd</code> block, made again for each eye with the driver's functions (see <a href="live-conversion.html#gl-recorded-blocks">Recorded blocks</a>).</td></tr>
 <tr><td><code>GLRunRecorder</code>, <code>GLRunCallClassifier</code></td><td>What the right eye does once for a run of the program's calls: the blocks and state calls that are kept and played together, and the rule that every other call plays the run first (see <a href="live-conversion.html#gl-right-eye-run">The right eye once for a run</a>).</td></tr>
 <tr><td><code>GLFrameReader</code></td><td>Reads the eye images without making the application wait for the graphics card; a frame is handed out one frame later.</td></tr>
 <tr><td><code>GLResolutionScaler</code></td><td>Scales the resolution.</td></tr>
-<tr><td><code>GLHostMemoryExporter</code></td><td>Exports the frame into the channel's memory on a <code>JobThread</code>.</td></tr>
+<tr><td><code>GLFrameExporter</code></td><td>Passes the frame on: through shared textures, or into the channel's memory on a <code>JobThread</code>.</td></tr>
+<tr><td><code>GLSharedImageWriter</code></td><td>Has the graphics card copy the eye images into the textures that the presenter shares.</td></tr>
 <tr><td><code>GLDriverFunctions</code>, <code>GLExtensionFunctions</code></td><td>The functions that the converter calls straight from the driver, not through the hooks, and the ones that <code>opengl32.dll</code> does not export.</td></tr>
 <tr><td rowspan="11">Shared</td><td><code>PacedFramePublisher</code></td><td>Passes the frames that the application is about to present to the viewer, at the pace at which the viewer shows them.</td></tr>
 <tr><td><code>SessionLog</code></td><td>The log of the session, which the programs around the application read.</td></tr>
@@ -508,6 +509,7 @@
 <tr><td><code>StereoPresenterWindow</code></td><td>The window that shows the newest image, as large as it allows, with the eyes side by side. A <code>Utils::UI::ImGuiPlayerWindowBase</code>.</td></tr>
 <tr><td><code>IEyeSink</code></td><td>What shows the eye images that an importer provides.</td></tr>
 <tr><td><code>PreviewSink</code></td><td>Keeps the newest frame in a Direct3D 11 texture for the window to draw.</td></tr>
+<tr><td><code>SharedPreviewImages</code></td><td>The shared textures and the fence that an OpenGL converter writes into, and the copy of an image into the preview.</td></tr>
 <tr><td><code>HeadsetSink</code></td><td>Shows the eyes in the headset (<code>HeadsetSession</code>); the GPU copies them from the memory of the channel to the swap chains.</td></tr>
 <tr><td><code>PresenterLog</code></td><td>Writes the presenter's messages to the log of the session, the one the converter writes to.</td></tr>
 </table>

@@ -5,8 +5,11 @@
 #ifndef STEREO_PRESENTER_TYPES_H
 #define STEREO_PRESENTER_TYPES_H
 
+#include <d3d11.h>
+#include <d3d12.h>
 #include <stdint.h>
 #include <string>
+#include <wrl/client.h>
 
 namespace Stereo
 {
@@ -21,6 +24,16 @@ namespace Stereo
             std::string title;       /* of the window; a default if empty */
             bool        use_headset = false; /* show the images in the headset of an OpenXR runtime too, if there is one */
             bool        use_pacing  = true;  /* with the headset: the application renders one frame per headset frame                  */
+        };
+
+        /* One shared texture: the resource, the handle that keeps its name, and the view of it that the window's device has
+         * (see SharedPreviewImages).
+         */
+        struct SharedPreviewSlot
+        {
+            HANDLE                                  handle = nullptr;
+            Microsoft::WRL::ComPtr<ID3D12Resource>  resource_ptr;
+            Microsoft::WRL::ComPtr<ID3D11Texture2D> texture_ptr;
         };
     }
 }

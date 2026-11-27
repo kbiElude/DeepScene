@@ -10,7 +10,7 @@
 #include "data_fixtures.h"
 #include "headset/d3d12/d3d12_frame_uploader.h"
 #include "stereo/transport/frame_channel.h"
-#include "stereo/transport/host_memory_importer.h"
+#include "stereo/transport/channel_frame_importer.h"
 #include <vector>
 #include <d3d12.h>
 #include <wrl/client.h>
@@ -108,7 +108,7 @@ TEST_F(D3D12FrameUploaderTest, TheEyesOfAFrameAreInTheTexturesAndTheTexturesAreI
     ASSERT_NE(consumer_ptr,
               nullptr) << error;
 
-    Stereo::Transport::HostMemoryImporter importer(std::move(consumer_ptr) );
+    Stereo::Transport::ChannelFrameImporter importer(std::move(consumer_ptr) );
     Headset::D3D12::D3D12FrameUploader     uploader(m_device_ptr.Get(),
                                                    m_queue_ptr.Get() );
     Stereo::Transport::ImportedFrame      frame;
@@ -153,7 +153,7 @@ TEST_F(D3D12FrameUploaderTest, FramesOfOtherSlotsAndOfOneEyeAreUploadedToo)
     ASSERT_NE(consumer_ptr,
               nullptr) << error;
 
-    Stereo::Transport::HostMemoryImporter importer(std::move(consumer_ptr) );
+    Stereo::Transport::ChannelFrameImporter importer(std::move(consumer_ptr) );
     Headset::D3D12::D3D12FrameUploader     uploader(m_device_ptr.Get(),
                                                    m_queue_ptr.Get() );
     Stereo::Transport::ImportedFrame      frame;
@@ -203,7 +203,7 @@ TEST_F(D3D12FrameUploaderTest, ATextureSmallerThanAnEyeIsRefused)
     ASSERT_NE(consumer_ptr,
               nullptr) << error;
 
-    Stereo::Transport::HostMemoryImporter importer(std::move(consumer_ptr) );
+    Stereo::Transport::ChannelFrameImporter importer(std::move(consumer_ptr) );
     Headset::D3D12::D3D12FrameUploader     uploader(m_device_ptr.Get(),
                                                    m_queue_ptr.Get() );
     Stereo::Transport::ImportedFrame      frame;

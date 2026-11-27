@@ -7,7 +7,7 @@
  */
 #include "stereo/session/session_environment.h"
 #include "stereo/transport/frame_channel.h"
-#include "stereo/transport/host_memory_importer.h"
+#include "stereo/transport/channel_frame_importer.h"
 #include "command_line.h"
 #include "headset_sink.h"
 #include "stereo_presenter_window.h"
@@ -77,7 +77,7 @@ int WINAPI WinMain(HINSTANCE in_instance,
 
     /* The converters (Direct3D 7, Direct3D 8, OpenGL) pass their images through the memory of the channel, which the importer reads. */
     {
-        std::unique_ptr<Stereo::Transport::IFrameImporter> importer_ptr(new Stereo::Transport::HostMemoryImporter(std::move(channel_ptr) ));
+        std::unique_ptr<Stereo::Transport::IFrameImporter> importer_ptr(new Stereo::Transport::ChannelFrameImporter(std::move(channel_ptr) ));
 
         window_ptr.reset(new Stereo::Presenter::StereoPresenterWindow(std::move(importer_ptr),
                                                                       options.title) );
@@ -91,6 +91,22 @@ int WINAPI WinMain(HINSTANCE in_instance,
                       MB_OK | MB_ICONERROR);
 
         goto end;
+    }
+
+    {
+        const std::string log_path = Stereo::Session::SessionEnvironment::get_log_path(options.session_id);
+        const bool        use_log  = options.use_log;
+
+        const auto write_window_log_func = [log_path, use_log](const std::string& in_text)
+        {
+            if (use_log)
+            {
+                Stereo::Presenter::PresenterLog::write_line(log_path,
+                                                            in_text);
+            }
+        };
+
+        window_ptr->set_write_log_func(write_window_log_func);
     }
 
     /* Use the headset if it is requested and there is one. If it cannot be used, the reason goes to the log of the session and the window keeps

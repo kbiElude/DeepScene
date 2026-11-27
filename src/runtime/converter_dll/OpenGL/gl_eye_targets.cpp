@@ -387,6 +387,12 @@ bool Stereo::ConverterDLL::GLEyeTargets::finish_depth_read(const uint32_t&  in_s
     return result;
 }
 
+uint32_t Stereo::ConverterDLL::GLEyeTargets::get_framebuffer(const Analysis::Recipe::Eye& in_eye) const
+{
+    return (in_eye == Analysis::Recipe::Eye::LEFT) ? m_left.framebuffer
+                                                   : m_right.framebuffer;
+}
+
 const Stereo::ConverterDLL::GLExtensionFunctions& Stereo::ConverterDLL::GLEyeTargets::get_functions() const
 {
     return m_functions;

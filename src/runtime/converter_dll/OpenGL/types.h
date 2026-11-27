@@ -36,9 +36,13 @@ namespace Stereo
             uint32_t red_bits   = 0;
         };
 
-        /* The eye images of one frame of an OpenGL application, as OpenGL reads them: rows from the bottom up, 8 bits each of B, G, R and A (the
-         * order of the channel's images). The pixels are in memory that is mapped from the buffers they were read into. The memory stays valid
-         * while anything holds the token. The code that passes the images on keeps a copy of this struct until it is done with them.
+        class GLEyeTargets;
+
+        /* The eye images of one frame of an OpenGL application. Either they were read from the framebuffers, as OpenGL reads them: rows from the
+         * bottom up, 8 bits each of B, G, R and A (the order of the channel's images). The pixels are then in memory that is mapped from the
+         * buffers they were read into, which stays valid while anything holds the token. The code that passes the images on keeps a copy of
+         * this struct until it is done with them. Or they are still in the framebuffers, for code that copies them on the graphics card: only
+         * the sizes, the picture and the targets are set then.
          */
         struct GLFrameImages
         {
@@ -47,7 +51,16 @@ namespace Stereo
             const uint8_t*              left_bgra_ptr   = nullptr;
             Stereo::Core::PixelRect     picture;        /* the picture in each eye image */
             const uint8_t*              right_bgra_ptr  = nullptr;
+            const GLEyeTargets*         targets_ptr     = nullptr; /* set when the images are in the framebuffers */
             uint32_t                    width           = 0;
+        };
+
+        /* The objects that stand for one shared texture in the application's context (see GLSharedImageWriter). */
+        struct GLSharedSlot
+        {
+            uint32_t framebuffer   = 0;
+            uint32_t memory_object = 0;
+            uint32_t texture       = 0;
         };
 
         /* A call between glBegin and glEnd, kept to be made again for each eye. */

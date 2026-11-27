@@ -74,3 +74,24 @@ bool Stereo::ConverterDLL::GLExtensionFunctions::load()
 
     return result;
 }
+
+bool Stereo::ConverterDLL::GLExtensionFunctions::load_sharing()
+{
+    const OwnCallScope own_call_scope;
+    bool               result = (blit_framebuffer_func_ptr != nullptr);
+
+    result &= find_function("glCreateMemoryObjectsEXT",       &create_memory_objects_func_ptr);
+    result &= find_function("glDeleteMemoryObjectsEXT",       &delete_memory_objects_func_ptr);
+    result &= find_function("glDeleteSemaphoresEXT",          &delete_semaphores_func_ptr);
+    result &= find_function("glFramebufferTexture2D",         &framebuffer_texture_2d_func_ptr);
+    result &= find_function("glGenSemaphoresEXT",             &gen_semaphores_func_ptr);
+    result &= find_function("glGetUnsignedBytevEXT",          &get_unsigned_bytev_func_ptr);
+    result &= find_function("glImportMemoryWin32NameEXT",     &import_memory_win32_name_func_ptr);
+    result &= find_function("glImportSemaphoreWin32NameEXT",  &import_semaphore_win32_name_func_ptr);
+    result &= find_function("glMemoryObjectParameterivEXT",   &memory_object_parameteriv_func_ptr);
+    result &= find_function("glSemaphoreParameterui64vEXT",   &semaphore_parameterui64v_func_ptr);
+    result &= find_function("glSignalSemaphoreEXT",           &signal_semaphore_func_ptr);
+    result &= find_function("glTexStorageMem2DEXT",           &tex_storage_mem_2d_func_ptr);
+
+    return result;
+}

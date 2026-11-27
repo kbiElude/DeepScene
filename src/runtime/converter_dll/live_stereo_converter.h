@@ -22,7 +22,7 @@
 #include "D3D8/d3d8_windowed_mode.h"
 #include "paced_frame_publisher.h"
 #include "OpenGL/gl_eye_renderer.h"
-#include "OpenGL/gl_host_memory_exporter.h"
+#include "OpenGL/gl_frame_exporter.h"
 #include "session_log.h"
 #include <atomic>
 #include <memory>

@@ -17,6 +17,7 @@ const Stereo::ConverterDLL::GLDriverFunctions& Stereo::ConverterDLL::GLDriverFun
         functions.blend_function_func_ptr            = reinterpret_cast<PFNGLBLENDFUNCPROC>              (Hooks::g_cached_gl_blend_func);
         functions.call_list_func_ptr                 = reinterpret_cast<PFNGLCALLLISTPROC>               (Hooks::g_cached_gl_call_list);
         functions.clear_func_ptr                     = reinterpret_cast<PFNGLCLEARPROC>                  (Hooks::g_cached_gl_clear);
+        functions.clear_color_func_ptr               = reinterpret_cast<PFNGLCLEARCOLORPROC>             (Hooks::g_cached_gl_clear_color);
         functions.color3f_func_ptr                   = reinterpret_cast<PFNGLCOLOR3FPROC>                (Hooks::g_cached_gl_color_3f);
         functions.color4f_func_ptr                   = reinterpret_cast<PFNGLCOLOR4FPROC>                (Hooks::g_cached_gl_color_4f);
         functions.color_mask_func_ptr                = reinterpret_cast<PFNGLCOLORMASKPROC>              (Hooks::g_cached_gl_color_mask);
@@ -32,6 +33,7 @@ const Stereo::ConverterDLL::GLDriverFunctions& Stereo::ConverterDLL::GLDriverFun
         functions.enable_func_ptr                    = reinterpret_cast<PFNGLENABLEPROC>                 (Hooks::g_cached_gl_enable);
         functions.end_func_ptr                       = reinterpret_cast<PFNGLENDPROC>                    (Hooks::g_cached_gl_end);
         functions.end_list_func_ptr                  = reinterpret_cast<PFNGLENDLISTPROC>                (Hooks::g_cached_gl_end_list);
+        functions.flush_func_ptr                     = reinterpret_cast<PFNGLFLUSHPROC>                  (Hooks::g_cached_gl_flush);
         functions.front_face_func_ptr                = reinterpret_cast<PFNGLFRONTFACEPROC>              (Hooks::g_cached_gl_front_face);
         functions.gen_lists_func_ptr                 = reinterpret_cast<PFNGLGENLISTSPROC>               (Hooks::g_cached_gl_gen_lists);
         functions.gen_textures_func_ptr              = reinterpret_cast<PFNGLGENTEXTURESPROC>            (Hooks::g_cached_gl_gen_textures);

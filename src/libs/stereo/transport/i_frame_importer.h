@@ -6,13 +6,15 @@
 #define STEREO_TRANSPORT_I_FRAME_IMPORTER_H
 
 #include "stereo/transport/types.h"
+#include <string>
 
 namespace Stereo
 {
     namespace Transport
     {
-        /* The consumer's end of a channel, for one kind of transport. It makes the newest frame available to whatever shows it (see
-         * ImportedFrame). A frame is valid until it is released.
+        /* The consumer's end of a channel. It makes the newest frame available to whatever shows it (see ImportedFrame). A frame is valid
+         * until it is released. A consumer that can take shared textures says so, makes them when they are asked for, and offers them;
+         * the methods for that do nothing for a transport that has no such kind.
          */
         class IFrameImporter
         {
@@ -24,6 +26,43 @@ namespace Stereo
 
             /* Call it when the acquired frame is no longer needed. */
             virtual void release() = 0;
+
+            /* See FrameChannel::get_shared_images_request(). */
+            virtual bool get_shared_images_request(SharedImagesRequest* out_request_ptr) const
+            {
+                (void) out_request_ptr;
+
+                return false;
+            }
+
+            /* See FrameChannel::get_shared_fence_name() and get_shared_texture_name(). */
+            virtual std::wstring get_shared_fence_name(const uint32_t& in_generation) const
+            {
+                (void) in_generation;
+
+                return std::wstring();
+            }
+
+            virtual std::wstring get_shared_texture_name(const uint32_t& in_generation,
+                                                         const uint32_t& in_slot) const
+            {
+                (void) in_generation;
+                (void) in_slot;
+
+                return std::wstring();
+            }
+
+            /* Says that the consumer takes shared textures as well as host memory. */
+            virtual void accept_shared_images()
+            {
+                /* Stub */
+            }
+
+            /* See FrameChannel::set_shared_images_offer(). */
+            virtual void set_shared_images_offer(const SharedImagesOffer& in_offer)
+            {
+                (void) in_offer;
+            }
 
             /* set_pace_delay_us() sets how long, in microseconds, the producer waits after a signal. signal_pace() tells the producer that the
              * screen is about to want a frame (see FrameChannel::signal_pace()). Both do nothing for a transport that has no producer to hold

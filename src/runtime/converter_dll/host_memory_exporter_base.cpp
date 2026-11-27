@@ -67,7 +67,8 @@ void Stereo::ConverterDLL::HostMemoryExporterBase::hold_to_frame_rate(const int6
 
 bool Stereo::ConverterDLL::HostMemoryExporterBase::is_host_memory_negotiated() const
 {
-    return (m_channel_ptr->get_negotiated_kind() == Stereo::Transport::TransportKind::HOST_MEMORY);
+    /* A consumer which takes a better kind takes host memory too, for the frames that cannot go the better way. */
+    return ((m_channel_ptr->get_accepted_kinds() & static_cast<Stereo::Transport::TransportKindMask>(Stereo::Transport::TransportKind::HOST_MEMORY) ) != 0);
 }
 
 void Stereo::ConverterDLL::HostMemoryExporterBase::restart_frame_rate_clock()

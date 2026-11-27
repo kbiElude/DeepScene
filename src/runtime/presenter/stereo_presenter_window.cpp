@@ -10,8 +10,9 @@
 Stereo::Presenter::StereoPresenterWindow::StereoPresenterWindow(std::unique_ptr<Stereo::Transport::IFrameImporter> in_importer_ptr,
                                                                 const std::string&                                 in_title)
     :ImGuiPlayerWindowBase(get_window_options(in_title) ),
-     m_importer_ptr  (std::move(in_importer_ptr) ),
-     m_is_styled     (false)
+     m_importer_ptr     (std::move(in_importer_ptr) ),
+     m_is_styled        (false),
+     m_served_generation(0)
 {
     /* Stub */
 }
@@ -48,11 +49,19 @@ void Stereo::Presenter::StereoPresenterWindow::draw_contents(Utils::UI::ContentE
         m_sink_ptr.reset(new PreviewSink(get_device_ptr(),
                                          get_device_context_ptr(),
                                          fit_window_func) );
+
+        /* The headset sink takes its frames from host memory. */
+        if (m_headset_sink_ptr == nullptr)
+        {
+            start_sharing();
+        }
     }
 
     /* If there is a headset sink, it reads the frames and the window must not, because the channel has room for only one reader. */
     if (m_headset_sink_ptr == nullptr)
     {
+        serve_shared_images_request();
+
         const bool is_acquired = m_importer_ptr->acquire(&frame);
 
         if (is_acquired)
@@ -172,7 +181,74 @@ Utils::UI::WindowOptions Stereo::Presenter::StereoPresenterWindow::get_window_op
     return result;
 }
 
+void Stereo::Presenter::StereoPresenterWindow::serve_shared_images_request()
+{
+    Stereo::Transport::SharedImagesRequest request;
+
+    if (m_shared_images_ptr != nullptr)
+    {
+        const bool is_asked = m_importer_ptr->get_shared_images_request(&request);
+
+        if (is_asked                                  &&
+            request.generation != m_served_generation)
+        {
+            std::string                          error;
+            Stereo::Transport::SharedImagesOffer offer;
+
+            m_served_generation = request.generation;
+
+            const bool is_made = m_shared_images_ptr->make(*m_importer_ptr,
+                                                           request,
+                                                          &offer,
+                                                          &error);
+
+            if (is_made)
+            {
+                m_importer_ptr->set_shared_images_offer(offer);
+            }
+            else
+            {
+                write_log("The images are not shared on the graphics card: " +
+                          error);
+            }
+        }
+    }
+}
+
 void Stereo::Presenter::StereoPresenterWindow::set_headset_sink(std::unique_ptr<HeadsetSink> in_sink_ptr)
 {
     m_headset_sink_ptr = std::move(in_sink_ptr);
+}
+
+void Stereo::Presenter::StereoPresenterWindow::set_write_log_func(const WriteLogFunc& in_write_log_func)
+{
+    m_write_log_func = in_write_log_func;
+}
+
+void Stereo::Presenter::StereoPresenterWindow::start_sharing()
+{
+    std::string error;
+
+    m_shared_images_ptr = SharedPreviewImages::create_ptr(get_device_ptr(),
+                                                          get_device_context_ptr(),
+                                                         &error);
+
+    if (m_shared_images_ptr != nullptr)
+    {
+        m_sink_ptr->set_shared_images (m_shared_images_ptr.get() );
+        m_importer_ptr->accept_shared_images();
+    }
+    else
+    {
+        write_log("The images are not shared on the graphics card: " +
+                  error);
+    }
+}
+
+void Stereo::Presenter::StereoPresenterWindow::write_log(const std::string& in_text) const
+{
+    if (m_write_log_func)
+    {
+        m_write_log_func(in_text);
+    }
 }

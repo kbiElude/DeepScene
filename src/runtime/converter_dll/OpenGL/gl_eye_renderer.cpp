@@ -1144,9 +1144,26 @@ bool Stereo::ConverterDLL::GLEyeRenderer::on_frame_ending(GLFrameImages* out_ima
     m_depth_ledger.end_frame(m_depth_lag);
 
     {
-        /* The images returned belong to the previous frame. They were read while this frame was being made. */
-        result = m_frame_reader.read(&m_targets,
-                                     out_images_ptr);
+        const bool is_taken_from_targets = (m_takes_targets_func) ? m_takes_targets_func(m_targets)
+                                                                  : false;
+
+        if (is_taken_from_targets)
+        {
+            /* The images of this frame stay in the framebuffers, from which the graphics card copies them. */
+            *out_images_ptr = GLFrameImages();
+
+            out_images_ptr->height      = m_targets.get_height();
+            out_images_ptr->targets_ptr = &m_targets;
+            out_images_ptr->width       = m_targets.get_width();
+
+            result = true;
+        }
+        else
+        {
+            /* The images returned belong to the previous frame. They were read while this frame was being made. */
+            result = m_frame_reader.read(&m_targets,
+                                         out_images_ptr);
+        }
 
         out_images_ptr->picture = m_targets.get_picture();
 
@@ -2063,6 +2080,11 @@ void Stereo::ConverterDLL::GLEyeRenderer::set_get_matrices_func(const GetMatrice
 void Stereo::ConverterDLL::GLEyeRenderer::set_records_immediate_mode_blocks(const bool& in_records_immediate_mode_blocks)
 {
     m_records_immediate_mode_blocks = in_records_immediate_mode_blocks;
+}
+
+void Stereo::ConverterDLL::GLEyeRenderer::set_takes_targets_func(const TakesTargetsFunc& in_takes_targets_func)
+{
+    m_takes_targets_func = in_takes_targets_func;
 }
 
 void Stereo::ConverterDLL::GLEyeRenderer::start_depth_read()

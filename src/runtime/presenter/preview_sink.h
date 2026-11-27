@@ -6,6 +6,7 @@
 #define STEREO_PRESENTER_PREVIEW_SINK_H
 
 #include "i_eye_sink.h"
+#include "shared_preview_images.h"
 #include <functional>
 #include <stdint.h>
 
@@ -18,8 +19,9 @@ namespace Stereo
 {
     namespace Presenter
     {
-        /* Keeps the newest frame in a Direct3D 11 texture for a window to draw. The texture is created again when the size of the frames
-         * changes, and the size-changed function is called then.
+        /* Keeps the newest frame in a Direct3D 11 texture for a window to draw. A frame in host memory is uploaded into it, and a frame of
+         * the shared kind is copied into it by the graphics card (see SharedPreviewImages). The texture is created again when the size or the
+         * kind of the frames changes, and the size-changed function is called when the size does.
          */
         class PreviewSink : public IEyeSink
         {
@@ -44,17 +46,28 @@ namespace Stereo
 
             void on_frame(const Stereo::Transport::ImportedFrame& in_frame) override;
 
+            /* Without them, frames of the shared kind are left out. The images must outlive the sink. */
+            void set_shared_images(SharedPreviewImages* in_shared_images_ptr);
+
         private:
+            /* Makes the texture for frames like the described one, if the one there is does not fit them. */
+            void ensure_texture(const Stereo::Transport::FrameInfo& in_info);
+
             void release_texture();
 
-            ID3D11DeviceContext*      m_context_ptr;
-            ID3D11Device*             m_device_ptr;
-            uint32_t                  m_height;
-            uint64_t                  m_last_frame_index;
-            SizeChangedFunc           m_size_changed_func;
-            ID3D11Texture2D*          m_texture_ptr;
-            ID3D11ShaderResourceView* m_view_ptr;
-            uint32_t                  m_width;
+            /* Writes the pixels of a frame in host memory into the texture. */
+            void upload(const Stereo::Transport::ImportedFrame& in_frame);
+
+            ID3D11DeviceContext*             m_context_ptr;
+            ID3D11Device*                    m_device_ptr;
+            uint32_t                         m_height;
+            Stereo::Transport::TransportKind m_kind; /* of the frames the texture is made for */
+            uint64_t                         m_last_frame_index;
+            SharedPreviewImages*             m_shared_images_ptr;
+            SizeChangedFunc                  m_size_changed_func;
+            ID3D11Texture2D*                 m_texture_ptr;
+            ID3D11ShaderResourceView*        m_view_ptr;
+            uint32_t                         m_width;
         };
     }
 }

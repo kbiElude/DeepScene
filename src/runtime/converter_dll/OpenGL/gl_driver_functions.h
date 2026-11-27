@@ -22,6 +22,7 @@ namespace Stereo
             PFNGLBLENDFUNCPROC               blend_function_func_ptr             = nullptr;
             PFNGLCALLLISTPROC                call_list_func_ptr                  = nullptr;
             PFNGLCLEARPROC                   clear_func_ptr                      = nullptr;
+            PFNGLCLEARCOLORPROC              clear_color_func_ptr                = nullptr;
             PFNGLCOLOR3FPROC                 color3f_func_ptr                    = nullptr;
             PFNGLCOLOR4FPROC                 color4f_func_ptr                    = nullptr;
             PFNGLCOLORMASKPROC               color_mask_func_ptr                 = nullptr;
@@ -37,6 +38,7 @@ namespace Stereo
             PFNGLENABLEPROC                  enable_func_ptr                     = nullptr;
             PFNGLENDPROC                     end_func_ptr                        = nullptr;
             PFNGLENDLISTPROC                 end_list_func_ptr                   = nullptr;
+            PFNGLFLUSHPROC                   flush_func_ptr                      = nullptr;
             PFNGLFRONTFACEPROC               front_face_func_ptr                 = nullptr;
             PFNGLGENLISTSPROC                gen_lists_func_ptr                  = nullptr;
             PFNGLGENTEXTURESPROC             gen_textures_func_ptr               = nullptr;

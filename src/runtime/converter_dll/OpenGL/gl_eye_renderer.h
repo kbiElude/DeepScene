@@ -64,6 +64,9 @@ namespace Stereo
                 uint64_t n_unmirrored_calls  = 0; /* calls changing right-eye pixels or twin textures, made for the left only */
             };
 
+            /* Says for a frame whether its images can be taken from the framebuffers (see GLFrameExporter::prepare_sharing()). */
+            typedef std::function<bool(const GLEyeTargets&)> TakesTargetsFunc;
+
             /* The core must outlive the renderer. in_is_shown_elsewhere makes the application's windows invisible. The application renders
              * as large as fits the target eye size (see GLResolutionScaler); 0 keeps its size. */
             GLEyeRenderer(Stereo::Core::RecipeStereoPlanner* in_core_ptr,
@@ -90,7 +93,8 @@ namespace Stereo
                                   float*                    out_projection_scale_ptr);
 
             /* The frame is about to be presented: reads both eyes and returns the previous frame's images. Returns false if there
-             * are none (first frame, size change). The images stay valid while their token is held. */
+             * are none (first frame, size change). The images stay valid while their token is held. If the function of
+             * set_takes_targets_func() says so, nothing is read and the images are this frame's, in the framebuffers. */
             bool on_frame_ending(GLFrameImages* out_images_ptr);
 
             /* A call of the application has been made. */
@@ -116,6 +120,9 @@ namespace Stereo
 
             /* Whether the blocks between glBegin and glEnd are recorded and made again for each eye, or compiled into a display list that the driver calls. */
             void set_records_immediate_mode_blocks(const bool& in_records_immediate_mode_blocks);
+
+            /* Without a function, the images of every frame are read. */
+            void set_takes_targets_func(const TakesTargetsFunc& in_takes_targets_func);
 
             /* Log notes: what was not made for the right eye or could not be made. Each note is given once. */
             std::vector<std::string> take_notes();
@@ -337,6 +344,7 @@ namespace Stereo
             bool                                  m_records_immediate_mode_blocks;    /* see set_records_immediate_mode_blocks() */
             GLResolutionScaler                    m_scaler;
             Statistics                            m_statistics;
+            TakesTargetsFunc                      m_takes_targets_func;
             GLEyeTargets                          m_targets;
             bool                                  m_trusts_tracked_matrices; /* false once the tracked matrices differed from the driver's */
             GLTextureTwinTable                    m_twin_table;

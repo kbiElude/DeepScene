@@ -20,10 +20,14 @@ struct Stereo::Transport::FrameChannel::Header
         uint32_t pixel_format; /* a PixelFormat           */
         double   timestamp_seconds;
         uint32_t width;
+        uint32_t shared_generation;
+        uint64_t shared_value;
     };
 
     volatile LONG64 n_frames_published;
     volatile LONG64 pace_signal_qpc;           /* the consumer's last signal, in QPC ticks; 0: never     */
+    volatile LONG64 shared_adapter_luid;       /* of the offered textures                                */
+    volatile LONG64 shared_texture_n_bytes;    /* of the memory of one offered texture                   */
     volatile LONG   consumer_accepted_kinds;   /* a mask of TransportKind; 0: not said yet               */
     volatile LONG   convergence_distance_bits; /* of a float; valid if has_convergence_distance is not 0 */
     volatile LONG   depth_strength_bits;       /* of a float; valid if has_depth_strength is not 0       */
@@ -40,10 +44,14 @@ struct Stereo::Transport::FrameChannel::Header
     volatile LONG   overlay_is_pushed;         /* 0: not said; 1: yes; 2: no. Set by the consumer       */
     volatile LONG   producer_offered_kinds;    /* a mask of TransportKind; 0: not said yet               */
     volatile LONG   reading_slot_plus_one;     /* 0: none                                                */
+    volatile LONG   shared_offer_generation;   /* 0: nothing offered                                     */
+    volatile LONG   shared_request_generation; /* 0: nothing asked for                                   */
+    volatile LONG   shared_request_height;
+    volatile LONG   shared_request_width;
     volatile LONG   target_eye_height;         /* valid if has_target_eye_size is not 0                  */
     volatile LONG   target_eye_width;          /* valid if has_target_eye_size is not 0                  */
     volatile LONG   version;
-    Slot            slot_array[3];
+    Slot            slot_array[Stereo::Transport::N_CHANNEL_SLOTS];
 };
 
 constexpr uint32_t BYTES_PER_PIXEL       = 4;
@@ -51,12 +59,11 @@ constexpr uint32_t HEADER_N_BYTES        = 65536;      /* the images start at a 
 constexpr LONG     MAGIC                 = 0x52545341; /* "ASTR" */
 constexpr uint32_t MAX_HEIGHT            = 4096;       /* the largest texture height of Direct3D 8 hardware    */
 constexpr uint32_t MAX_WIDTH             = 8192;       /* two eyes of 4096 each                                */
-constexpr uint32_t N_SLOTS               = 3;
 constexpr LONG     OVERLAY_NOT_PUSHED    = 2;          /* the values of the header field overlay_is_pushed */
 constexpr LONG     OVERLAY_PUSHED        = 1;
 constexpr LONG     OVERLAY_PUSH_NOT_SAID = 0;
 constexpr uint32_t PITCH_ALIGNMENT       = 256;        /* row alignment of a buffer that a GPU copies to a texture */
-constexpr LONG     VERSION               = 13;
+constexpr LONG     VERSION               = 14;
 
 /* A multiple of 64 KB, because the pitch of the widest image is a multiple of 256. */
 constexpr uint64_t SLOT_N_BYTES    = static_cast<uint64_t>(MAX_WIDTH) * BYTES_PER_PIXEL * MAX_HEIGHT;
@@ -64,14 +71,16 @@ constexpr uint64_t SLOT_N_BYTES    = static_cast<uint64_t>(MAX_WIDTH) * BYTES_PE
 static_assert(SLOT_N_BYTES % 65536 == 0,
               "A slot has to start where a GPU places a buffer");
 
-Stereo::Transport::FrameChannel::FrameChannel(const HANDLE& in_mapping,
-                                              const HANDLE& in_pace_event,
-                                              Header*       in_header_ptr)
+Stereo::Transport::FrameChannel::FrameChannel(const HANDLE&      in_mapping,
+                                              const HANDLE&      in_pace_event,
+                                              const std::string& in_session_id,
+                                              Header*            in_header_ptr)
     :m_header_ptr  (in_header_ptr),
      m_mapping     (in_mapping),
      m_n_write_slot(0),
      m_pace_event  (in_pace_event),
-     m_pace_timer  (nullptr)
+     m_pace_timer  (nullptr),
+     m_session_id  (in_session_id)
 {
     /* Stub */
 }
@@ -123,9 +132,13 @@ bool Stereo::Transport::FrameChannel::begin_read(FrameInfo*      out_info_ptr,
             out_info_ptr->n_eyes            = slot.n_eyes;
             out_info_ptr->pitch             = slot.pitch;
             out_info_ptr->pixel_format      = static_cast<PixelFormat>(slot.pixel_format);
+            out_info_ptr->shared_generation = slot.shared_generation;
+            out_info_ptr->shared_value      = slot.shared_value;
+            out_info_ptr->slot              = static_cast<uint32_t>(latest_plus_one - 1);
             out_info_ptr->timestamp_seconds = slot.timestamp_seconds;
             out_info_ptr->width             = slot.width;
-            *out_pixel_ptr_ptr              = get_slot_pixel_ptr(static_cast<uint32_t>(latest_plus_one - 1) );
+            *out_pixel_ptr_ptr              = (out_info_ptr->kind == TransportKind::HOST_MEMORY) ? get_slot_pixel_ptr(out_info_ptr->slot)
+                                                                                                  : nullptr;
             result                          = true;
         }
     }
@@ -140,10 +153,34 @@ bool Stereo::Transport::FrameChannel::begin_read(FrameInfo*      out_info_ptr,
 
 uint8_t* Stereo::Transport::FrameChannel::begin_write_ptr(const FrameInfo& in_info)
 {
+    const bool is_described = describe_free_slot(in_info,
+                                                 TransportKind::HOST_MEMORY);
+
+    return (is_described) ? get_slot_pixel_ptr(m_n_write_slot)
+                          : nullptr;
+}
+
+bool Stereo::Transport::FrameChannel::begin_write_shared(const FrameInfo& in_info,
+                                                         uint32_t*        out_slot_ptr)
+{
+    const bool result = describe_free_slot(in_info,
+                                           TransportKind::SHARED_TEXTURE);
+
+    if (result)
+    {
+        *out_slot_ptr = m_n_write_slot;
+    }
+
+    return result;
+}
+
+bool Stereo::Transport::FrameChannel::describe_free_slot(const FrameInfo&     in_info,
+                                                         const TransportKind& in_kind)
+{
     const LONG     latest_slot  = m_header_ptr->latest_slot_plus_one  - 1;
     const uint32_t pitch        = get_pitch(in_info.width);
     const LONG     reading_slot = m_header_ptr->reading_slot_plus_one - 1;
-    uint8_t*       result_ptr   = nullptr;
+    bool           result       = false;
 
     if (in_info.width                                 > 0           &&
         in_info.width                                 <= MAX_WIDTH  &&
@@ -156,33 +193,34 @@ uint8_t* Stereo::Transport::FrameChannel::begin_write_ptr(const FrameInfo& in_in
     {
         /* Of the three slots, one is the newest and one may be in use by the reader. A slot that is neither is free. */
         for (uint32_t n_slot = 0;
-                      n_slot < N_SLOTS;
+                      n_slot < N_CHANNEL_SLOTS;
                     ++n_slot)
         {
-            if (result_ptr                == nullptr       &&
+            if (result                    == false         &&
                 static_cast<LONG>(n_slot) != latest_slot   &&
                 static_cast<LONG>(n_slot) != reading_slot)
             {
                 m_n_write_slot = n_slot;
-                result_ptr     = get_slot_pixel_ptr(n_slot);
+                result         = true;
             }
         }
 
-        if (result_ptr != nullptr)
+        if (result)
         {
-            /* The image is always passed in the memory of the channel, whatever kind the producer asks for. */
             m_header_ptr->slot_array[m_n_write_slot].frame_index       = in_info.frame_index;
             m_header_ptr->slot_array[m_n_write_slot].height            = in_info.height;
-            m_header_ptr->slot_array[m_n_write_slot].kind              = static_cast<uint32_t>(TransportKind::HOST_MEMORY);
+            m_header_ptr->slot_array[m_n_write_slot].kind              = static_cast<uint32_t>(in_kind);
             m_header_ptr->slot_array[m_n_write_slot].n_eyes            = in_info.n_eyes;
             m_header_ptr->slot_array[m_n_write_slot].pitch             = pitch;
             m_header_ptr->slot_array[m_n_write_slot].pixel_format      = static_cast<uint32_t>(PixelFormat::B8G8R8A8);
+            m_header_ptr->slot_array[m_n_write_slot].shared_generation = in_info.shared_generation;
+            m_header_ptr->slot_array[m_n_write_slot].shared_value      = in_info.shared_value;
             m_header_ptr->slot_array[m_n_write_slot].timestamp_seconds = in_info.timestamp_seconds;
             m_header_ptr->slot_array[m_n_write_slot].width             = in_info.width;
         }
     }
 
-    return result_ptr;
+    return result;
 }
 
 void Stereo::Transport::FrameChannel::end_read()
@@ -292,6 +330,61 @@ uint8_t* Stereo::Transport::FrameChannel::get_slot_pixel_ptr(const uint32_t& in_
     return reinterpret_cast<uint8_t*>(m_header_ptr) + HEADER_N_BYTES + in_n_slot * SLOT_N_BYTES;
 }
 
+bool Stereo::Transport::FrameChannel::get_shared_images_offer(SharedImagesOffer* out_offer_ptr) const
+{
+    const LONG generation = m_header_ptr->shared_offer_generation;
+    const bool result     = (generation != 0);
+
+    if (result)
+    {
+        out_offer_ptr->adapter_luid    = static_cast<uint64_t>(m_header_ptr->shared_adapter_luid);
+        out_offer_ptr->generation      = static_cast<uint32_t>(generation);
+        out_offer_ptr->n_texture_bytes = static_cast<uint64_t>(m_header_ptr->shared_texture_n_bytes);
+    }
+
+    return result;
+}
+
+bool Stereo::Transport::FrameChannel::get_shared_images_request(SharedImagesRequest* out_request_ptr) const
+{
+    const LONG generation = m_header_ptr->shared_request_generation;
+    const bool result     = (generation != 0);
+
+    if (result)
+    {
+        out_request_ptr->generation = static_cast<uint32_t>(generation);
+        out_request_ptr->height     = static_cast<uint32_t>(m_header_ptr->shared_request_height);
+        out_request_ptr->width      = static_cast<uint32_t>(m_header_ptr->shared_request_width);
+    }
+
+    return result;
+}
+
+std::wstring Stereo::Transport::FrameChannel::get_shared_fence_name(const uint32_t& in_generation) const
+{
+    const std::wstring session_id(m_session_id.begin(),
+                                  m_session_id.end  () );
+
+    return L"Local\\APIStereo_"             +
+           session_id                       +
+           L"_fence_"                       +
+           std::to_wstring(in_generation);
+}
+
+std::wstring Stereo::Transport::FrameChannel::get_shared_texture_name(const uint32_t& in_generation,
+                                                                      const uint32_t& in_slot) const
+{
+    const std::wstring session_id(m_session_id.begin(),
+                                  m_session_id.end  () );
+
+    return L"Local\\APIStereo_"             +
+           session_id                       +
+           L"_texture_"                     +
+           std::to_wstring(in_generation)   +
+           L"_"                             +
+           std::to_wstring(in_slot);
+}
+
 bool Stereo::Transport::FrameChannel::get_target_eye_size(uint32_t* out_width_ptr,
                                                           uint32_t* out_height_ptr) const
 {
@@ -309,7 +402,7 @@ bool Stereo::Transport::FrameChannel::get_target_eye_size(uint32_t* out_width_pt
 std::unique_ptr<Stereo::Transport::FrameChannel> Stereo::Transport::FrameChannel::open_ptr(const std::string& in_session_id,
                                                                                            std::string*       out_error_ptr)
 {
-    constexpr uint64_t N_BYTES = HEADER_N_BYTES + N_SLOTS * SLOT_N_BYTES;
+    constexpr uint64_t N_BYTES = HEADER_N_BYTES + N_CHANNEL_SLOTS * SLOT_N_BYTES;
 
     Header*                        header_ptr = nullptr;
     HANDLE                         mapping    = nullptr;
@@ -378,6 +471,7 @@ std::unique_ptr<Stereo::Transport::FrameChannel> Stereo::Transport::FrameChannel
 
     result_ptr.reset(new FrameChannel(mapping,
                                       pace_event,
+                                      in_session_id,
                                       header_ptr) );
     mapping = nullptr;
 
@@ -406,6 +500,27 @@ bool Stereo::Transport::FrameChannel::read_float(const volatile LONG& in_has_val
     }
 
     return result;
+}
+
+uint32_t Stereo::Transport::FrameChannel::request_shared_images(const uint32_t& in_width,
+                                                                const uint32_t& in_height)
+{
+    LONG generation = m_header_ptr->shared_request_generation;
+
+    if (generation                          == 0         ||
+        m_header_ptr->shared_request_width  != static_cast<LONG>(in_width)  ||
+        m_header_ptr->shared_request_height != static_cast<LONG>(in_height) )
+    {
+        /* The size is stored first, then the generation that says it is there. */
+        ::InterlockedExchange(&m_header_ptr->shared_request_height,
+                              static_cast<LONG>(in_height) );
+        ::InterlockedExchange(&m_header_ptr->shared_request_width,
+                              static_cast<LONG>(in_width) );
+
+        generation = ::InterlockedIncrement(&m_header_ptr->shared_request_generation);
+    }
+
+    return static_cast<uint32_t>(generation);
 }
 
 void Stereo::Transport::FrameChannel::set_accepted_kinds(const TransportKindMask& in_kinds)
@@ -459,6 +574,17 @@ void Stereo::Transport::FrameChannel::set_pace_delay_us(const uint32_t& in_delay
 {
     ::InterlockedExchange(&m_header_ptr->pace_delay_us,
                           static_cast<LONG>(in_delay_us) );
+}
+
+void Stereo::Transport::FrameChannel::set_shared_images_offer(const SharedImagesOffer& in_offer)
+{
+    /* What the textures are is stored first, then the generation that says they are there. */
+    ::InterlockedExchange64(&m_header_ptr->shared_adapter_luid,
+                            static_cast<LONG64>(in_offer.adapter_luid) );
+    ::InterlockedExchange64(&m_header_ptr->shared_texture_n_bytes,
+                            static_cast<LONG64>(in_offer.n_texture_bytes) );
+    ::InterlockedExchange  (&m_header_ptr->shared_offer_generation,
+                            static_cast<LONG>(in_offer.generation) );
 }
 
 void Stereo::Transport::FrameChannel::set_target_eye_size(const uint32_t& in_width,

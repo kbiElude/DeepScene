@@ -799,3 +799,161 @@ TEST(FrameChannelTest, TheOverlayIsNotPushedUntilTheConsumerSaysSoAndThenItIs)
     EXPECT_TRUE (producer_ptr->get_has_overlay_push_setting() );
     EXPECT_FALSE(producer_ptr->get_is_overlay_pushed() );
 }
+
+TEST(FrameChannelTest, ARequestForSharedImagesStaysUntilTheSizeChanges)
+{
+    std::string                            error;
+    const auto                             session_id   = Tests::DataFixtures::make_session_id("shared-request");
+    auto                                   consumer_ptr = Stereo::Transport::FrameChannel::open_ptr(session_id,
+                                                                                                    &error);
+    auto                                   producer_ptr = Stereo::Transport::FrameChannel::open_ptr(session_id,
+                                                                                                    &error);
+    Stereo::Transport::SharedImagesRequest request;
+
+    ASSERT_NE(consumer_ptr,
+              nullptr) << error;
+    ASSERT_NE(producer_ptr,
+              nullptr) << error;
+
+    EXPECT_FALSE(consumer_ptr->get_shared_images_request(&request) );
+
+    const uint32_t first_generation = producer_ptr->request_shared_images(640,
+                                                                          240);
+
+    EXPECT_EQ(producer_ptr->request_shared_images(640,
+                                                  240),
+              first_generation);
+
+    ASSERT_TRUE(consumer_ptr->get_shared_images_request(&request) );
+    EXPECT_EQ  (request.generation,
+                first_generation);
+    EXPECT_EQ  (request.height,
+                240u);
+    EXPECT_EQ  (request.width,
+                640u);
+
+    const uint32_t second_generation = producer_ptr->request_shared_images(800,
+                                                                           240);
+
+    EXPECT_GT  (second_generation,
+                first_generation);
+    ASSERT_TRUE(consumer_ptr->get_shared_images_request(&request) );
+    EXPECT_EQ  (request.width,
+                800u);
+}
+
+TEST(FrameChannelTest, TheOfferOfSharedImagesReachesTheProducer)
+{
+    std::string                          error;
+    const auto                           session_id   = Tests::DataFixtures::make_session_id("shared-offer");
+    auto                                 consumer_ptr = Stereo::Transport::FrameChannel::open_ptr(session_id,
+                                                                                                  &error);
+    auto                                 producer_ptr = Stereo::Transport::FrameChannel::open_ptr(session_id,
+                                                                                                  &error);
+    Stereo::Transport::SharedImagesOffer offer;
+    Stereo::Transport::SharedImagesOffer read_offer;
+
+    ASSERT_NE(consumer_ptr,
+              nullptr) << error;
+    ASSERT_NE(producer_ptr,
+              nullptr) << error;
+
+    EXPECT_FALSE(producer_ptr->get_shared_images_offer(&read_offer) );
+
+    offer.adapter_luid    = 0x0123456789abcdefull;
+    offer.generation      = 3;
+    offer.n_texture_bytes = 0x100000000ull;
+
+    consumer_ptr->set_shared_images_offer(offer);
+
+    ASSERT_TRUE(producer_ptr->get_shared_images_offer(&read_offer) );
+    EXPECT_EQ  (read_offer.adapter_luid,
+                offer.adapter_luid);
+    EXPECT_EQ  (read_offer.generation,
+                offer.generation);
+    EXPECT_EQ  (read_offer.n_texture_bytes,
+                offer.n_texture_bytes);
+
+    /* Both sides make the same names, and every texture of every set has its own. */
+    EXPECT_EQ(producer_ptr->get_shared_fence_name(3),
+              consumer_ptr->get_shared_fence_name(3) );
+    EXPECT_EQ(producer_ptr->get_shared_texture_name(3,
+                                                    1),
+              consumer_ptr->get_shared_texture_name(3,
+                                                    1) );
+    EXPECT_NE(producer_ptr->get_shared_texture_name(3,
+                                                    1),
+              producer_ptr->get_shared_texture_name(3,
+                                                    2) );
+    EXPECT_NE(producer_ptr->get_shared_texture_name(3,
+                                                    1),
+              producer_ptr->get_shared_texture_name(4,
+                                                    1) );
+}
+
+TEST(FrameChannelTest, ASharedImageIsReadWithItsSlotAndItsFenceValueAndWithoutPixels)
+{
+    std::string                  error;
+    const auto                   session_id   = Tests::DataFixtures::make_session_id("shared-frame");
+    auto                         consumer_ptr = Stereo::Transport::FrameChannel::open_ptr(session_id,
+                                                                                          &error);
+    auto                         producer_ptr = Stereo::Transport::FrameChannel::open_ptr(session_id,
+                                                                                          &error);
+    Stereo::Transport::FrameInfo info         = make_info(7,
+                                                          640,
+                                                          240);
+    Stereo::Transport::FrameInfo read_info;
+    const uint8_t*               pixel_ptr    = nullptr;
+    uint32_t                     first_slot   = 0;
+    uint32_t                     next_slot    = 0;
+
+    ASSERT_NE(consumer_ptr,
+              nullptr) << error;
+    ASSERT_NE(producer_ptr,
+              nullptr) << error;
+
+    info.shared_generation = 2;
+    info.shared_value      = 11;
+
+    ASSERT_TRUE(producer_ptr->begin_write_shared(info,
+                                                 &first_slot) );
+
+    producer_ptr->end_write();
+
+    ASSERT_TRUE(consumer_ptr->begin_read(&read_info,
+                                         &pixel_ptr) );
+
+    EXPECT_EQ(pixel_ptr,
+              nullptr);
+    EXPECT_EQ(read_info.kind,
+              Stereo::Transport::TransportKind::SHARED_TEXTURE);
+    EXPECT_EQ(read_info.shared_generation,
+              2u);
+    EXPECT_EQ(read_info.shared_value,
+              11u);
+    EXPECT_EQ(read_info.slot,
+              first_slot);
+
+    /* While the image is being read, the writer is given neither its slot nor the slot of the newest image. */
+    for (uint32_t n_write = 0;
+                  n_write < 4;
+                ++n_write)
+    {
+        const uint32_t previous_slot = next_slot;
+
+        ASSERT_TRUE(producer_ptr->begin_write_shared(info,
+                                                     &next_slot) );
+        EXPECT_NE  (next_slot,
+                    first_slot);
+
+        if (n_write != 0)
+        {
+            EXPECT_NE(next_slot,
+                      previous_slot);
+        }
+
+        producer_ptr->end_write();
+    }
+
+    consumer_ptr->end_read();
+}

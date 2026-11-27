@@ -88,7 +88,7 @@
 <tr><th>API</th><th>Folder</th><th>Classes</th></tr>
 <tr><td>Direct3D 8</td><td><code>runtime/converter_dll/D3D8</code></td><td><code>D3D8EyeRenderer</code>, <code>D3D8ResolutionScaler</code>, <code>D3D8WindowedMode</code>, <code>D3D8HostMemoryExporter</code></td></tr>
 <tr><td>Direct3D 7</td><td><code>runtime/converter_dll/D3D7</code></td><td><code>D3D7EyeRenderer</code>, <code>D3D7SurfaceTwins</code>, <code>D3D7WindowedMode</code>, <code>D3D7HostMemoryExporter</code></td></tr>
-<tr><td>OpenGL</td><td><code>runtime/converter_dll/OpenGL</code></td><td><code>GLEyeRenderer</code>, <code>GLEyeTargets</code>, <code>GLFrameReader</code>, <code>GLResolutionScaler</code>, <code>GLHostMemoryExporter</code>, <code>GLDriverFunctions</code>, <code>GLExtensionFunctions</code></td></tr>
+<tr><td>OpenGL</td><td><code>runtime/converter_dll/OpenGL</code></td><td><code>GLEyeRenderer</code>, <code>GLEyeTargets</code>, <code>GLFrameReader</code>, <code>GLResolutionScaler</code>, <code>GLFrameExporter</code>, <code>GLSharedImageWriter</code>, <code>GLDriverFunctions</code>, <code>GLExtensionFunctions</code></td></tr>
 </table>
 
 <h3>What a converter cannot know</h3>
@@ -148,7 +148,7 @@
 </ol>
 
 <h3>How the images reach the channel</h3>
-<p>Each adapter has an exporter that copies the two eyes into the frame channel, side by side. They differ in who does the copy.</p>
+<p>Each adapter has an exporter that passes the two eyes on through the frame channel, side by side. They differ in who does the copy, and where to.</p>
 <table>
 <tr><th>API</th><th>Copy</th></tr>
 <tr><td>Direct3D 8</td><td><ul class="tight" style="margin:0">
@@ -156,7 +156,7 @@
   <li>A thread of the exporter (a <code>Utils::Parallel::JobThread</code>) copies the rows of the left eye to the channel while the program renders the next frame. A second thread copies the right eye.</li>
   <li>The program waits for the threads only when it has the next frame to hand over.</li>
 </ul></td></tr>
-<tr><td>OpenGL</td><td>Pixel buffers filled by the graphics card; one thread turns the rows over into the channel (see <a href="#opengl">OpenGL</a>, The images).</td></tr>
+<tr><td>OpenGL</td><td>The graphics card copies the eyes into a texture that both programs have. Where that cannot be done, it fills pixel buffers and one thread turns the rows over into the channel (see <a href="#opengl">OpenGL</a>, The images).</td></tr>
 <tr><td>Direct3D 7</td><td>No thread. The program's own thread locks the surfaces and copies the rows into the channel, converted to B, G, R of 8 bits. The images are small.</td></tr>
 </table>
 
@@ -242,7 +242,7 @@
 </ul>
 
 <h3>The way of a frame</h3>
-<p>Each frame passes four threads. None waits for the one after it, except that the program waits for the exporter's thread when it has its next frame to hand over. The figure is that of Direct3D 8 and OpenGL; with Direct3D 7 the program's own thread does the copy to the channel.</p>
+<p>Each frame passes four threads. None waits for the one after it, except that the program waits for the exporter's thread when it has its next frame to hand over. The figure is that of Direct3D 8, and of OpenGL when its images go through the memory of the channel, as they do to the headset; with Direct3D 7 the program's own thread does the copy to the channel.</p>
 <figure>
 <svg viewBox="0 0 900 350" role="img" aria-label="The way of a frame through four threads, in time">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -513,8 +513,39 @@
 </ul>
 
 <h3>The images</h3>
+<p>The images of the eyes take one of two ways, which the converter chooses for each frame.</p>
+<table>
+<tr><th>Way</th><th>When</th><th>What the processor does with the pixels</th></tr>
+<tr><td>A texture shared on the graphics card</td><td>The presenter shows its preview, and the program draws on the same graphics card.</td><td>Nothing.</td></tr>
+<tr><td>The memory of the channel</td><td>With the headset; when the textures cannot be shared or are not there yet; and when images are written to files.</td><td>Reads them from the card and copies them.</td></tr>
+</table>
+
+<h4 id="gl-shared-textures">Shared textures</h4>
 <figure>
-<svg viewBox="0 0 900 190" role="img" aria-label="How the images of both eyes leave OpenGL for the channel">
+<svg viewBox="0 0 900 190" role="img" aria-label="How the images of both eyes reach the presenter through a shared texture">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
+  <text class="title" x="10" y="22">At SwapBuffers</text>
+  <rect class="box" x="10" y="44" width="150" height="40" rx="6"/><text x="85" y="69" text-anchor="middle">left framebuffer</text>
+  <rect class="box" x="10" y="100" width="150" height="40" rx="6"/><text x="85" y="125" text-anchor="middle">right framebuffer</text>
+  <rect class="box3" x="220" y="44" width="200" height="96" rx="6"/><text x="320" y="78" text-anchor="middle">GLSharedImageWriter</text><text class="small" x="320" y="98" text-anchor="middle">has the card copy both eyes,</text><text class="small" x="320" y="113" text-anchor="middle">side by side, top row first,</text><text class="small" x="320" y="128" text-anchor="middle">then signal a fence</text>
+  <rect class="box4" x="480" y="44" width="170" height="96" rx="6"/><text x="565" y="78" text-anchor="middle">shared texture</text><text class="small" x="565" y="98" text-anchor="middle">one of three, named</text><text class="small" x="565" y="113" text-anchor="middle">by the slot that the</text><text class="small" x="565" y="128" text-anchor="middle">channel gives</text>
+  <rect class="box2" x="710" y="44" width="180" height="96" rx="6"/><text x="800" y="78" text-anchor="middle">presenter</text><text class="small" x="800" y="98" text-anchor="middle">waits for the fence,</text><text class="small" x="800" y="113" text-anchor="middle">copies the texture into</text><text class="small" x="800" y="128" text-anchor="middle">its preview</text>
+  <path class="arrow" d="M160 64H218"/><path class="arrow" d="M160 120L218 100"/><path class="arrow" d="M420 92H478"/><path class="arrow" d="M650 92H708"/>
+  <text class="small" x="10" y="172">The images are those of the frame that ends. No program waits for the graphics card on the converter's side.</text>
+</svg>
+<figcaption>The channel carries which texture holds the newest image and the value of the fence, not the pixels.</figcaption>
+</figure>
+<ol>
+  <li>The converter asks for textures of the size of both eyes, through the channel.</li>
+  <li>The presenter makes three Direct3D 12 textures and a fence, shares them under names, and says so in the channel.</li>
+  <li><code>GLSharedImageWriter</code> imports them (<code>GL_EXT_memory_object_win32</code>, <code>GL_EXT_semaphore_win32</code>) after checking that the program draws on the same graphics card. Until then, and if it fails, the images go through the memory of the channel; the log says which way they go.</li>
+  <li>The copy turns the picture over, leaves the bars around it black and sets alpha to one. Every setting that it changes is put back.</li>
+  <li>The presenter releases a slot only when its own copy is done, so the converter never writes a texture that is being read, and never waits.</li>
+</ol>
+
+<h4>The memory of the channel</h4>
+<figure>
+<svg viewBox="0 0 900 190" role="img" aria-label="How the images of both eyes leave OpenGL through the memory of the channel">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
   <text class="title" x="10" y="22">At SwapBuffers</text>
   <rect class="box" x="10" y="44" width="140" height="40" rx="6"/><text x="80" y="69" text-anchor="middle">left framebuffer</text>
@@ -532,7 +563,7 @@
   <li>At <code>SwapBuffers</code> <code>GLFrameReader</code> starts reading both eyes from the framebuffers into pixel buffers (as B, G, R, A, the order of the channel). The graphics card fills them while the application goes on.</li>
   <li>It gives the images of the frame before, from the buffers of that frame, which are mapped. With no pixel buffers the images are read at once.</li>
   <li>There are two sets of buffers. A set is not used again while what was given from it is held (the images carry a token).</li>
-  <li><code>GLHostMemoryExporter</code> has a thread that turns the rows over (OpenGL has the bottom row first) into the channel, side by side. A frame that is given while the thread is at the one before is left out.</li>
+  <li><code>GLFrameExporter</code> has a thread that turns the rows over (OpenGL has the bottom row first) into the channel, side by side. A frame that is given while the thread is at the one before is left out.</li>
   <li>Without a program that shows the images the window shows the left eye (a blit to the back buffer).</li>
   <li><code>APISTEREO_DUMP_FRAME</code>, <code>APISTEREO_DUMP_EVERY</code> and <code>APISTEREO_DUMP_FIRST_FRAME</code> write the images of the eyes to a file, as for Direct3D 7. <code>APISTEREO_DUMP_SCENES</code> writes scene images (see <a href="#switches">the switches</a>).</li>
 </ul>
@@ -633,19 +664,19 @@
 <p>Shared memory between the 32-bit program and the 64-bit presenter, named from the session (<code>Local\APIStereo_&lt;session&gt;</code>).</p>
 <ul>
   <li>Images start at multiples of 64 KB and rows at multiples of 256 bytes, so the GPU can import the memory as a heap.</li>
-  <li>The two sides say how they can pass images (a mask of transport kinds), and the producer uses the best that both can; host memory is the one kind there is.</li>
-  <li>The frames are opaque: every exporter sets the alpha of the pixels to 255 when it copies a frame in. What an application draws into the alpha of its window is never shown by the system, which shows a window as opaque, and the presenter blends what it is given by alpha, so a fade that an application draws with blending would otherwise show as black.</li>
+  <li>The two sides say how they can pass images (a mask of transport kinds), and the producer uses the best that both can: a texture shared on the graphics card (OpenGL), or else the memory of the channel. A producer of the first falls back to the second for the frames that cannot go that way.</li>
+  <li>The frames are opaque: every exporter sets the alpha of the pixels to 255 when it passes a frame on. What an application draws into the alpha of its window is never shown by the system, which shows a window as opaque, and the presenter blends what it is given by alpha, so a fade that an application draws with blending would otherwise show as black.</li>
   <li>The floats of the controls are stored as bits next to a has-value flag (<code>read_float</code> / <code>write_float</code>), so a reader never takes a value that was not set.</li>
 </ul>
 <figure>
 <svg viewBox="0 0 900 190" role="img" aria-label="Layout of the frame channel memory">
-  <rect class="box3" x="10" y="40" width="200" height="60" rx="4"/><text x="110" y="66" text-anchor="middle">header (64 KB)</text><text class="small" x="110" y="84" text-anchor="middle">version 13, controls, flags</text>
+  <rect class="box3" x="10" y="40" width="200" height="60" rx="4"/><text x="110" y="66" text-anchor="middle">header (64 KB)</text><text class="small" x="110" y="84" text-anchor="middle">version 14, controls, flags</text>
   <rect class="box" x="210" y="40" width="210" height="60" rx="4"/><text x="315" y="66" text-anchor="middle">slot 0</text><text class="small" x="315" y="84" text-anchor="middle">up to 8192 × 4096 × 4</text>
   <rect class="box" x="420" y="40" width="210" height="60" rx="4"/><text x="525" y="66" text-anchor="middle">slot 1</text>
   <rect class="box" x="630" y="40" width="210" height="60" rx="4"/><text x="735" y="66" text-anchor="middle">slot 2</text>
   <text class="small" x="10" y="124">The consumer sets: convergence distance, depth strength, eye separation, IPD scale, whether the overlay is pushed,</text>
-  <text class="small" x="10" y="140">target eye size, pace delay, the transport kinds it takes; and it signals the pace event.</text>
-  <text class="small" x="10" y="164">The producer sets: latest slot, slot descriptors (index and time of the present among them), the transport kinds it offers.</text>
+  <text class="small" x="10" y="140">target eye size, pace delay, the transport kinds it takes, the shared textures it offers; and it signals the pace event.</text>
+  <text class="small" x="10" y="164">The producer sets: latest slot, slot descriptors, the transport kinds it offers, the size of the shared textures it asks for.</text>
 </svg>
 <figcaption>Slot stride is 128 MB; pixels start at 64 KB.</figcaption>
 </figure>
@@ -704,6 +735,7 @@
 <tr><td><code>APISTEREO_PUSH_OVERLAY</code></td><td>Whether what the recipe pushes is pushed (0: no), for every API. The setting of the VR player is then ignored. Without it, and without a VR player to say, the recipe's <code>comfort.push_by_default</code> decides.</td></tr>
 <tr><td><code>APISTEREO_TARGET_EYE_WIDTH</code>, <code>_HEIGHT</code></td><td>The target size of an eye. Both are needed, and they are read only when the channel has no size (the VR player always sets one). They also have the program render to the invisible window.</td></tr>
 <tr><td><code>APISTEREO_DUMP_FRAME</code>, <code>APISTEREO_DUMP_EVERY</code>, <code>APISTEREO_DUMP_FIRST_FRAME</code></td><td>Direct3D 7 and OpenGL: a frame, both eyes, to <code>%TEMP%\apistereo_frame_N.bmp</code>. <code>_FRAME</code> names the one frame, <code>_EVERY</code> writes every that many frames, from <code>_FIRST_FRAME</code> on.</td></tr>
+<tr><td><code>APISTEREO_SHARE_TEXTURES</code></td><td>OpenGL: 0 sends the images through the memory of the channel instead of shared textures.</td></tr>
 <tr><td><code>APISTEREO_DUMP_SCENES</code></td><td>OpenGL: up to sixty frames of each scene to <code>%TEMP%\apistereo_scene_&lt;key&gt;[_N].bmp</code>. The first is written when the scene has lasted a second and a half, the others half a second apart. The log has the key, the frame, where the eyes converged and how far apart they were (see <a href="recipes.html">Recipes</a>).</td></tr>
 <tr><td><code>APISTEREO_FRAME_RATE</code></td><td>Overrides the <code>frame_pacing</code> of the recipe for a run, for every API: when no screen keeps time, the application is held to that many frames a second. 0 means it is not held.</td></tr>
 <tr><td><code>APISTEREO_NO_FRAME_LIMIT</code></td><td>The application is never held (the <code>screen_only</code> pacing), to measure the cost of a frame.</td></tr>

@@ -346,8 +346,30 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
         m_live_state.gl_renderer_ptr->set_get_matrices_func(get_gl_matrices_func);
 
         {
-            std::unique_ptr<Stereo::Transport::IFrameExporter> gl_exporter_ptr(new GLHostMemoryExporter(m_channel_ptr.get(),
-                                                                                                        frame_pacing) );
+            /* A run that writes images to files needs their pixels, which a shared texture does not give the converter. A person can set
+             * APISTEREO_SHARE_TEXTURES to 0 to send the images through the memory of the processor.
+             */
+            float share_value = 1.0f;
+
+            const bool is_share_set = EnvironmentVariableReader::get_number("APISTEREO_SHARE_TEXTURES",
+                                                                            &share_value);
+            const bool may_share    = (m_live_state.dump_every            == 0     &&
+                                       m_live_state.dump_frame            == 0     &&
+                                       m_live_state.is_scene_dump_enabled == false &&
+                                       (is_share_set == false || share_value != 0.0f) );
+
+            GLFrameExporter* const                             exporter_ptr    = new GLFrameExporter(m_channel_ptr.get(),
+                                                                                                     frame_pacing,
+                                                                                                     m_log,
+                                                                                                     may_share);
+            std::unique_ptr<Stereo::Transport::IFrameExporter> gl_exporter_ptr(exporter_ptr);
+
+            const auto takes_targets_func = [exporter_ptr](const GLEyeTargets& in_targets)
+            {
+                return exporter_ptr->prepare_sharing(in_targets);
+            };
+
+            m_live_state.gl_renderer_ptr->set_takes_targets_func(takes_targets_func);
 
             m_gl_paced_frame_publisher_ptr.reset(new PacedFramePublisher(std::move(gl_exporter_ptr),
                                                                          PacedFramePublisher::PictureFunc(), /* the images of OpenGL carry their picture */
@@ -818,8 +840,8 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_post_callback(APIInterceptor:
 
                     const std::string filename = std::string(temp_i8vec260) + "apistereo_scene_" + key_i8vec19 + ( (n_sample == 0) ? std::string() : "_" + std::to_string(n_sample) ) + ".bmp";
 
-                    GLHostMemoryExporter::write_debug_image(this_ptr->m_live_state.last_gl_images,
-                                                            filename);
+                    GLFrameExporter::write_debug_image(this_ptr->m_live_state.last_gl_images,
+                                                       filename);
 
                     this_ptr->m_log.write(std::string("A scene has settled: ") + key_i8vec19 + ", sample " + std::to_string(n_sample) + ", frame " + std::to_string(this_ptr->m_live_state.n_frames) + ", the eyes converge at " + std::to_string(this_ptr->m_live_state.core_ptr->get_effective_convergence_distance() ) + " and are " + std::to_string(this_ptr->m_live_state.core_ptr->get_effective_eye_separation() ) + " apart; measured near " + std::to_string(this_ptr->m_live_state.last_depth_range.near_depth) + ", median " + std::to_string(this_ptr->m_live_state.last_depth_range.median_depth) + ", far " + std::to_string(this_ptr->m_live_state.last_depth_range.far_depth) + ", scale " + std::to_string(this_ptr->m_live_state.last_projection_scale) );
                 }
@@ -1300,8 +1322,8 @@ void Stereo::ConverterDLL::LiveStereoConverter::pass_gl_frame(const GLFrameImage
                                            "apistereo_frame_"                    +
                                            std::to_string(m_live_state.n_frames) +
                                            ".bmp";
-            const bool        is_written = GLHostMemoryExporter::write_debug_image(in_images,
-                                                                                   filename);
+            const bool        is_written = GLFrameExporter::write_debug_image(in_images,
+                                                                              filename);
 
             m_log.write((is_written) ? "A frame is written to a file"
                                      : "A frame cannot be written to a file");

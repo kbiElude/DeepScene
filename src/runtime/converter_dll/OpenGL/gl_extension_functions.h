@@ -7,6 +7,7 @@
 
 #include <Windows.h>
 #include <GL/gl.h>
+#include <stdint.h>
 
 namespace Stereo
 {
@@ -35,6 +36,22 @@ namespace Stereo
             typedef void (APIENTRY* RenderbufferStorageFunc)  (GLenum in_target, GLenum in_internal_format, GLsizei in_width, GLsizei in_height);
             typedef GLboolean (APIENTRY* UnmapBufferFunc)     (GLenum in_target);
 
+            /* Sharing of textures and fences with Direct3D (GL_EXT_memory_object_win32 and GL_EXT_semaphore_win32). */
+            typedef void (APIENTRY* CreateMemoryObjectsFunc)      (GLsizei in_n, GLuint* out_memory_ptr);
+            typedef void (APIENTRY* DeleteMemoryObjectsFunc)      (GLsizei in_n, const GLuint* in_memory_ptr);
+            typedef void (APIENTRY* DeleteSemaphoresFunc)         (GLsizei in_n, const GLuint* in_semaphore_ptr);
+            typedef void (APIENTRY* FramebufferTexture2DFunc)     (GLenum in_target, GLenum in_attachment, GLenum in_texture_target, GLuint in_texture, GLint in_level);
+            typedef void (APIENTRY* GenSemaphoresFunc)            (GLsizei in_n, GLuint* out_semaphore_ptr);
+            typedef void (APIENTRY* GetUnsignedBytevFunc)         (GLenum in_name, GLubyte* out_data_ptr);
+            typedef void (APIENTRY* ImportMemoryWin32NameFunc)    (GLuint in_memory, uint64_t in_n_bytes, GLenum in_handle_type, const void* in_name_ptr);
+            typedef void (APIENTRY* ImportSemaphoreWin32NameFunc) (GLuint in_semaphore, GLenum in_handle_type, const void* in_name_ptr);
+            typedef void (APIENTRY* MemoryObjectParameterivFunc)  (GLuint in_memory, GLenum in_name, const GLint* in_value_ptr);
+            typedef void (APIENTRY* SemaphoreParameterui64vFunc)  (GLuint in_semaphore, GLenum in_name, const uint64_t* in_value_ptr);
+            typedef void (APIENTRY* SignalSemaphoreFunc)          (GLuint in_semaphore, GLuint in_n_buffers, const GLuint* in_buffer_ptr, GLuint in_n_textures,
+                                                                   const GLuint* in_texture_ptr, const GLenum* in_layout_ptr);
+            typedef void (APIENTRY* TexStorageMem2DFunc)          (GLenum in_target, GLsizei in_n_levels, GLenum in_internal_format, GLsizei in_width, GLsizei in_height,
+                                                                   GLuint in_memory, uint64_t in_offset);
+
             ActiveTextureFunc           active_texture_func_ptr            = nullptr; /* optional: needed only by a program that uses more than one texture unit */
             BindBufferFunc              bind_buffer_func_ptr               = nullptr; /* optional: without buffers, the images of the eyes are read immediately */
             BindFramebufferFunc         bind_framebuffer_func_ptr          = nullptr;
@@ -53,8 +70,27 @@ namespace Stereo
             RenderbufferStorageFunc     renderbuffer_storage_func_ptr      = nullptr;
             UnmapBufferFunc             unmap_buffer_func_ptr              = nullptr;
 
+            /* The functions of sharing; set by load_sharing() only. */
+            CreateMemoryObjectsFunc      create_memory_objects_func_ptr       = nullptr;
+            DeleteMemoryObjectsFunc      delete_memory_objects_func_ptr       = nullptr;
+            DeleteSemaphoresFunc         delete_semaphores_func_ptr           = nullptr;
+            FramebufferTexture2DFunc     framebuffer_texture_2d_func_ptr      = nullptr;
+            GenSemaphoresFunc            gen_semaphores_func_ptr              = nullptr;
+            GetUnsignedBytevFunc         get_unsigned_bytev_func_ptr          = nullptr;
+            ImportMemoryWin32NameFunc    import_memory_win32_name_func_ptr    = nullptr;
+            ImportSemaphoreWin32NameFunc import_semaphore_win32_name_func_ptr = nullptr;
+            MemoryObjectParameterivFunc  memory_object_parameteriv_func_ptr   = nullptr;
+            SemaphoreParameterui64vFunc  semaphore_parameterui64v_func_ptr    = nullptr;
+            SignalSemaphoreFunc          signal_semaphore_func_ptr            = nullptr;
+            TexStorageMem2DFunc          tex_storage_mem_2d_func_ptr          = nullptr;
+
             /* Finds the functions, using the extension (EXT) versions when the context lacks the core ones. Returns false if a required function is missing. */
             bool load();
+
+            /* Finds the functions that sharing textures with Direct3D needs, the blit among them. Returns false if one is missing. Call it
+             * after load().
+             */
+            bool load_sharing();
 
         private:
             /* wglGetProcAddress reports a missing function with a few small values (1, 2, 3 and -1) as well as with zero. */

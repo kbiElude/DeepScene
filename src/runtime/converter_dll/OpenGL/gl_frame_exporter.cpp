@@ -2,17 +2,19 @@
  *
  * This code is licensed under MIT license (see LICENSE.txt for details)
  */
-#include "gl_host_memory_exporter.h"
+#include "gl_frame_exporter.h"
 #include "pixel_row_writer.h"
 #include <stdio.h>
 #include <string.h>
 #include <vector>
 
-const uint32_t Stereo::ConverterDLL::GLHostMemoryExporter::BYTES_PER_PIXEL = 4;
-const uint32_t Stereo::ConverterDLL::GLHostMemoryExporter::N_EYES          = 2;
+const uint32_t Stereo::ConverterDLL::GLFrameExporter::BYTES_PER_PIXEL = 4;
+const uint32_t Stereo::ConverterDLL::GLFrameExporter::N_EYES          = 2;
 
-Stereo::ConverterDLL::GLHostMemoryExporter::GLHostMemoryExporter(Stereo::Transport::FrameChannel*     inout_channel_ptr,
-                                                                 const Analysis::Recipe::FramePacing& in_frame_pacing)
+Stereo::ConverterDLL::GLFrameExporter::GLFrameExporter(Stereo::Transport::FrameChannel*     inout_channel_ptr,
+                                                       const Analysis::Recipe::FramePacing& in_frame_pacing,
+                                                       const SessionLog&                    in_log,
+                                                       const bool&                          in_may_share)
     :HostMemoryExporterBase(inout_channel_ptr,
                             in_frame_pacing)
 {
@@ -22,15 +24,23 @@ Stereo::ConverterDLL::GLHostMemoryExporter::GLHostMemoryExporter(Stereo::Transpo
     };
 
     m_job_thread_ptr.reset(new Utils::Parallel::JobThread(write_job_func) );
+
+    if (in_may_share)
+    {
+        m_shared_writer_ptr.reset(new GLSharedImageWriter(inout_channel_ptr,
+                                                          in_log) );
+
+        inout_channel_ptr->set_offered_kinds(get_offered_kinds() );
+    }
 }
 
-Stereo::ConverterDLL::GLHostMemoryExporter::~GLHostMemoryExporter()
+Stereo::ConverterDLL::GLFrameExporter::~GLFrameExporter()
 {
     m_job_thread_ptr->stop();
 }
 
-Stereo::Transport::ExportStatus Stereo::ConverterDLL::GLHostMemoryExporter::export_frame(const uint64_t&                        in_frame_index,
-                                                                                         const Stereo::Transport::ExportSource& in_source)
+Stereo::Transport::ExportStatus Stereo::ConverterDLL::GLFrameExporter::export_frame(const uint64_t&                        in_frame_index,
+                                                                                    const Stereo::Transport::ExportSource& in_source)
 {
     const auto*                     images_ptr = static_cast<const GLFrameImages*>(in_source.left_surface_ptr);
     Stereo::Transport::ExportStatus result     = Stereo::Transport::ExportStatus::FAILED;
@@ -38,6 +48,32 @@ Stereo::Transport::ExportStatus Stereo::ConverterDLL::GLHostMemoryExporter::expo
     if (is_host_memory_negotiated() == false)
     {
         result = Stereo::Transport::ExportStatus::NOT_READY;
+
+        goto end;
+    }
+
+    if (images_ptr              != nullptr &&
+        images_ptr->targets_ptr != nullptr &&
+        m_shared_writer_ptr     != nullptr)
+    {
+        Stereo::Transport::FrameInfo info;
+
+        info.frame_index       = in_frame_index;
+        info.timestamp_seconds = in_source.timestamp_seconds;
+
+        const auto collect_nothing_func = []()
+        {
+            /* Stub */
+        };
+
+        /* The channel takes one writer at a time. The thread is busy only in the first frame after the textures arrived. */
+        m_job_thread_ptr->wait(collect_nothing_func);
+
+        const bool is_written = m_shared_writer_ptr->write(*images_ptr->targets_ptr,
+                                                           info);
+
+        result = (is_written) ? Stereo::Transport::ExportStatus::EXPORTED
+                              : Stereo::Transport::ExportStatus::FAILED;
 
         goto end;
     }
@@ -69,13 +105,37 @@ end:
     return result;
 }
 
-void Stereo::ConverterDLL::GLHostMemoryExporter::wait_for_pace()
+Stereo::Transport::TransportKindMask Stereo::ConverterDLL::GLFrameExporter::get_offered_kinds() const
+{
+    Stereo::Transport::TransportKindMask result = HostMemoryExporterBase::get_offered_kinds();
+
+    if (m_shared_writer_ptr != nullptr)
+    {
+        result |= static_cast<Stereo::Transport::TransportKindMask>(Stereo::Transport::TransportKind::SHARED_TEXTURE);
+    }
+
+    return result;
+}
+
+bool Stereo::ConverterDLL::GLFrameExporter::prepare_sharing(const GLEyeTargets& in_targets)
+{
+    bool result = false;
+
+    if (m_shared_writer_ptr != nullptr)
+    {
+        result = m_shared_writer_ptr->prepare(in_targets);
+    }
+
+    return result;
+}
+
+void Stereo::ConverterDLL::GLFrameExporter::wait_for_pace()
 {
     pace();
 }
 
-bool Stereo::ConverterDLL::GLHostMemoryExporter::write_debug_image(const GLFrameImages& in_images,
-                                                                   const std::string&   in_path)
+bool Stereo::ConverterDLL::GLFrameExporter::write_debug_image(const GLFrameImages& in_images,
+                                                              const std::string&   in_path)
 {
     constexpr uint32_t HEADER_N_BYTES   = 54;
     constexpr uint32_t INFO_N_BYTES     = 40;
@@ -148,13 +208,13 @@ bool Stereo::ConverterDLL::GLHostMemoryExporter::write_debug_image(const GLFrame
     return result;
 }
 
-void Stereo::ConverterDLL::GLHostMemoryExporter::write_eye_rows(const uint8_t*  in_bgra_ptr,
-                                                                const uint32_t& in_width,
-                                                                const uint32_t& in_height,
-                                                                const uint32_t& in_eye,
-                                                                const bool&     in_is_turned_over,
-                                                                uint8_t*        out_destination_ptr,
-                                                                const uint32_t& in_pitch)
+void Stereo::ConverterDLL::GLFrameExporter::write_eye_rows(const uint8_t*  in_bgra_ptr,
+                                                           const uint32_t& in_width,
+                                                           const uint32_t& in_height,
+                                                           const uint32_t& in_eye,
+                                                           const bool&     in_is_turned_over,
+                                                           uint8_t*        out_destination_ptr,
+                                                           const uint32_t& in_pitch)
 {
     const size_t row_n_bytes = static_cast<size_t>(in_width) * BYTES_PER_PIXEL;
 
@@ -171,7 +231,7 @@ void Stereo::ConverterDLL::GLHostMemoryExporter::write_eye_rows(const uint8_t*  
     }
 }
 
-void Stereo::ConverterDLL::GLHostMemoryExporter::write_job()
+void Stereo::ConverterDLL::GLFrameExporter::write_job()
 {
     Job job = m_job;
 

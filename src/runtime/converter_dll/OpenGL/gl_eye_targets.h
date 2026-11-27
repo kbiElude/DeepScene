@@ -54,6 +54,9 @@ namespace Stereo
             bool finish_depth_read(const uint32_t&  in_slot,
                                    const DepthFunc& in_depth_func);
 
+            /* The framebuffer of an eye; 0 if there are no framebuffers. */
+            uint32_t get_framebuffer(const Analysis::Recipe::Eye& in_eye) const;
+
             /* Framebuffer and buffer extension functions found for the context (not exported by the OpenGL library). */
             const GLExtensionFunctions& get_functions() const;
 

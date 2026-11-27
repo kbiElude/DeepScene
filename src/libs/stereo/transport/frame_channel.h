@@ -29,6 +29,12 @@ namespace Stereo
             /* Producer. Returns the memory to write to (rows one pitch apart), or nullptr if the image does not fit. Hidden until end_write(). */
             uint8_t* begin_write_ptr(const FrameInfo& in_info);
 
+            /* Producer, shared kind. Sets out_slot_ptr to the slot whose texture to write; false if the image does not fit. The caller sets
+             * in_info.shared_generation and shared_value. Hidden until end_write().
+             */
+            bool begin_write_shared(const FrameInfo& in_info,
+                                    uint32_t*        out_slot_ptr);
+
             /* Consumer. Returns the newest image, unchanged until end_read(); false if there is none yet. */
             bool begin_read(FrameInfo*      out_info_ptr,
                             const uint8_t** out_pixel_ptr_ptr);
@@ -70,6 +76,17 @@ namespace Stereo
             /* Kinds set by the producer; none until set. */
             TransportKindMask get_offered_kinds() const;
 
+            /* The textures offered for the shared kind (see set_shared_images_offer()); false if none were offered. */
+            bool get_shared_images_offer(SharedImagesOffer* out_offer_ptr) const;
+
+            /* The size the producer wants shared textures for (see request_shared_images()); false if it has not asked. */
+            bool get_shared_images_request(SharedImagesRequest* out_request_ptr) const;
+
+            /* The names under which the fence and the texture of a slot are shared, for a set of textures of the session. */
+            std::wstring get_shared_fence_name  (const uint32_t& in_generation) const;
+            std::wstring get_shared_texture_name(const uint32_t& in_generation,
+                                                 const uint32_t& in_slot) const;
+
             /* Largest per-eye image size to render, consumer-set (the headset's size). False if unset: the consumer shows no images and the
              * application stays on screen. 0 x 0: the consumer shows the images and the producer renders at the application's size.
              * Otherwise the application's output is enlarged to the largest size that fits, keeping proportions. Read once when the
@@ -77,6 +94,10 @@ namespace Stereo
              */
             bool get_target_eye_size(uint32_t* out_width_ptr,
                                      uint32_t* out_height_ptr) const;
+
+            /* Producer. Asks for shared textures of this size and returns the generation of the request, which stays while the size does. */
+            uint32_t request_shared_images(const uint32_t& in_width,
+                                           const uint32_t& in_height);
 
             /* Consumer. Sets the kinds of transport it can take. */
             void set_accepted_kinds(const TransportKindMask& in_kinds);
@@ -101,6 +122,9 @@ namespace Stereo
 
             /* Consumer. Delay in microseconds between signal_pace() and the producer going on. */
             void set_pace_delay_us(const uint32_t& in_delay_us);
+
+            /* Consumer. Says that the textures and the fence of a request are made and shared under their names. */
+            void set_shared_images_offer(const SharedImagesOffer& in_offer);
 
             /* See get_target_eye_size(). */
             void set_target_eye_size(const uint32_t& in_width,
@@ -131,9 +155,16 @@ namespace Stereo
             struct Header;
 
 
-            FrameChannel(const HANDLE& in_mapping,
-                         const HANDLE& in_pace_event,
-                         Header*       in_header_ptr);
+            FrameChannel(const HANDLE&      in_mapping,
+                         const HANDLE&      in_pace_event,
+                         const std::string& in_session_id,
+                         Header*            in_header_ptr);
+
+            /* Picks a slot that is neither the newest nor being read and puts the description of the image in it; false if the image does
+             * not fit.
+             */
+            bool describe_free_slot(const FrameInfo&     in_info,
+                                    const TransportKind& in_kind);
 
             uint8_t* get_slot_pixel_ptr(const uint32_t& in_n_slot) const;
 
@@ -156,6 +187,7 @@ namespace Stereo
             uint32_t m_n_write_slot;
             HANDLE   m_pace_event; /* set by signal_pace() */
             HANDLE   m_pace_timer; /* producer's delay timer; created on first use */
+            std::string m_session_id;
         };
     }
 }

@@ -7,10 +7,10 @@
 #include <gtest/gtest.h>
 #include "data_fixtures.h"
 #include "stereo/transport/frame_channel.h"
-#include "stereo/transport/host_memory_importer.h"
+#include "stereo/transport/channel_frame_importer.h"
 #include <string.h>
 
-TEST(HostMemoryImporterTest, ItSaysOnTheChannelThatItTakesHostMemory)
+TEST(ChannelFrameImporterTest, ItSaysOnTheChannelThatItTakesHostMemory)
 {
     std::string error;
     const auto  session_id   = Tests::DataFixtures::make_session_id("accepts");
@@ -29,13 +29,13 @@ TEST(HostMemoryImporterTest, ItSaysOnTheChannelThatItTakesHostMemory)
     EXPECT_EQ(producer_ptr->get_negotiated_kind(),
               Stereo::Transport::TransportKind::NONE);
 
-    const Stereo::Transport::HostMemoryImporter importer(std::move(consumer_ptr) );
+    const Stereo::Transport::ChannelFrameImporter importer(std::move(consumer_ptr) );
 
     EXPECT_EQ(producer_ptr->get_negotiated_kind(),
               Stereo::Transport::TransportKind::HOST_MEMORY);
 }
 
-TEST(HostMemoryImporterTest, TheFramesAProducerWritesAreHandedOverWithWhatTheyAre)
+TEST(ChannelFrameImporterTest, TheFramesAProducerWritesAreHandedOverWithWhatTheyAre)
 {
     std::string error;
     const auto  session_id   = Tests::DataFixtures::make_session_id("frames");
@@ -49,7 +49,7 @@ TEST(HostMemoryImporterTest, TheFramesAProducerWritesAreHandedOverWithWhatTheyAr
     ASSERT_NE(consumer_ptr,
               nullptr) << error;
 
-    Stereo::Transport::HostMemoryImporter importer(std::move(consumer_ptr) );
+    Stereo::Transport::ChannelFrameImporter importer(std::move(consumer_ptr) );
     Stereo::Transport::ImportedFrame      frame;
 
     /* No frame yet. */
