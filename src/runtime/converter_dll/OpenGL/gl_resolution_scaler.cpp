@@ -37,8 +37,67 @@ Stereo::ConverterDLL::GLResolutionScaler::GLResolutionScaler(const uint32_t&    
 
 void Stereo::ConverterDLL::GLResolutionScaler::forget_texture(const uint32_t& in_texture)
 {
-    m_scaled_texture_set.erase      (in_texture);
-    m_zero_storage_texture_set.erase(in_texture);
+    m_scaled_texture_set.erase(in_texture);
+    m_zero_storage_map.erase  (in_texture);
+}
+
+void Stereo::ConverterDLL::GLResolutionScaler::enlarge_zero_storage(const ZeroStorageLevelMap& in_level_map)
+{
+    constexpr GLenum UNPACK_ROW_LENGTH  = 0x0CF2;
+    constexpr GLenum UNPACK_SKIP_PIXELS = 0x0CF4;
+    constexpr GLenum UNPACK_SKIP_ROWS   = 0x0CF3;
+
+    constexpr std::array<GLenum, 3> ORIGIN_MODE_ARRAY = {UNPACK_ROW_LENGTH,
+                                                         UNPACK_SKIP_PIXELS,
+                                                         UNPACK_SKIP_ROWS};
+
+    const OwnCallScope   own_call_scope;
+    std::array<GLint, 3> saved_array = {};
+
+    /* The zeros are read from their start, whatever the application has set for its own uploads since. */
+    for (size_t n_mode = 0;
+                n_mode < ORIGIN_MODE_ARRAY.size();
+              ++n_mode)
+    {
+        GLDriverFunctions::get().get_integerv_func_ptr(ORIGIN_MODE_ARRAY.at(n_mode),
+                                                      &saved_array.at     (n_mode) );
+        GLDriverFunctions::get().pixel_storei_func_ptr(ORIGIN_MODE_ARRAY.at(n_mode),
+                                                       0);
+    }
+
+    for (const auto& level_pair : in_level_map)
+    {
+        const auto&    level  = level_pair.second;
+        const uint32_t width  = m_policy.scale_extent(static_cast<uint32_t>(level.width) );
+        const uint32_t height = m_policy.scale_extent(static_cast<uint32_t>(level.height) );
+
+        require_texture_extents(width,
+                                height);
+
+        const std::vector<uint8_t> zero_pixel_u8_vec(GLZeroFilledPixels::get_n_scaled_bytes(level.n_bytes,
+                                                                                            static_cast<uint64_t>(level.width) * static_cast<uint64_t>(level.height),
+                                                                                            width,
+                                                                                            height),
+                                                     0);
+
+        GLDriverFunctions::get().tex_image_2d_func_ptr(GL_TEXTURE_2D,
+                                                       level_pair.first,
+                                                       level.internal_format,
+                                                       static_cast<GLsizei>(width),
+                                                       static_cast<GLsizei>(height),
+                                                       level.border,
+                                                       static_cast<GLenum>(level.format),
+                                                       static_cast<GLenum>(level.type),
+                                                       zero_pixel_u8_vec.data() );
+    }
+
+    for (size_t n_mode = 0;
+                n_mode < ORIGIN_MODE_ARRAY.size();
+              ++n_mode)
+    {
+        GLDriverFunctions::get().pixel_storei_func_ptr(ORIGIN_MODE_ARRAY.at(n_mode),
+                                                       saved_array.at      (n_mode) );
+    }
 }
 
 uint32_t Stereo::ConverterDLL::GLResolutionScaler::get_asked_height() const
@@ -117,11 +176,6 @@ bool Stereo::ConverterDLL::GLResolutionScaler::is_null_pointer(const APIIntercep
 bool Stereo::ConverterDLL::GLResolutionScaler::is_scaled_texture(const uint32_t& in_texture) const
 {
     return (m_scaled_texture_set.find(in_texture) != m_scaled_texture_set.end() );
-}
-
-bool Stereo::ConverterDLL::GLResolutionScaler::is_zero_storage_texture(const uint32_t& in_texture) const
-{
-    return (m_zero_storage_texture_set.find(in_texture) != m_zero_storage_texture_set.end() );
 }
 
 bool Stereo::ConverterDLL::GLResolutionScaler::is_zero_filled(const APIInterceptor::APIFunctionArgument& in_argument,
@@ -335,6 +389,9 @@ bool Stereo::ConverterDLL::GLResolutionScaler::on_pre(const APIInterceptor::APIF
             /* Pixels given to a texture that has room for more pixels than the application knows about cannot be made to match. */
             if (in_function == APIInterceptor::APIFUNCTION_GL_GLTEXSUBIMAGE2D)
             {
+                /* A texture that began as zeros and gets pixels is one that the application fills itself. */
+                m_zero_storage_map.erase(in_bound_texture);
+
                 if (is_scaled_destination)
                 {
                     ResolutionHazardGate::require_unaffected_by_change(m_core_ptr,
@@ -368,51 +425,54 @@ bool Stereo::ConverterDLL::GLResolutionScaler::on_pre(const APIInterceptor::APIF
                         is_zero_storage = has_default_unpack_origin();
                     }
 
-                    const bool is_storage_only = (is_null_storage ||
-                                                  is_zero_storage);
+                    std::array<int32_t, 9> value_array = {};
+                    bool                   is_read     = true;
 
-                    if (is_storage_only)
+                    for (uint32_t n_argument = 1;
+                                  n_argument < PIXELS_ARGUMENT;
+                                ++n_argument)
+                    {
+                        is_read &= APIInterceptor::read_number(in_arguments_ptr[n_argument],
+                                                              &value_array.at(n_argument) );
+                    }
+
+                    const bool is_size_read = (is_read                &&
+                                               value_array.at(3) >= 0 &&
+                                               value_array.at(4) >= 0);
+
+                    if (is_zero_storage)
+                    {
+                        /* Zeros alone do not say that the application renders to the texture: it may fill it with pixels later. It is left as the
+                         * application makes it, and is enlarged if a copy into it comes first (see scale_copy()).
+                         */
+                        if (is_size_read &&
+                            in_bound_texture != 0)
+                        {
+                            auto& level = m_zero_storage_map[in_bound_texture][value_array.at(1)];
+
+                            level.border          = value_array.at(5);
+                            level.format          = static_cast<uint32_t>(value_array.at(6) );
+                            level.height          = value_array.at(4);
+                            level.internal_format = value_array.at(2);
+                            level.n_bytes         = n_zero_bytes;
+                            level.type            = static_cast<uint32_t>(value_array.at(7) );
+                            level.width           = value_array.at(3);
+
+                            m_scaled_texture_set.erase(in_bound_texture);
+                        }
+                    }
+                    else
+                    if (is_null_storage)
                     {
                         /* Reserves room for what the application will copy from the framebuffer: the texture grows by the same scale as the framebuffer. */
-                        std::array<int32_t, 9> value_array = {};
-                        bool                   is_read     = true;
-
-                        for (uint32_t n_argument = 1;
-                                      n_argument < PIXELS_ARGUMENT;
-                                    ++n_argument)
-                        {
-                            is_read &= APIInterceptor::read_number(in_arguments_ptr[n_argument],
-                                                                  &value_array.at(n_argument) );
-                        }
-
-                        if (is_read                     &&
-                            value_array.at(3) >= 0      &&
-                            value_array.at(4) >= 0)
+                        if (is_size_read)
                         {
                             const OwnCallScope own_call_scope;
                             const uint32_t     width  = m_policy.scale_extent(static_cast<uint32_t>(value_array.at(3) ) );
                             const uint32_t     height = m_policy.scale_extent(static_cast<uint32_t>(value_array.at(4) ) );
 
-                            m_core_ptr->require_supported(m_max_extent == 0 ||
-                                                          (width  <= m_max_extent &&
-                                                           height <= m_max_extent),
-                                                          "A texture that the application renders to would be " + std::to_string(width) + " x " + std::to_string(height) +
-                                                          ", larger than the driver makes; lower the render scale");
-
-                            /* The contents the program gave stay what they were: zeros, at the larger size. A null pointer leaves them undefined. */
-                            std::vector<uint8_t> zero_pixel_u8_vec;
-                            const void*          pixels_ptr = nullptr;
-
-                            if (is_zero_storage)
-                            {
-                                zero_pixel_u8_vec.assign(GLZeroFilledPixels::get_n_scaled_bytes(n_zero_bytes,
-                                                                                                static_cast<uint64_t>(value_array.at(3) ) * static_cast<uint64_t>(value_array.at(4) ),
-                                                                                                width,
-                                                                                                height),
-                                                         0);
-
-                                pixels_ptr = zero_pixel_u8_vec.data();
-                            }
+                            require_texture_extents(width,
+                                                    height);
 
                             GLDriverFunctions::get().tex_image_2d_func_ptr(target,
                                                                            value_array.at(1),
@@ -422,31 +482,20 @@ bool Stereo::ConverterDLL::GLResolutionScaler::on_pre(const APIInterceptor::APIF
                                                                            value_array.at(5),
                                                                            static_cast<GLenum>(value_array.at(6) ),
                                                                            static_cast<GLenum>(value_array.at(7) ),
-                                                                           pixels_ptr);
+                                                                           nullptr);
+
+                            m_zero_storage_map.erase(in_bound_texture);
 
                             if (in_bound_texture != 0)
                             {
                                 m_scaled_texture_set.insert(in_bound_texture);
-
-                                /* Zeros alone do not say that the program renders to the texture: it may fill it with pixels later (see above). */
-                                if (is_zero_storage)
-                                {
-                                    m_zero_storage_texture_set.insert(in_bound_texture);
-                                }
-                                else
-                                {
-                                    m_zero_storage_texture_set.erase(in_bound_texture);
-                                }
                             }
 
                             if (m_scaled_texture_set.size() <= 12)
                             {
-                                const std::string storage_text = (is_zero_storage) ? " (storage with pixels of zeros) is made "
-                                                                                   : " (storage without pixels) is made ";
-
                                 m_log_func("The texture "                              +
                                            std::to_string(in_bound_texture)            +
-                                           storage_text                                +
+                                           " (storage without pixels) is made "        +
                                            std::to_string(width)                       +
                                            " x "                                       +
                                            std::to_string(height)                      +
@@ -460,22 +509,15 @@ bool Stereo::ConverterDLL::GLResolutionScaler::on_pre(const APIInterceptor::APIF
                         }
                     }
                     else
-                    if (is_scaled_destination &&
-                        is_zero_storage_texture(in_bound_texture) )
                     {
-                        /* The program gives real pixels to a texture that was only taken for one to render to, because it began as zeros. It is one that the
-                         * program fills itself: the upload replaces the whole storage, so the texture is left at the size the program gives it.
-                         */
-                        forget_texture(in_bound_texture);
+                        m_zero_storage_map.erase(in_bound_texture);
 
-                        m_log_func("The texture " + std::to_string(in_bound_texture) + " gets pixels: it is not one that the application renders to, and is left as it makes it");
-                    }
-                    else
-                    if (is_scaled_destination)
-                    {
-                        ResolutionHazardGate::require_unaffected_by_change(m_core_ptr,
-                                                                          is_identity() == false,
-                                                                          Analysis::APIDumpAnalysis::ResolutionHazard::TEXTURE_UPLOADS_TO_RENDER_TARGETS);
+                        if (is_scaled_destination)
+                        {
+                            ResolutionHazardGate::require_unaffected_by_change(m_core_ptr,
+                                                                              is_identity() == false,
+                                                                              Analysis::APIDumpAnalysis::ResolutionHazard::TEXTURE_UPLOADS_TO_RENDER_TARGETS);
+                        }
                     }
                 }
             }
@@ -632,6 +674,16 @@ void Stereo::ConverterDLL::GLResolutionScaler::plan(const uint32_t&          in_
     *out_picture_ptr      = m_picture;
 }
 
+void Stereo::ConverterDLL::GLResolutionScaler::require_texture_extents(const uint32_t& in_width,
+                                                                       const uint32_t& in_height) const
+{
+    m_core_ptr->require_supported(m_max_extent == 0 ||
+                                  (in_width  <= m_max_extent &&
+                                   in_height <= m_max_extent),
+                                  "A texture that the application renders to would be " + std::to_string(in_width) + " x " + std::to_string(in_height) +
+                                  ", larger than the driver makes; lower the render scale");
+}
+
 void Stereo::ConverterDLL::GLResolutionScaler::scale_copy(const bool&             in_is_sub_image,
                                                           const uint32_t&         in_bound_texture,
                                                           std::array<int32_t, 8>* inout_value_array_ptr)
@@ -644,8 +696,22 @@ void Stereo::ConverterDLL::GLResolutionScaler::scale_copy(const bool&           
 
     auto& value_array = *inout_value_array_ptr;
 
-    /* A copy into a texture shows that the program renders to it, whatever its first pixels were. */
-    m_zero_storage_texture_set.erase(in_bound_texture);
+    /* A copy into a texture that began as zeros shows that the application renders to it. A copy of a whole image replaces its storage. */
+    const auto zero_storage_iterator = m_zero_storage_map.find(in_bound_texture);
+
+    if (zero_storage_iterator != m_zero_storage_map.end() )
+    {
+        if (in_is_sub_image)
+        {
+            enlarge_zero_storage(zero_storage_iterator->second);
+
+            m_scaled_texture_set.insert(in_bound_texture);
+
+            m_log_func("The texture " + std::to_string(in_bound_texture) + ", which began as zeros, is copied into: it is made as many times larger as the framebuffer");
+        }
+
+        m_zero_storage_map.erase(zero_storage_iterator);
+    }
 
     if (in_is_sub_image)
     {

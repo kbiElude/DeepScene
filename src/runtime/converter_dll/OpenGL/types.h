@@ -143,6 +143,18 @@ namespace Stereo
             uint32_t    index = 0;
             RunItemKind kind  = RunItemKind::STATE;
         };
+
+        /* One level of a texture whose storage the application gave as zeros: the arguments of its glTexImage2D (see GLResolutionScaler). */
+        struct ZeroStorageLevel
+        {
+            int32_t  border          = 0;
+            uint32_t format          = 0;
+            int32_t  height          = 0;
+            int32_t  internal_format = 0;
+            uint32_t n_bytes         = 0; /* of the zeros */
+            uint32_t type            = 0;
+            int32_t  width           = 0;
+        };
     }
 }
 

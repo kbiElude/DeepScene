@@ -13,6 +13,7 @@
 #include "types.h"
 #include <array>
 #include <functional>
+#include <map>
 #include <set>
 #include <stdint.h>
 
@@ -23,9 +24,9 @@ namespace Stereo
         /* Makes an OpenGL application render larger than it asks for (see ResolutionPolicy), without its knowledge. The framebuffers of the
          * eyes (see GLEyeTargets) get the size that the policy chooses. Everything the application states in pixels is converted to match:
          * the viewport, the scissor box, the line width and the point size are scaled. A texture that the application gives storage for without
-         * pixels (a null pointer, or a buffer of zeros), to fill by copying from the framebuffer, is scaled together with the rectangles of those
-         * copies. A glReadPixels of one color
-         * pixel in bytes is made at the pixel of the larger framebuffer that lies under the center of the pixel the application names. When the
+         * pixels (a null pointer), to fill by copying from the framebuffer, is scaled together with the rectangles of those copies. One whose
+         * storage it gives as zeros is left as it is until the first copy into it shows that it is such a texture, and is scaled then. A
+         * glReadPixels of one color pixel in bytes is made at the pixel of the larger framebuffer that lies under the center of the pixel the application names. When the
          * scaler makes a call itself, the application's own call is not made, and the analysis still sees the call as the application issued it.
          *
          * Anything else that cannot be made to match ends the application, through the core, instead of showing wrong images: any other pixel
@@ -51,7 +52,7 @@ namespace Stereo
 
             bool is_identity() const;
 
-            /* True if the texture has room for more pixels than the application knows about. This happens when the application gave the storage without pixels, or by a copy of the framebuffer. */
+            /* True if the texture has room for more pixels than the application knows about. This happens when the application gave the storage with a null pointer, or by a copy of the framebuffer. */
             bool is_scaled_texture(const uint32_t& in_texture) const;
 
             /* A call of the application is about to be made while the given texture is bound (0: none). Returns true if the scaler made the scaled
@@ -74,8 +75,9 @@ namespace Stereo
 
             /* Scales the numbers of a copy from the framebuffer to a texture (the arguments of glCopyTexSubImage2D or glCopyTexImage2D). The array
              * holds the target and the level, then for a sub image the offset in the texture, or for glCopyTexImage2D the format, then the corner
-             * and the size of the copied rectangle, and for glCopyTexImage2D the border. For a sub image the texture must already be a scaled
-             * texture, or the application is ended. A copy to a texture that has no storage yet (glCopyTexImage2D) makes the texture a scaled one.
+             * and the size of the copied rectangle, and for glCopyTexImage2D the border. For a sub image the texture must be a scaled texture, or
+             * one that began as zeros and has been given nothing since (it is enlarged here, so the call is made with it bound), or the
+             * application is ended. A copy to a texture that has no storage yet (glCopyTexImage2D) makes the texture a scaled one.
              */
             void scale_copy(const bool&                  in_is_sub_image,
                             const uint32_t&              in_bound_texture,
@@ -93,6 +95,12 @@ namespace Stereo
                                                 SinglePixelRead*                           out_read_ptr);
 
         private:
+            /* The levels of a texture that began as zeros, by level. */
+            typedef std::map<int32_t, ZeroStorageLevel> ZeroStorageLevelMap;
+
+            /* Makes the levels of the bound texture as many times larger as the framebuffer, filled with zeros. */
+            void enlarge_zero_storage(const ZeroStorageLevelMap& in_level_map);
+
             /* Makes a glReadPixels of the application (its arguments) for the larger framebuffer: reads the one pixel the application names at the
              * pixel under its center, into the application's buffer (see ResolutionPolicy::scale_pixel_coordinate(), which also moves a pixel
              * outside the window to the nearest pixel inside it). Returns false and does nothing for any other read (more than one pixel, depth,
@@ -111,16 +119,13 @@ namespace Stereo
              */
             static bool is_null_pointer(const APIInterceptor::APIFunctionArgument& in_argument);
 
-            /* Returns true if the argument is data of which every byte is zero, and then the number of bytes. Like a null pointer it gives storage
-             * without pixels: the program fills the texture by copying, and the zeros never show.
-             */
+            /* Returns true if the argument is data of which every byte is zero, and then the number of bytes. */
             static bool is_zero_filled(const APIInterceptor::APIFunctionArgument& in_argument,
                                        uint32_t*                                  out_n_bytes_ptr);
 
-            /* Returns true if the texture was made a scaled one only because its storage was given as a buffer of zeros, and nothing has shown yet that
-             * the program renders to it. Real pixels given to such a texture make it an ordinary one again (see on_pre).
-             */
-            bool is_zero_storage_texture(const uint32_t& in_texture) const;
+            /* Ends the application if the driver does not make a texture of this size. */
+            void require_texture_extents(const uint32_t& in_width,
+                                         const uint32_t& in_height) const;
 
             uint32_t                           m_asked_height;
             uint32_t                           m_asked_width;
@@ -136,7 +141,7 @@ namespace Stereo
             std::set<uint32_t>                 m_scaled_texture_set;
             uint32_t                           m_target_height;
             uint32_t                           m_target_width;
-            std::set<uint32_t>                 m_zero_storage_texture_set; /* the scaled textures above that began as zeros and have not been copied into */
+            std::map<uint32_t, ZeroStorageLevelMap>                 m_zero_storage_map; /* by texture: those that began as zeros and have been given nothing since */
         };
     }
 }
