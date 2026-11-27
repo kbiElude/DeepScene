@@ -11,6 +11,40 @@
     "push_unaffected": true,
     "snap_at_cuts": true
   },
+  "fixed_depth_draws": [
+    {
+      "signature": "0x324555d1377b5f33",
+      "parallax": -0.0135869565,
+      "shapes": [
+        "0xdf301bc82a405b57",
+        "0x066e45493761c521"
+      ]
+    },
+    {
+      "signature": "0xb68bfeadb1b860c6",
+      "parallax": -0.0135869565,
+      "shapes": [
+        "0xdf301bc82a405b57",
+        "0x066e45493761c521"
+      ]
+    },
+    {
+      "signature": "0x536aff63699416d3",
+      "parallax": -0.0135869565,
+      "shapes": [
+        "0xdf301bc82a405b57",
+        "0x066e45493761c521"
+      ]
+    },
+    {
+      "signature": "0xc0ae4a6861410ea8",
+      "parallax": 0.0,
+      "shapes": [
+        "0xdf301bc82a405b57",
+        "0x066e45493761c521"
+      ]
+    }
+  ],
   "frame_pacing": {
     "frames_per_second": 60,
     "mode": "hold_to_rate"

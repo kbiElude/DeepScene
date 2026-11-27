@@ -1334,3 +1334,55 @@ TEST_F(RecipeApplierTest, WhatTheRulesLeaveAloneIsPushedOnlyIfTheRecipeSaysSoOrL
 
     EXPECT_TRUE(applier.decide_draw(query).is_pushed);
 }
+
+TEST_F(RecipeApplierTest, ADrawHeldAtAFixedDepthIsLeftAloneAndPushedByItOnlyInItsScenes)
+{
+    Analysis::Recipe::DrawQuery query;
+    Analysis::Recipe::Recipe    recipe;
+
+    recipe.fixed_depth_draw_vec = { {-0.01f, {70, 71}, 3} };
+
+    const Analysis::Recipe::RecipeApplier applier(recipe);
+
+    query.has_pass      = true;
+    query.shape_key     = 71;
+    query.signature_key = 3;
+
+    auto decision = applier.decide_draw(query);
+
+    EXPECT_EQ      (decision.draw_class, Analysis::Recipe::DrawClass::UNAFFECTED);
+    EXPECT_TRUE    (decision.is_at_fixed_depth);
+    EXPECT_TRUE    (decision.is_pushed);
+    EXPECT_FLOAT_EQ(decision.fixed_parallax, -0.01f);
+
+    /* Another scene, or another signature, is as the rest of the recipe says. */
+    query.shape_key = 72;
+    decision        = applier.decide_draw(query);
+
+    EXPECT_EQ   (decision.draw_class, Analysis::Recipe::DrawClass::AFFECTED);
+    EXPECT_FALSE(decision.is_at_fixed_depth);
+
+    query.shape_key     = 70;
+    query.signature_key = 4;
+
+    EXPECT_FALSE(applier.decide_draw(query).is_at_fixed_depth);
+}
+
+TEST_F(RecipeApplierTest, ADrawThatIsSkippedStaysSkippedWhateverItsFixedDepth)
+{
+    Analysis::Recipe::DrawQuery query;
+    Analysis::Recipe::Recipe    recipe;
+
+    recipe.fixed_depth_draw_vec = { {-0.01f, {70}, 3} };
+    recipe.skipped.draw_key_vec = {8};
+
+    const Analysis::Recipe::RecipeApplier applier(recipe);
+
+    query.draw_key      = 8;
+    query.has_pass      = true;
+    query.shape_key     = 70;
+    query.signature_key = 3;
+
+    EXPECT_EQ   (applier.decide_draw(query).draw_class, Analysis::Recipe::DrawClass::SKIPPED);
+    EXPECT_FALSE(applier.decide_draw(query).is_at_fixed_depth);
+}

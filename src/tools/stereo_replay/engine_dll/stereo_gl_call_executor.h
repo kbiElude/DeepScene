@@ -32,24 +32,30 @@ namespace Stereo
             public:
                 explicit StereoGLCallExecutor(::Replay::ReplayEngineDLL::ObjectRemapper* in_remapper_ptr);
 
-                bool execute              (const Capture::APIDumpLoader::DumpedAPICall&   in_call,
-                                           const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source,
-                                           std::string*                                   out_error_ptr)    override;
-                bool read_viewport        (Analysis::APIDumpAnalysis::Viewport*           out_viewport_ptr) override;
-                void reset                ()                                                                override;
-                void restore_state        ()                                                                override;
-                void set_eye              (const Analysis::Recipe::Eye&                   in_eye)           override;
-                void set_n_executions     (const uint32_t&                                in_n_executions)  override;
-                void set_per_eye_predicate(const PerEyePredicate&                         in_predicate)     override;
+                bool execute                (const Capture::APIDumpLoader::DumpedAPICall&   in_call,
+                                             const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source,
+                                             std::string*                                   out_error_ptr)           override;
+                bool premultiply_view_matrix(const std::array<float, 16>&                   in_matrix,
+                                             std::array<float, 16>*                         out_previous_matrix_ptr) override;
+                bool read_viewport          (Analysis::APIDumpAnalysis::Viewport*           out_viewport_ptr)        override;
+                void reset                  ()                                                                       override;
+                void restore_state          ()                                                                       override;
+                void set_eye                (const Analysis::Recipe::Eye&                   in_eye)                  override;
+                void set_n_executions       (const uint32_t&                                in_n_executions)         override;
+                void set_per_eye_predicate  (const PerEyePredicate&                         in_predicate)            override;
+                bool set_view_matrix        (const std::array<float, 16>&                   in_matrix)               override;
 
             private:
                 typedef void         (APIENTRY* PFNACTIVETEXTUREPROC)  (unsigned int);
                 typedef void         (APIENTRY* PFNBINDTEXTUREPROC)    (unsigned int, unsigned int);
                 typedef void         (APIENTRY* PFNDELETETEXTURESPROC) (int, const unsigned int*);
                 typedef unsigned int (APIENTRY* PFNGETERRORPROC)       ();
+                typedef void         (APIENTRY* PFNGETFLOATVPROC)      (unsigned int, float*);
                 typedef void         (APIENTRY* PFNGENTEXTURESPROC)    (int, unsigned int*);
                 typedef void         (APIENTRY* PFNGETINTEGERVPROC)    (unsigned int, int*);
                 typedef void         (APIENTRY* PFNGETTEXPARAMETERIVPROC)(unsigned int, unsigned int, int*);
+                typedef void         (APIENTRY* PFNLOADMATRIXFPROC)    (const float*);
+                typedef void         (APIENTRY* PFNMATRIXMODEPROC)     (unsigned int);
                 typedef void         (APIENTRY* PFNTEXPARAMETERIPROC)  (unsigned int, unsigned int, int);
 
                 /* The two copies of a texture that has a copy per eye, identified by their GL names. */

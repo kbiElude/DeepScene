@@ -60,6 +60,41 @@ float Stereo::Core::PushShiftPlanner::plan(const Analysis::Recipe::RecipeApplier
                            in_picture_width_pixels);
 }
 
+float Stereo::Core::PushShiftPlanner::plan_fixed_depth(const Analysis::Recipe::RecipeApplier& in_applier,
+                                                       const Analysis::Recipe::Eye&           in_eye,
+                                                       const float&                           in_parallax,
+                                                       const float&                           in_picture_width_pixels,
+                                                       const float&                           in_eye_separation)
+{
+    constexpr float HALF = 0.5f;
+
+    const auto& comfort  = in_applier.get_comfort();
+    float       parallax = in_parallax;
+    float       result   = 0.0f;
+
+    if (comfort.max_near_parallax > 0.0f)
+    {
+        parallax = std::min(parallax,
+                            comfort.max_near_parallax);
+    }
+
+    if (comfort.max_far_parallax > 0.0f)
+    {
+        parallax = std::max(parallax,
+                            -comfort.max_far_parallax);
+    }
+
+    if (in_eye_separation       > 0.0f &&
+        in_picture_width_pixels > 0.0f)
+    {
+        /* Each eye gets half of the parallax: for a draw in front of the screen the left picture moves to the right. */
+        result = (in_eye == Analysis::Recipe::Eye::LEFT) ?  parallax * in_picture_width_pixels * HALF
+                                                         : -parallax * in_picture_width_pixels * HALF;
+    }
+
+    return result;
+}
+
 float Stereo::Core::PushShiftPlanner::plan_with_layer(const Analysis::Recipe::RecipeApplier& in_applier,
                                                       const Analysis::Recipe::Eye&           in_eye,
                                                       const float&                           in_parallax,

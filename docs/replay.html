@@ -129,6 +129,7 @@
 <tr><td>Baked flat layer</td><td>With <code>comfort.automatic_layers</code>, a draw whose cover key is in <code>flat_layer_draws</code> is unaffected, even if <code>affected</code> names it.</td></tr>
 <tr><td>Cover-key hold</td><td>A draw pushed by its cover key (<code>pushed.cover_keys</code>, <code>part_cover_keys</code>, and <code>overlay_draws</code> with the automatic layers) is pushed and unaffected: drawn once for both eyes.</td></tr>
 <tr><td>Waiver in the replay</td><td>The replay gives the shift of the eye to a camera, so every draw that shares the camera gets it (OpenGL, <a href="#two-eyes-anchor">below</a>). A draw pushed by its cover key that shares its camera with an affected draw is therefore not held: the rules apply to it. The live converter has no waiver.</td></tr>
+<tr><td>Fixed depth</td><td>A draw that the recipe <a href="recipes.html#format-fixed-depth">holds at a fixed depth</a> is not moved by the eyes. If its camera has the shift of an eye for other draws, the shift of the other eye is put in front of the view matrix for this draw, which takes it off, and the matrix is put back after the draw.</td></tr>
 </table>
 <p>A baked flat layer has no waiver: one that shares its camera with an affected draw is the second case that stops the replay in <a href="#two-eyes-anchor">the camera</a>.</p>
 

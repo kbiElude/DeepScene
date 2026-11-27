@@ -444,6 +444,7 @@
 <tr><td>Unaffected</td><td>Made for both eyes as it is.</td></tr>
 <tr><td>Skipped</td><td>Not made.</td></tr>
 <tr><td>Pushed (see <a href="stereo.html#interface">Stereo</a>)</td><td>Moved by moving the origin of its viewport (<code>PushShiftPlanner::make_viewport</code>; a side-reaching overlay is widened by the shift on each side). The shift is in <code>RecipeStereoPlanner::plan_push_shift_with_layer()</code>.</td></tr>
+<tr><td>Fixed depth (see <a href="recipes.html#format-fixed-depth">Draws at a fixed depth</a>)</td><td>Left unmoved by the eyes, and its viewport is moved and widened as for a side-reaching overlay. The shift is in <code>RecipeStereoPlanner::plan_fixed_depth_shift()</code>.</td></tr>
 </table>
 
 <ul>

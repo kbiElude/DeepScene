@@ -190,7 +190,7 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
     }
 
     if (check_keys(root,
-                   {"affected", "baked", "cache_pixel_reads", "comfort", "frame_pacing", "key_scheme_version", "known_shape_keys", "on_unknown_frame", "pushed", "recipe_version", "record_immediate_mode_blocks", "render_left_then_right_eye", "rules", "screen_parallax", "skipped", "target", "unaffected", "view_anchor_shift"},
+                   {"affected", "baked", "cache_pixel_reads", "comfort", "fixed_depth_draws", "frame_pacing","key_scheme_version", "known_shape_keys", "on_unknown_frame", "pushed", "recipe_version", "record_immediate_mode_blocks", "render_left_then_right_eye", "rules", "screen_parallax", "skipped", "target", "unaffected", "view_anchor_shift"},
                    "",
                    out_error_ptr) == false)
     {
@@ -202,6 +202,7 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
         const auto* baked_ptr                        = root.find_ptr("baked");
         const auto* cache_pixel_reads_ptr            = root.find_ptr("cache_pixel_reads");
         const auto* comfort_ptr                      = root.find_ptr("comfort");
+        const auto* fixed_depth_draws_ptr            = root.find_ptr("fixed_depth_draws");
         const auto* frame_pacing_ptr                 = root.find_ptr("frame_pacing");
         const auto* key_scheme_version_ptr           = root.find_ptr("key_scheme_version");
         const auto* known_shape_keys_ptr             = root.find_ptr("known_shape_keys");
@@ -416,6 +417,17 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
                               "comfort",
                              &out_recipe_ptr->comfort,
                               out_error_ptr) == false)
+            {
+                goto end;
+            }
+        }
+
+        if (fixed_depth_draws_ptr != nullptr)
+        {
+            if (parse_fixed_depth_draws(*fixed_depth_draws_ptr,
+                                        "fixed_depth_draws",
+                                       &out_recipe_ptr->fixed_depth_draw_vec,
+                                        out_error_ptr) == false)
             {
                 goto end;
             }
@@ -1717,6 +1729,117 @@ bool Analysis::Recipe::RecipeLoader::parse_draw_selector(const Utils::Json::Json
         *out_error_ptr = in_path + ": names no draw and no pass";
 
         goto end;
+    }
+
+    result = true;
+
+end:
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_fixed_depth_draws(const Utils::Json::JsonValue& in_value,
+                                                             const std::string&            in_path,
+                                                             std::vector<FixedDepthDraw>*  out_draw_vec_ptr,
+                                                             std::string*                  out_error_ptr)
+{
+    bool result = false;
+
+    out_draw_vec_ptr->clear();
+
+    if (in_value.type != Utils::Json::JsonValueType::ARRAY)
+    {
+        *out_error_ptr = in_path + ": expected an array";
+
+        goto end;
+    }
+
+    for (size_t n_entry = 0;
+                n_entry < in_value.item_vec.size();
+              ++n_entry)
+    {
+        const auto&       entry         = in_value.item_vec.at(n_entry);
+        const std::string entry_path    = in_path + "[" + std::to_string(n_entry) + "]";
+        const auto*       parallax_ptr  = entry.find_ptr("parallax");
+        const auto*       shapes_ptr    = entry.find_ptr("shapes");
+        const auto*       signature_ptr = entry.find_ptr("signature");
+        FixedDepthDraw    draw;
+
+        if (entry.type != Utils::Json::JsonValueType::OBJECT)
+        {
+            *out_error_ptr = entry_path + ": expected an object";
+
+            goto end;
+        }
+
+        if (check_keys(entry,
+                       {"parallax", "shapes", "signature"},
+                       entry_path,
+                       out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        if (parallax_ptr  == nullptr ||
+            shapes_ptr    == nullptr ||
+            signature_ptr == nullptr)
+        {
+            *out_error_ptr = entry_path + ": parallax, shapes and signature are all needed";
+
+            goto end;
+        }
+
+        const bool is_finite = (::isfinite(parallax_ptr->number_value) != 0);
+
+        if (parallax_ptr->type         != Utils::Json::JsonValueType::NUMBER ||
+            is_finite                  == false                              ||
+            parallax_ptr->number_value <  -1.0                               ||
+            parallax_ptr->number_value >  1.0)
+        {
+            *out_error_ptr = entry_path + ".parallax: expected a number from -1 to 1";
+
+            goto end;
+        }
+
+        draw.parallax = static_cast<float>(parallax_ptr->number_value);
+
+        if (parse_hex_key(*signature_ptr,
+                          entry_path + ".signature",
+                         &draw.signature_key,
+                          out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        if (parse_hex_key_array(*shapes_ptr,
+                                entry_path + ".shapes",
+                               &draw.shape_key_vec,
+                                out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        if (draw.shape_key_vec.empty() )
+        {
+            *out_error_ptr = entry_path + ".shapes: the list is empty, so the draws would be held nowhere";
+
+            goto end;
+        }
+
+        for (const auto& other : *out_draw_vec_ptr)
+        {
+            const bool has_common_shape = has_common_key(other.shape_key_vec,
+                                                         draw.shape_key_vec);
+
+            if (other.signature_key == draw.signature_key &&
+                has_common_shape)
+            {
+                *out_error_ptr = entry_path + ": the signature has a depth in one of these shapes already";
+
+                goto end;
+            }
+        }
+
+        out_draw_vec_ptr->push_back(draw);
     }
 
     result = true;

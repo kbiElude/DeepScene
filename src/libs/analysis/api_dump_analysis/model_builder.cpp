@@ -671,6 +671,7 @@ void Analysis::APIDumpAnalysis::ModelBuilder::on_draw(const DrawDescription& in_
                                              first_call,
                                              is_sampling_copied_color,
                                              static_cast<uint32_t>(m_frame.pass_instance_vec.size() ),
+                                             signature_key,
                                              key,
                                              in_draw.view_anchor_call_index});
     }

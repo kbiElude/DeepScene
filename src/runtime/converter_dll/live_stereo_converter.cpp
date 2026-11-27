@@ -1044,6 +1044,9 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_pre(const APIInterceptor::API
                                                                          m_live_state.call_analyzer.get_last_draw_cover_key                (),
                                                                          m_live_state.call_analyzer.get_last_draw_is_sampling_copied_color() );
 
+            m_live_state.core_ptr->require_supported(m_live_state.core_ptr->get_is_last_draw_at_fixed_depth() == false,
+                                                     "The recipe holds draws at a fixed depth (fixed_depth_draws), which the converter does only for OpenGL");
+
             /* The renderer makes a Direct3D 7 or 8 draw if it moves the vertices for the eye. */
             if (is_d3d8)
             {

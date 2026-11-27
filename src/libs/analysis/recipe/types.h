@@ -213,8 +213,10 @@ namespace Analysis
         /* What the recipe decides about one draw (see RecipeApplier::decide_draw). */
         struct DrawDecision
         {
-            DrawClass draw_class = DrawClass::AFFECTED;
-            bool      is_pushed  = false; /* the draw is moved toward the viewer */
+            DrawClass draw_class        = DrawClass::AFFECTED;
+            float     fixed_parallax    = 0.0f;  /* used if is_at_fixed_depth (see FixedDepthDraw::parallax)  */
+            bool      is_at_fixed_depth = false; /* the draw is made once for both eyes and moved apart by fixed_parallax */
+            bool      is_pushed         = false; /* the picture of the draw is moved sideways: by fixed_parallax, or toward the viewer */
         };
 
         /* What a caller knows about a draw. A replay knows the pass (has_pass); a live converter does not, so it gives the signature and
@@ -228,7 +230,8 @@ namespace Analysis
             bool                  is_cover_hold_waived = false; /* the caller cannot leave a draw alone because of its cover key (see decide_draw) */
             bool                  is_sampling_copied_color = false; /* the draw samples a copy of the picture (see DrawMeasurer::is_sampling_copied_color)  */
             uint64_t              pass_key             = 0;     /* of the pass structure; used if has_pass                                              */
-            uint64_t              signature_key        = 0;     /* used if has_pass is false                                                            */
+            uint64_t              shape_key            = 0;     /* of the frame, which identifies the scene (see FixedDepthDraw)                        */
+            uint64_t              signature_key        = 0;     /* names the draw for FixedDepthDraw, and for DrawRule if has_pass is false             */
             std::array<float, 16> view_matrix          = {};    /* used if has_pass is false                                                            */
         };
 
@@ -241,6 +244,17 @@ namespace Analysis
             bool                               is_pushed     = false;       /* the draw is moved toward the viewer (Recipe::pushed) */
             uint64_t                           signature_key = 0;
             std::vector<std::array<float, 16>> view_matrix_vec; /* if not empty, the rule applies only while the view matrix is one of these */
+        };
+
+        /* Draws held at one depth in some scenes, whatever else the recipe says about them (a skipped draw stays skipped). The eyes do not move
+         * such a draw: it is made the same for both, and the two pictures of it are moved apart by the parallax. Both a replay and a live
+         * converter know the signature of a draw and the shape of a frame; a live converter knows the shape of the frame before.
+         */
+        struct FixedDepthDraw
+        {
+            float                 parallax      = 0.0f; /* the distance between the two pictures, as a fraction of the picture width: above 0 in front of the screen, below 0 behind it */
+            std::vector<uint64_t> shape_key_vec;        /* the scenes in which the draws are held                                                                                        */
+            uint64_t              signature_key = 0;    /* of the draws (see MatchKeyBuilder::compute_draw_signature_key)                                                                */
         };
 
         /* A draw in one pass only. A live converter does not know the passes, so it cannot tell this pair from the plain draw. */
@@ -339,6 +353,7 @@ namespace Analysis
             std::vector<DrawConvergence>  convergence_vec;                 /* from "baked"; see DrawConvergence          */
             std::vector<DrawRule>         draw_rule_vec;                   /* from "baked"; see DrawRule                 */
             std::vector<uint64_t>         eye_space_draw_key_vec;          /* from "baked": vertices in eye space (see Comfort::uses_automatic_layers) */
+            std::vector<FixedDepthDraw>   fixed_depth_draw_vec;            /* set by the recipe author; see FixedDepthDraw */
             std::vector<uint64_t>         flat_layer_draw_key_vec;         /* from "baked": draws in the space of the picture, never over a 3D scene: left as made */
             FramePacing                   frame_pacing;                    /* what to do when no screen keeps time; see FramePacing */
             bool                          is_baked                = false; /* whether the file has a list of draw rules, even an empty one */

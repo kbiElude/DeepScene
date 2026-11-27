@@ -260,6 +260,18 @@ Analysis::Recipe::DrawDecision Analysis::Recipe::RecipeApplier::decide_draw(cons
         result.is_pushed = true;
     }
 
+    const auto* fixed_ptr = find_fixed_depth_draw_ptr(in_query.signature_key,
+                                                      in_query.shape_key);
+
+    if (fixed_ptr         != nullptr &&
+        result.draw_class != DrawClass::SKIPPED)
+    {
+        result.draw_class        = DrawClass::UNAFFECTED;
+        result.fixed_parallax    = fixed_ptr->parallax;
+        result.is_at_fixed_depth = true;
+        result.is_pushed         = true;
+    }
+
     return result;
 }
 
@@ -284,6 +296,31 @@ const Analysis::Recipe::DrawRule* Analysis::Recipe::RecipeApplier::find_draw_rul
             if (is_applied)
             {
                 result_ptr = &rule;
+
+                break;
+            }
+        }
+    }
+
+    return result_ptr;
+}
+
+const Analysis::Recipe::FixedDepthDraw* Analysis::Recipe::RecipeApplier::find_fixed_depth_draw_ptr(const uint64_t& in_signature_key,
+                                                                                                    const uint64_t& in_shape_key) const
+{
+    const FixedDepthDraw* result_ptr = nullptr;
+
+    for (const auto& fixed_depth_draw : m_recipe.fixed_depth_draw_vec)
+    {
+        if (fixed_depth_draw.signature_key == in_signature_key)
+        {
+            const auto shape_iterator = std::find(fixed_depth_draw.shape_key_vec.begin(),
+                                                  fixed_depth_draw.shape_key_vec.end  (),
+                                                  in_shape_key);
+
+            if (shape_iterator != fixed_depth_draw.shape_key_vec.end() )
+            {
+                result_ptr = &fixed_depth_draw;
 
                 break;
             }

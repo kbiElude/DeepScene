@@ -7,6 +7,7 @@
 
 #include "analysis/api_dump_analysis/types.h"
 #include "analysis/recipe/types.h"
+#include <array>
 #include <functional>
 #include <stdint.h>
 
@@ -28,6 +29,19 @@ namespace Stereo
             public:
                 virtual ~IEyeExecutor() = default;
 
+                /* Puts in_matrix in front of the view matrix of the device (16 numbers, column by column, as OpenGL stores them) and sets
+                 * out_previous_matrix_ptr to the matrix that was there, for set_view_matrix() to put back. Returns false, and changes nothing, if
+                 * the executor cannot do that, which is what the default implementation does.
+                 */
+                virtual bool premultiply_view_matrix(const std::array<float, 16>& in_matrix,
+                                                     std::array<float, 16>*       out_previous_matrix_ptr)
+                {
+                    (void) in_matrix;
+                    (void) out_previous_matrix_ptr;
+
+                    return false;
+                }
+
                 /* Sets out_viewport_ptr to the viewport that the device has now: the one that the program set or, if it set none, the one of its window. Returns
                  * false if the executor cannot tell, which is what the default implementation does.
                  */
@@ -43,6 +57,14 @@ namespace Stereo
                  * rendered for two eyes.
                  */
                 virtual void set_eye(const Analysis::Recipe::Eye& in_eye) = 0;
+
+                /* Sets the view matrix of the device. Returns false if the executor cannot, which is what the default implementation does. */
+                virtual bool set_view_matrix(const std::array<float, 16>& in_matrix)
+                {
+                    (void) in_matrix;
+
+                    return false;
+                }
 
                 /* Tells how many times the frame about to be played is executed (1 or 2). An executor that keeps a copy of an object per
                  * eye uses it like this. If the frame is executed once, the executor brings the copy of the eye that is not executed up to

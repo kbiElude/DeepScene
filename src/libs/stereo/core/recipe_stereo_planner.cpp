@@ -9,21 +9,23 @@
 
 Stereo::Core::RecipeStereoPlanner::RecipeStereoPlanner(const Analysis::Recipe::Recipe& in_recipe,
                                                        const FailFunc&                 in_fail_func)
-    :m_applier                   (in_recipe),
-     m_fail_func                 (in_fail_func),
-     m_frame_interval_seconds    (ConvergenceModel::get_reference_frame_seconds() ),
-     m_is_last_draw_covering     (false),
-     m_is_last_draw_eye_space    (false),
-     m_is_last_draw_part         (false),
-     m_is_last_draw_pushed       (false),
-     m_is_last_draw_side_reaching(false),
-     m_is_overlay_pushed         (in_recipe.comfort.pushes_by_default),
-     m_last_draw_class           (Analysis::Recipe::DrawClass::AFFECTED),
-     m_last_draw_cover_key       (0),
-     m_n_unknown_draws           (0),
-     m_n_unknown_frames          (0),
-     m_scene_shape_key           (0),
-     m_view_matrix_fp32vec16     ()
+    :m_applier                    (in_recipe),
+     m_fail_func                  (in_fail_func),
+     m_frame_interval_seconds     (ConvergenceModel::get_reference_frame_seconds() ),
+     m_is_last_draw_at_fixed_depth(false),
+     m_is_last_draw_covering      (false),
+     m_is_last_draw_eye_space     (false),
+     m_is_last_draw_part          (false),
+     m_is_last_draw_pushed        (false),
+     m_is_last_draw_side_reaching (false),
+     m_is_overlay_pushed          (in_recipe.comfort.pushes_by_default),
+     m_last_draw_class            (Analysis::Recipe::DrawClass::AFFECTED),
+     m_last_draw_cover_key        (0),
+     m_last_draw_fixed_parallax   (0.0f),
+     m_n_unknown_draws            (0),
+     m_n_unknown_frames           (0),
+     m_scene_shape_key            (0),
+     m_view_matrix_fp32vec16      ()
 {
     m_view_matrix_fp32vec16 = {1.0f, 0.0f, 0.0f, 0.0f,
                                0.0f, 1.0f, 0.0f, 0.0f,
@@ -68,6 +70,7 @@ Analysis::Recipe::DrawClass Stereo::Core::RecipeStereoPlanner::classify_draw(con
 
     query.cover_key                = in_cover_key;
     query.is_sampling_copied_color = in_is_sampling_copied_color;
+    query.shape_key                = m_scene_shape_key;
     query.signature_key            = in_signature_key;
     query.view_matrix              = m_view_matrix_fp32vec16;
 
@@ -85,9 +88,11 @@ Analysis::Recipe::DrawClass Stereo::Core::RecipeStereoPlanner::classify_draw(con
     m_is_last_draw_part          = m_applier.is_part_cover     (in_cover_key);
     m_is_last_draw_side_reaching = m_applier.is_side_reaching  (in_cover_key);
 
-    m_last_draw_class     = decision.draw_class;
-    m_last_draw_cover_key = in_cover_key;
-    m_is_last_draw_pushed = decision.is_pushed;
+    m_last_draw_class             = decision.draw_class;
+    m_last_draw_cover_key         = in_cover_key;
+    m_last_draw_fixed_parallax    = decision.fixed_parallax;
+    m_is_last_draw_at_fixed_depth = decision.is_at_fixed_depth;
+    m_is_last_draw_pushed         = decision.is_pushed;
 
     return m_last_draw_class;
 }
@@ -155,6 +160,11 @@ float Stereo::Core::RecipeStereoPlanner::get_ipd_scale() const
     return m_convergence_model.get_ipd_scale();
 }
 
+bool Stereo::Core::RecipeStereoPlanner::get_is_last_draw_at_fixed_depth() const
+{
+    return m_is_last_draw_at_fixed_depth;
+}
+
 bool Stereo::Core::RecipeStereoPlanner::get_is_last_draw_eye_space() const
 {
     return m_is_last_draw_eye_space;
@@ -167,13 +177,17 @@ bool Stereo::Core::RecipeStereoPlanner::get_is_last_draw_part() const
 
 bool Stereo::Core::RecipeStereoPlanner::get_is_last_draw_pushed() const
 {
-    return (m_is_last_draw_pushed &&
-            m_is_overlay_pushed);
+    /* A fixed depth is where the recipe puts the draw, so the person's setting for the push does not apply to it. */
+    return (m_is_last_draw_at_fixed_depth ||
+            (m_is_last_draw_pushed &&
+             m_is_overlay_pushed) );
 }
 
 bool Stereo::Core::RecipeStereoPlanner::get_is_last_draw_side_reaching() const
 {
-    return m_is_last_draw_side_reaching;
+    /* A draw held at a fixed depth is a layer which moves sideways as a whole, so it is widened to leave no edge bare. */
+    return (m_is_last_draw_side_reaching  ||
+            m_is_last_draw_at_fixed_depth);
 }
 
 bool Stereo::Core::RecipeStereoPlanner::get_is_overlay_pushed() const
@@ -184,6 +198,11 @@ bool Stereo::Core::RecipeStereoPlanner::get_is_overlay_pushed() const
 bool Stereo::Core::RecipeStereoPlanner::get_measures_depth() const
 {
     return m_applier.get_comfort().measures_depth;
+}
+
+float Stereo::Core::RecipeStereoPlanner::get_last_draw_fixed_parallax() const
+{
+    return m_last_draw_fixed_parallax;
 }
 
 uint64_t Stereo::Core::RecipeStereoPlanner::get_n_unknown_draws() const
@@ -391,6 +410,17 @@ float Stereo::Core::RecipeStereoPlanner::get_eye_parallax(const float& in_origin
     }
 
     return result;
+}
+
+float Stereo::Core::RecipeStereoPlanner::plan_fixed_depth_shift(const Analysis::Recipe::Eye& in_eye,
+                                                                const float&                 in_picture_width_pixels,
+                                                                const float&                 in_parallax) const
+{
+    return PushShiftPlanner::plan_fixed_depth(m_applier,
+                                              in_eye,
+                                              in_parallax,
+                                              in_picture_width_pixels,
+                                              m_convergence_model.get_effective_eye_separation() );
 }
 
 float Stereo::Core::RecipeStereoPlanner::plan_follow_shift(const Analysis::Recipe::Eye& in_eye,

@@ -2,6 +2,7 @@
  *
  * This code is licensed under MIT license (see LICENSE.txt for details)
  */
+#include "analysis/api_dump_analysis/frontends/OpenGL/gl_matrix_math.h"
 #include "capture/api_dump_names/function_names.h"
 #include "common/api_function_argument.h"
 #include "gl_texture_parameter_cache.h"
@@ -384,6 +385,30 @@ end:
     return result;
 }
 
+bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::premultiply_view_matrix(const std::array<float, 16>& in_matrix,
+                                                                              std::array<float, 16>*       out_previous_matrix_ptr)
+{
+    constexpr unsigned int MODELVIEW_MATRIX = 0x0BA6;
+
+    bool result = false;
+
+    const auto get_floatv_func_ptr = reinterpret_cast<PFNGETFLOATVPROC>(get_proc_ptr("glGetFloatv") );
+
+    if (::wglGetCurrentContext() != nullptr &&
+        get_floatv_func_ptr      != nullptr)
+    {
+        get_floatv_func_ptr(MODELVIEW_MATRIX,
+                            out_previous_matrix_ptr->data() );
+
+        const auto product = Analysis::APIDumpAnalysis::Frontends::GLMatrixMath::multiply(in_matrix,
+                                                                                          *out_previous_matrix_ptr);
+
+        result = set_view_matrix(product);
+    }
+
+    return result;
+}
+
 bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::read_viewport(Analysis::APIDumpAnalysis::Viewport* out_viewport_ptr)
 {
     constexpr unsigned int VIEWPORT = 0x0BA2;
@@ -480,4 +505,35 @@ void Stereo::Replay::EngineDLL::StereoGLCallExecutor::set_n_executions(const uin
 void Stereo::Replay::EngineDLL::StereoGLCallExecutor::set_per_eye_predicate(const PerEyePredicate& in_predicate)
 {
     m_per_eye_predicate = in_predicate;
+}
+
+bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::set_view_matrix(const std::array<float, 16>& in_matrix)
+{
+    constexpr unsigned int MATRIX_MODE = 0x0BA0;
+    constexpr unsigned int MODELVIEW   = 0x1700;
+
+    int  matrix_mode = 0;
+    bool result      = false;
+
+    const auto get_integerv_func_ptr = reinterpret_cast<PFNGETINTEGERVPROC>(get_proc_ptr("glGetIntegerv") );
+    const auto load_matrix_func_ptr  = reinterpret_cast<PFNLOADMATRIXFPROC>(get_proc_ptr("glLoadMatrixf") );
+    const auto matrix_mode_func_ptr  = reinterpret_cast<PFNMATRIXMODEPROC> (get_proc_ptr("glMatrixMode") );
+
+    if (::wglGetCurrentContext() != nullptr &&
+        get_integerv_func_ptr    != nullptr &&
+        load_matrix_func_ptr     != nullptr &&
+        matrix_mode_func_ptr     != nullptr)
+    {
+        /* The program may have another matrix stack selected, which stays selected. */
+        get_integerv_func_ptr(MATRIX_MODE,
+                              &matrix_mode);
+
+        matrix_mode_func_ptr(MODELVIEW);
+        load_matrix_func_ptr(in_matrix.data() );
+        matrix_mode_func_ptr(static_cast<unsigned int>(matrix_mode) );
+
+        result = true;
+    }
+
+    return result;
 }

@@ -554,10 +554,12 @@ Stereo::ConverterDLL::GLEyeRenderer::EyePlan Stereo::ConverterDLL::GLEyeRenderer
     EyePlan    result;
     const bool is_last_draw_part = m_core_ptr->get_is_last_draw_part();
 
-    result.is_affected      = (in_draw_class == Analysis::Recipe::DrawClass::AFFECTED);
-    result.is_pushed        = in_is_pushed;
-    result.is_side_reaching = m_core_ptr->get_is_last_draw_side_reaching();
-    result.matrix_mode      = MODELVIEW;
+    result.is_affected       = (in_draw_class == Analysis::Recipe::DrawClass::AFFECTED);
+    result.fixed_parallax    = m_core_ptr->get_last_draw_fixed_parallax();
+    result.is_at_fixed_depth = m_core_ptr->get_is_last_draw_at_fixed_depth();
+    result.is_pushed         = in_is_pushed;
+    result.is_side_reaching  = m_core_ptr->get_is_last_draw_side_reaching();
+    result.matrix_mode       = MODELVIEW;
 
     /* The matrices come from the analysis, which follows the calls of the application; the driver is asked only if it does not have them. */
     result.has_tracked_matrices = (in_needs_matrices                       ||
@@ -702,6 +704,13 @@ Stereo::ConverterDLL::GLEyeRenderer::EyeSetup Stereo::ConverterDLL::GLEyeRendere
                                                                                   picture_width_pixels,
                                                                                   in_plan.layer_parallax);
 
+        if (in_plan.is_at_fixed_depth)
+        {
+            shift_pixels = m_core_ptr->plan_fixed_depth_shift(in_eye,
+                                                              picture_width_pixels,
+                                                              in_plan.fixed_parallax);
+        }
+        else
         if (in_plan.is_part)
         {
             /* A perspective projection has a -1 in the third column of its fourth row. */
@@ -716,7 +725,7 @@ Stereo::ConverterDLL::GLEyeRenderer::EyeSetup Stereo::ConverterDLL::GLEyeRendere
         const auto pushed_viewport = Stereo::Core::PushShiftPlanner::make_viewport(in_plan.saved_viewport.at(VIEWPORT_X),
                                                                                    in_plan.saved_viewport.at(VIEWPORT_WIDTH),
                                                                                    shift_pixels,
-                                                                                   (in_plan.is_part == false && in_plan.is_side_reaching) );
+                                                                                   ((in_plan.is_part == false || in_plan.is_at_fixed_depth) && in_plan.is_side_reaching) );
 
         result.has_viewport = true;
         result.viewport     = {pushed_viewport.x,

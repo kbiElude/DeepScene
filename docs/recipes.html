@@ -170,6 +170,7 @@
 <tr><td><code>frame_pacing</code></td><td>Optional. What the converter does when no program that shows the images keeps time, for every API: <code>mode</code> <code>hold_to_rate</code> (the default) holds the application to <code>frames_per_second</code> (1 to 1000, default 60), so that what it ties to time, such as its music, plays at the rate of a screen; <code>screen_only</code> leaves it free. A person can override it for a run with <code>APISTEREO_FRAME_RATE</code> or <code>APISTEREO_NO_FRAME_LIMIT</code>.</td></tr>
 <tr><td><code>rules</code></td><td>The rules for matrices (<a href="#format-rules">below</a>). Required; may be empty.</td></tr>
 <tr><td><code>affected</code>, <code>unaffected</code>, <code>skipped</code>, <code>pushed</code></td><td>Optional. The draws by name (<a href="#format-draws">Naming draws</a>).</td></tr>
+<tr><td><code>fixed_depth_draws</code></td><td>Optional. OpenGL: draws held at one depth in some scenes (<a href="#format-fixed-depth">Draws at a fixed depth</a>).</td></tr>
 <tr><td><code>comfort</code></td><td>Optional. <a href="#format-comfort">Comfort</a>.</td></tr>
 <tr><td><code>screen_parallax</code>, <code>view_anchor_shift</code></td><td>Optional. The eyes of a program without matrices: <a href="#format-pixels">vertices in pixels</a> and <a href="#format-opengl">the camera of an OpenGL program</a>.</td></tr>
 <tr><td><code>baked</code></td><td>Written by <code>RecipeBake</code> (<a href="#format-baked">below</a>).</td></tr>
@@ -213,6 +214,24 @@
 </svg>
 <figcaption>So <code>affected.draw_keys</code> can make one draw of an unaffected pass scene again, and a <code>pass_draws</code> entry beats a <code>draw_keys</code> entry. <code>skipped</code> and <code>pushed</code> are decided on their own: a skipped draw is not played at all.</figcaption>
 </figure>
+
+<h3 id="format-fixed-depth">Draws at a fixed depth</h3>
+<p>Some pictures have layers whose depth the program does not say: a backdrop painted over the whole view, a film grain, a glow behind the objects. <code>fixed_depth_draws</code> puts such draws at a depth that the author picks, in the scenes that the author names.</p>
+<pre><code>"fixed_depth_draws": [
+  { "signature": "0x...", "parallax": -0.013, "shapes": ["0x..."] }
+]</code></pre>
+<table>
+<tr><th>Field</th><th>Meaning</th></tr>
+<tr><td><code>signature</code></td><td>The signature key of the draws. It says how a draw is made (its state, textures and targets) and not how many vertices it has, so a draw whose size changes from frame to frame keeps it.</td></tr>
+<tr><td><code>shapes</code></td><td>The shape keys of the frames in which the entry applies. At least one. The same signature may draw something else in another scene.</td></tr>
+<tr><td><code>parallax</code></td><td>The distance between the two pictures of the draws, as a part of the width of the picture (-1 to 1): above 0 in front of the screen, below 0 behind it, 0 on it. <code>comfort.max_near_parallax</code> and <code>comfort.max_far_parallax</code> limit it.</td></tr>
+</table>
+<p>A listed draw is made once for both eyes, whatever the other sections say about it (a skipped draw stays skipped), and its picture is moved sideways and widened so that no edge is left bare. The setting for the push of the VR player does not apply to it. Nothing is moved while the eyes are not apart.</p>
+<ul>
+  <li>The replay takes the shift of the eye off the camera for such a draw, if the camera has it (<a href="replay.html#two-eyes-decision">Replay</a>).</li>
+  <li>A converter that plays the program as it runs knows the shape of the frame before, so an entry takes effect one frame after its scene begins, and lasts one frame after it ends.</li>
+  <li>Only OpenGL draws can be listed. A Direct3D program whose recipe lists one that is drawn is stopped, with the reason.</li>
+</ul>
 
 <h3 id="format-comfort">Comfort</h3>
 <p>The <code>comfort</code> section says how much the eyes can be asked to do. Without it, no scene has a limit. All parallax numbers are parts of the width of the picture. <a href="stereo.html#convergence">Stereo</a> explains how they are used.</p>

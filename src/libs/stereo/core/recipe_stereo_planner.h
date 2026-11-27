@@ -60,11 +60,13 @@ namespace Stereo
             float                        get_effective_eye_separation      () const;
             float                        get_eye_separation                () const;
             float                        get_ipd_scale                     () const;
+            bool                         get_is_last_draw_at_fixed_depth   () const;
             bool                         get_is_last_draw_eye_space        () const;
             bool                         get_is_last_draw_part             () const;
             bool                         get_is_last_draw_pushed           () const;
             bool                         get_is_last_draw_side_reaching    () const;
             bool                         get_is_overlay_pushed             () const;
+            float                        get_last_draw_fixed_parallax      () const;
             uint64_t                     get_n_unknown_draws               () const;
             uint64_t                     get_n_unknown_frames              () const;
 
@@ -182,6 +184,13 @@ namespace Stereo
                                   const float&                 in_picture_width_pixels,
                                   const bool&                  in_is_moved_by_eyes) const;
 
+            /* Returns the shift in pixels, for the eye, of a draw held at the fixed depth in_parallax (see get_last_draw_fixed_parallax() and
+             * PushShiftPlanner::plan_fixed_depth()) with the current eye separation.
+             */
+            float plan_fixed_depth_shift(const Analysis::Recipe::Eye& in_eye,
+                                         const float&                 in_picture_width_pixels,
+                                         const float&                 in_parallax) const;
+
             /* The same, for a draw the eyes already move apart by in_layer_parallax (picture-width fraction; see get_eye_parallax()). */
             float plan_push_shift_with_layer(const Analysis::Recipe::Eye& in_eye,
                                              const float&                 in_picture_width_pixels,
@@ -250,6 +259,7 @@ namespace Stereo
             ConvergenceModel                m_convergence_model;
             FailFunc                        m_fail_func;
             float                           m_frame_interval_seconds;     /* the duration of the last completed frame                       */
+            bool                            m_is_last_draw_at_fixed_depth; /* the recipe holds the last classified draw at a fixed depth   */
             bool                            m_is_last_draw_covering;      /* the last classified draw covers the whole view                 */
             bool                            m_is_last_draw_eye_space;     /* the recipe says its vertices are in eye space                  */
             bool                            m_is_last_draw_part;          /* the last classified draw is a part that protrudes              */
@@ -258,6 +268,7 @@ namespace Stereo
             bool                            m_is_overlay_pushed;          /* the person asks for the overlay to be pushed                   */
             Analysis::Recipe::DrawClass     m_last_draw_class;            /* class of the last classified draw                              */
             uint64_t                        m_last_draw_cover_key;        /* cover key of the last classified draw                          */
+            float                           m_last_draw_fixed_parallax;   /* used if m_is_last_draw_at_fixed_depth                         */
             MatrixSlots                     m_matrix_slots;
             uint64_t                        m_n_unknown_draws;
             uint64_t                        m_n_unknown_frames;

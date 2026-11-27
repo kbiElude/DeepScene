@@ -2006,3 +2006,66 @@ TEST_F(RecipeLoaderTest, TheComfortOfTheRecipeSaysHowMuchOfMoreStrengthRaisesThe
                                    ""),
                    "comfort.limits_follow_strength");
 }
+
+TEST_F(RecipeLoaderTest, DrawsHeldAtAFixedDepthAreReadAndWhatIsWrongInThemIsRefused)
+{
+    const std::string shapes    = "\"shapes\": [\"0x0000000000000007\"]";
+    const std::string signature = "\"signature\": \"0x0000000000000003\"";
+
+    const auto make_text_func = [](const std::string& in_entries)
+    {
+        return get_recipe_text("\"fixed_depth_draws\": [" + in_entries + "],",
+                               "");
+    };
+
+    std::string              error;
+    Analysis::Recipe::Recipe recipe;
+    const std::string        text = make_text_func("{" + signature + ", " + shapes + ", \"parallax\": -0.01}");
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(text,
+                                                      &recipe,
+                                                      &error) ) << error;
+    ASSERT_EQ(recipe.fixed_depth_draw_vec.size(),
+              1u);
+    EXPECT_FLOAT_EQ(recipe.fixed_depth_draw_vec.at(0).parallax,
+                    -0.01f);
+    EXPECT_EQ(recipe.fixed_depth_draw_vec.at(0).signature_key,
+              3u);
+    EXPECT_EQ(recipe.fixed_depth_draw_vec.at(0).shape_key_vec,
+              std::vector<uint64_t>{7});
+
+    expect_refused(make_text_func("{" + signature + ", " + shapes + "}"),
+                   "all needed");
+    expect_refused(make_text_func("{" + signature + ", \"shapes\": [], \"parallax\": 0}"),
+                   "shapes");
+    expect_refused(make_text_func("{" + signature + ", " + shapes + ", \"parallax\": 2}"),
+                   "parallax");
+    expect_refused(make_text_func("{" + signature + ", " + shapes + ", \"parallax\": 0},"
+                                  "{" + signature + ", " + shapes + ", \"parallax\": 0.01}"),
+                   "already");
+}
+
+TEST_F(RecipeLoaderTest, TheWeCellRecipeOfTheRepositoryHoldsTheLayersAtFixedDepthsFromTheFadeInThroughTheCellsScene)
+{
+    /* The fade-in shows the backdrop of the cells scene, so a layer held in one of them only would jump when the other begins. */
+    const std::vector<uint64_t> expected_shape_key_vec = {0xdf301bc82a405b57ULL, 0x066e45493761c521ULL};
+
+    std::string              error;
+    Analysis::Recipe::Recipe recipe;
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::load(std::string(DEMOVRPLAYER_APPS_DIR) + "/recipes/we_cell.json",
+                                                     &recipe,
+                                                     &error) ) << error;
+    ASSERT_EQ(recipe.fixed_depth_draw_vec.size(),
+              4u);
+
+    for (const auto& draw : recipe.fixed_depth_draw_vec)
+    {
+        EXPECT_EQ(draw.shape_key_vec,
+                  expected_shape_key_vec);
+
+        /* Behind the screen, as far as the recipe allows, or on it. */
+        EXPECT_TRUE(draw.parallax ==  0.0f ||
+                    draw.parallax == -recipe.comfort.max_far_parallax);
+    }
+}

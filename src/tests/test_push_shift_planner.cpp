@@ -242,3 +242,51 @@ TEST(PushShiftPlanner, ADrawThatTheEyesMoveByItsDepthIsGivenWhatIsLeftAfterThePa
                                                                                                                               0.0f),
                                                                     640.0f) );
 }
+
+TEST(PushShiftPlanner, ADrawBehindTheScreenGoesToTheLeftInTheLeftPictureAndToTheRightInTheRightOne)
+{
+    const Analysis::Recipe::RecipeApplier applier(make_recipe(0.0f,
+                                                              0.0f) );
+
+    EXPECT_FLOAT_EQ(Stereo::Core::PushShiftPlanner::plan_fixed_depth(applier,
+                                                                     Analysis::Recipe::Eye::LEFT,
+                                                                     -0.01f,
+                                                                     640.0f,
+                                                                     8.0f),
+                    -3.2f);
+    EXPECT_FLOAT_EQ(Stereo::Core::PushShiftPlanner::plan_fixed_depth(applier,
+                                                                     Analysis::Recipe::Eye::RIGHT,
+                                                                     -0.01f,
+                                                                     640.0f,
+                                                                     8.0f),
+                    3.2f);
+}
+
+TEST(PushShiftPlanner, AFixedDepthStaysWithinTheLimitsOfTheRecipeAndIsNothingWhileTheEyesAreNotApart)
+{
+    Analysis::Recipe::Recipe recipe;
+
+    recipe.comfort.max_far_parallax  = 0.01f;
+    recipe.comfort.max_near_parallax = 0.02f;
+
+    const Analysis::Recipe::RecipeApplier applier(recipe);
+
+    EXPECT_FLOAT_EQ(Stereo::Core::PushShiftPlanner::plan_fixed_depth(applier,
+                                                                     Analysis::Recipe::Eye::LEFT,
+                                                                     -0.5f,
+                                                                     640.0f,
+                                                                     8.0f),
+                    -3.2f);
+    EXPECT_FLOAT_EQ(Stereo::Core::PushShiftPlanner::plan_fixed_depth(applier,
+                                                                     Analysis::Recipe::Eye::LEFT,
+                                                                     0.5f,
+                                                                     640.0f,
+                                                                     8.0f),
+                    6.4f);
+    EXPECT_FLOAT_EQ(Stereo::Core::PushShiftPlanner::plan_fixed_depth(applier,
+                                                                     Analysis::Recipe::Eye::LEFT,
+                                                                     -0.01f,
+                                                                     640.0f,
+                                                                     0.0f),
+                    0.0f);
+}

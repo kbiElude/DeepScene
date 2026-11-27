@@ -130,9 +130,11 @@ namespace Stereo
             /* What the draw of one block needs of the application's state at the moment the block ends, for either eye (see make_eye_plan()). */
             struct EyePlan
             {
+                float                 fixed_parallax      = 0.0f;
                 bool                  has_read_matrix     = false;
                 bool                  has_tracked_matrices = false;
                 bool                  is_affected         = false;
+                bool                  is_at_fixed_depth   = false;
                 bool                  is_part             = false;
                 bool                  is_pushed           = false;
                 bool                  is_side_reaching    = false;

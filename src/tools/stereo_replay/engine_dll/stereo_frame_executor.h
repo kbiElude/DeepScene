@@ -171,6 +171,13 @@ namespace Stereo
                 bool read_back_buffer (std::vector<uint8_t>*                            out_pixel_u8_vec_ptr,
                                        FrameImage*                                      out_image_ptr);
                 bool read_next_call   (const Capture::APIDumpLoader::DumpedAPICall**    out_call_ptr_ptr);
+                /* For a draw held at a fixed depth whose camera begins with a call that loads the shift of the eye: takes the shift off the
+                 * view matrix for this draw, and keeps the matrix to put back after it. Returns false if no executor can.
+                 */
+                bool remove_eye_shift (const Analysis::APIDumpAnalysis::DrawInstance&   in_draw,
+                                       const Analysis::Recipe::Eye&                     in_eye);
+                /* Puts back the view matrix that remove_eye_shift() kept for the draw made by the call; true also if it kept none. */
+                bool restore_view_matrix(const uint64_t&                                in_draw_call_index);
                 void set_executors_eye(const Analysis::Recipe::Eye&                     in_eye);
 
                 /* See IEyeExecutor::set_n_executions. */
@@ -194,6 +201,7 @@ namespace Stereo
                 std::unique_ptr<Analysis::Recipe::RecipeApplier>                       m_recipe_applier_ptr;
                 std::unique_ptr<FrameRewriter>                                         m_rewriter_ptr;
                 std::map<uint64_t, Analysis::APIDumpAnalysis::Viewport>                m_saved_viewport_by_draw_call_map; /* current frame: own call of a pushed draw -> the viewport put back after it */
+                std::map<uint64_t, std::array<float, 16> >                             m_saved_view_matrix_by_draw_call_map; /* current frame: own call of a draw whose eye shift was taken off -> the view matrix put back after it */
                 std::unique_ptr<Analysis::APIDumpAnalysis::Frontends::AnalysisSession> m_session_ptr;
                 uint64_t                                                               m_truncate_after_call; /* current frame: later calls are left out; UINT64_MAX: no cut */
                 std::vector<std::pair<uint64_t, uint64_t> >                            m_skipped_call_range_vec; /* current frame: (first, last) call ranges, in call order */

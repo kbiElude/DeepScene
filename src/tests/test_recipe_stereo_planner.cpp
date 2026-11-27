@@ -1702,3 +1702,36 @@ TEST_F(StereoCoreTest, MoreStrengthRaisesTheLimitOfASceneOnlyWhenTheRecipeSaysSo
                                         : 0.5f);
     }
 }
+
+TEST_F(StereoCoreTest, ADrawIsHeldAtItsFixedDepthOnceItsSceneIsKnownWhetherOrNotThePersonWantsThePush)
+{
+    Stereo::Core::RecipeStereoPlanner core(make_recipe("\"fixed_depth_draws\": [{\"signature\": \"0x0000000000000001\", \"shapes\": [\"0x0000000000000007\"], \"parallax\": -0.01}], " +
+                                                       get_baked_text(""),
+                                                       get_view_rule_text() ),
+                                           Stereo::Core::FailFunc() );
+
+    core.set_eye_separation   (0.5f);
+    core.set_is_overlay_pushed(false);
+
+    EXPECT_EQ(core.classify_draw(1, 0),
+              Analysis::Recipe::DrawClass::AFFECTED);
+    EXPECT_FALSE(core.get_is_last_draw_at_fixed_depth() );
+
+    core.on_frame_completed(7);
+
+    EXPECT_EQ(core.classify_draw(1, 0),
+              Analysis::Recipe::DrawClass::UNAFFECTED);
+    EXPECT_TRUE    (core.get_is_last_draw_at_fixed_depth() );
+    EXPECT_TRUE    (core.get_is_last_draw_pushed        () );
+    EXPECT_TRUE    (core.get_is_last_draw_side_reaching () );
+    EXPECT_FLOAT_EQ(core.plan_fixed_depth_shift(Analysis::Recipe::Eye::LEFT,
+                                                640.0f,
+                                                core.get_last_draw_fixed_parallax() ),
+                    -3.2f);
+
+    core.on_frame_completed(8);
+    core.classify_draw     (1, 0);
+
+    EXPECT_FALSE(core.get_is_last_draw_at_fixed_depth() );
+    EXPECT_FALSE(core.get_is_last_draw_pushed        () );
+}

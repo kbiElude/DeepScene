@@ -47,7 +47,8 @@ namespace Analysis
              * With a pass (DrawQuery::has_pass) the draw is named by pass and structure (see is_draw_skipped(), is_draw_affected(),
              * is_draw_pushed()); without one by signature and view matrix (see classify_draw(), is_signature_pushed()). Then the cover
              * key applies: a baked flat layer or a draw pushed by cover key is left alone, and the latter is pushed. A caller that cannot
-             * leave a draw alone sets DrawQuery::is_cover_hold_waived; the waiver does not apply to a baked flat layer.
+             * leave a draw alone sets DrawQuery::is_cover_hold_waived; the waiver does not apply to a baked flat layer. Last, a draw that
+             * is held at a fixed depth (see find_fixed_depth_draw_ptr()) and is not skipped is left alone and pushed by that parallax.
              */
             Analysis::Recipe::DrawDecision decide_draw(const Analysis::Recipe::DrawQuery& in_query) const;
 
@@ -95,6 +96,12 @@ namespace Analysis
 
             /* Whether the recipe has the right eye drawn once for a run of the calls, after the left eye (see Recipe::renders_left_then_right_eye). */
             bool get_renders_left_then_right_eye() const;
+
+            /* Returns the entry that holds draws of the signature at a fixed depth in frames of the shape (see Recipe::fixed_depth_draw_vec),
+             * or nullptr if none does.
+             */
+            const FixedDepthDraw* find_fixed_depth_draw_ptr(const uint64_t& in_signature_key,
+                                                            const uint64_t& in_shape_key) const;
 
             /* Returns what the recipe says about the scene (see Comfort::scene_override_vec), or nullptr if it says nothing. */
             const SceneComfort* find_scene_comfort_ptr(const uint64_t& in_shape_key) const;

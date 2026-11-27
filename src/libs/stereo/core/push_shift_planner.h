@@ -37,6 +37,17 @@ namespace Stereo
                                                    const float& in_eye_separation,
                                                    const float& in_separation_limit);
 
+            /* Returns the shift in pixels, positive to the right, of a draw held at a fixed depth (see Analysis::Recipe::FixedDepthDraw). The
+             * two pictures of the draw are in_parallax of the picture width apart (above 0 in front of the screen, below 0 behind it), limited
+             * to Comfort::max_near_parallax and Comfort::max_far_parallax where the recipe sets them. It is 0 if the eyes are not apart
+             * (in_eye_separation not above 0) or the picture width is not above 0.
+             */
+            static float plan_fixed_depth(const Analysis::Recipe::RecipeApplier& in_applier,
+                                          const Analysis::Recipe::Eye&           in_eye,
+                                          const float&                           in_parallax,
+                                          const float&                           in_picture_width_pixels,
+                                          const float&                           in_eye_separation);
+
             /* Returns the viewport of a draw pushed by in_shift_pixels (positive to the right, truncated toward zero to whole pixels). A
              * side-reaching overlay is widened by the shift on each side, so that no edge is left bare.
              */
