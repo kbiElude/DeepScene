@@ -101,9 +101,10 @@ void Stereo::OpenGL::GLRenderTargetOperations::read_depth(const GLRenderTargetFu
                                                           const uint32_t&                in_height,
                                                           float*                         out_depth_ptr)
 {
-    constexpr GLenum PACK_ALIGNMENT = 0x0D05;
+    constexpr GLint  DEFAULT_PACK_ALIGNMENT = 4;
+    constexpr GLenum PACK_ALIGNMENT         = 0x0D05;
 
-    GLint saved_alignment = 4;
+    GLint saved_alignment = DEFAULT_PACK_ALIGNMENT;
 
     in_functions.get_integerv_func_ptr(PACK_ALIGNMENT,
                                       &saved_alignment);

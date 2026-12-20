@@ -381,8 +381,16 @@ bool Stereo::ConverterDLL::GLResolutionScaler::on_pre(const APIInterceptor::APIF
         case APIInterceptor::APIFUNCTION_GL_GLTEXIMAGE2D:
         case APIInterceptor::APIFUNCTION_GL_GLTEXSUBIMAGE2D:
         {
-            constexpr uint32_t N_TEX_IMAGE_ARGUMENTS = 9;
-            constexpr uint32_t PIXELS_ARGUMENT       = 8;
+            constexpr uint32_t ARGUMENT_BORDER          = 5;
+            constexpr uint32_t ARGUMENT_FORMAT          = 6;
+            constexpr uint32_t ARGUMENT_HEIGHT          = 4;
+            constexpr uint32_t ARGUMENT_INTERNAL_FORMAT = 2;
+            constexpr uint32_t ARGUMENT_LEVEL           = 1;
+            constexpr uint32_t ARGUMENT_TYPE            = 7;
+            constexpr uint32_t ARGUMENT_WIDTH           = 3;
+            constexpr uint32_t N_LOGGED_TEXTURES_MAX    = 12;
+            constexpr uint32_t N_TEX_IMAGE_ARGUMENTS    = 9;
+            constexpr uint32_t PIXELS_ARGUMENT          = 8;
 
             const bool is_scaled_destination = is_scaled_texture(in_bound_texture);
 
@@ -425,8 +433,8 @@ bool Stereo::ConverterDLL::GLResolutionScaler::on_pre(const APIInterceptor::APIF
                         is_zero_storage = has_default_unpack_origin();
                     }
 
-                    std::array<int32_t, 9> value_array = {};
-                    bool                   is_read     = true;
+                    std::array<int32_t, N_TEX_IMAGE_ARGUMENTS> value_array = {};
+                    bool                                       is_read     = true;
 
                     for (uint32_t n_argument = 1;
                                   n_argument < PIXELS_ARGUMENT;
@@ -436,9 +444,9 @@ bool Stereo::ConverterDLL::GLResolutionScaler::on_pre(const APIInterceptor::APIF
                                                               &value_array.at(n_argument) );
                     }
 
-                    const bool is_size_read = (is_read                &&
-                                               value_array.at(3) >= 0 &&
-                                               value_array.at(4) >= 0);
+                    const bool is_size_read = (is_read                                &&
+                                               value_array.at(ARGUMENT_WIDTH)  >= 0   &&
+                                               value_array.at(ARGUMENT_HEIGHT) >= 0);
 
                     if (is_zero_storage)
                     {
@@ -448,15 +456,15 @@ bool Stereo::ConverterDLL::GLResolutionScaler::on_pre(const APIInterceptor::APIF
                         if (is_size_read &&
                             in_bound_texture != 0)
                         {
-                            auto& level = m_zero_storage_map[in_bound_texture][value_array.at(1)];
+                            auto& level = m_zero_storage_map[in_bound_texture][value_array.at(ARGUMENT_LEVEL)];
 
-                            level.border          = value_array.at(5);
-                            level.format          = static_cast<uint32_t>(value_array.at(6) );
-                            level.height          = value_array.at(4);
-                            level.internal_format = value_array.at(2);
+                            level.border          = value_array.at(ARGUMENT_BORDER);
+                            level.format          = static_cast<uint32_t>(value_array.at(ARGUMENT_FORMAT) );
+                            level.height          = value_array.at(ARGUMENT_HEIGHT);
+                            level.internal_format = value_array.at(ARGUMENT_INTERNAL_FORMAT);
                             level.n_bytes         = n_zero_bytes;
-                            level.type            = static_cast<uint32_t>(value_array.at(7) );
-                            level.width           = value_array.at(3);
+                            level.type            = static_cast<uint32_t>(value_array.at(ARGUMENT_TYPE) );
+                            level.width           = value_array.at(ARGUMENT_WIDTH);
 
                             m_scaled_texture_set.erase(in_bound_texture);
                         }
@@ -468,20 +476,20 @@ bool Stereo::ConverterDLL::GLResolutionScaler::on_pre(const APIInterceptor::APIF
                         if (is_size_read)
                         {
                             const OwnCallScope own_call_scope;
-                            const uint32_t     width  = m_policy.scale_extent(static_cast<uint32_t>(value_array.at(3) ) );
-                            const uint32_t     height = m_policy.scale_extent(static_cast<uint32_t>(value_array.at(4) ) );
+                            const uint32_t     width  = m_policy.scale_extent(static_cast<uint32_t>(value_array.at(ARGUMENT_WIDTH) ) );
+                            const uint32_t     height = m_policy.scale_extent(static_cast<uint32_t>(value_array.at(ARGUMENT_HEIGHT) ) );
 
                             require_texture_extents(width,
                                                     height);
 
                             GLDriverFunctions::get().tex_image_2d_func_ptr(target,
-                                                                           value_array.at(1),
-                                                                           value_array.at(2),
+                                                                           value_array.at(ARGUMENT_LEVEL),
+                                                                           value_array.at(ARGUMENT_INTERNAL_FORMAT),
                                                                            static_cast<GLsizei>(width),
                                                                            static_cast<GLsizei>(height),
-                                                                           value_array.at(5),
-                                                                           static_cast<GLenum>(value_array.at(6) ),
-                                                                           static_cast<GLenum>(value_array.at(7) ),
+                                                                           value_array.at(ARGUMENT_BORDER),
+                                                                           static_cast<GLenum>(value_array.at(ARGUMENT_FORMAT) ),
+                                                                           static_cast<GLenum>(value_array.at(ARGUMENT_TYPE) ),
                                                                            nullptr);
 
                             m_zero_storage_map.erase(in_bound_texture);
@@ -491,18 +499,18 @@ bool Stereo::ConverterDLL::GLResolutionScaler::on_pre(const APIInterceptor::APIF
                                 m_scaled_texture_set.insert(in_bound_texture);
                             }
 
-                            if (m_scaled_texture_set.size() <= 12)
+                            if (m_scaled_texture_set.size() <= N_LOGGED_TEXTURES_MAX)
                             {
-                                m_log_func("The texture "                              +
-                                           std::to_string(in_bound_texture)            +
-                                           " (storage without pixels) is made "        +
-                                           std::to_string(width)                       +
-                                           " x "                                       +
-                                           std::to_string(height)                      +
-                                           " instead of "                              +
-                                           std::to_string(value_array.at(3) )          +
-                                           " x "                                       +
-                                           std::to_string(value_array.at(4) ) );
+                                m_log_func("The texture "                                   +
+                                           std::to_string(in_bound_texture)                 +
+                                           " (storage without pixels) is made "             +
+                                           std::to_string(width)                            +
+                                           " x "                                            +
+                                           std::to_string(height)                           +
+                                           " instead of "                                   +
+                                           std::to_string(value_array.at(ARGUMENT_WIDTH) )  +
+                                           " x "                                            +
+                                           std::to_string(value_array.at(ARGUMENT_HEIGHT) ) );
                             }
 
                             result = true;

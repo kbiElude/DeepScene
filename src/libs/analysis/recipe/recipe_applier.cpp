@@ -574,8 +574,8 @@ Analysis::Recipe::UnknownFramePolicy Analysis::Recipe::RecipeApplier::get_unknow
 Analysis::Recipe::ViewAnchorDepth Analysis::Recipe::RecipeApplier::get_view_anchor_depth(const float&    in_eye_separation,
                                                                                          const uint64_t& in_shape_key) const
 {
-    const float scene_limit    = get_scene_max_separation(in_shape_key);
     const float scene_distance = get_scene_convergence_distance(in_shape_key);
+    const float scene_limit    = get_scene_max_separation(in_shape_key);
 
     ViewAnchorDepth result;
 

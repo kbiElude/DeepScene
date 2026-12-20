@@ -1488,8 +1488,8 @@ float Stereo::Replay::EngineDLL::StereoFrameExecutor::get_push_shift_pixels(cons
                                                                             const Analysis::Recipe::Eye&                     in_eye,
                                                                             const float&                                     in_viewport_width) const
 {
-    float           result = 0.0f;
     const DrawDepth depth  = get_draw_depth(in_frame.shape_key);
+    float           result = 0.0f;
 
     if (in_decision.is_at_fixed_depth)
     {

@@ -5,6 +5,11 @@
 #include "stereo/core/pass_depth_measurer.h"
 #include "analysis/api_dump_analysis/draw_measurer.h"
 
+/* Where a projection matrix (column-major, as OpenGL has it) keeps what the depth of a draw is measured with. */
+constexpr size_t PROJECTION_X_SCALE_INDEX = 0;
+constexpr size_t PROJECTION_Z_SCALE_INDEX = 10;
+constexpr size_t PROJECTION_Z_SHIFT_INDEX = 14;
+
 Stereo::Core::PassDepthMeasurer::PassDepthMeasurer(const bool&  in_is_measuring,
                                                    const float& in_near_fraction)
     :m_has_perspective_draws(false),
@@ -19,9 +24,9 @@ Stereo::Core::PassDepthMeasurer::PassDepthMeasurer(const bool&  in_is_measuring,
 void Stereo::Core::PassDepthMeasurer::add_pending(const uint32_t& in_slot)
 {
     m_ledger.add_pending(in_slot,
-                         m_projection_f32mat.at(0),
-                         m_projection_f32mat.at(10),
-                         m_projection_f32mat.at(14) );
+                         m_projection_f32mat.at(PROJECTION_X_SCALE_INDEX),
+                         m_projection_f32mat.at(PROJECTION_Z_SCALE_INDEX),
+                         m_projection_f32mat.at(PROJECTION_Z_SHIFT_INDEX) );
 }
 
 void Stereo::Core::PassDepthMeasurer::add_result(const PendingDepthRead& in_read,
@@ -45,13 +50,13 @@ void Stereo::Core::PassDepthMeasurer::add_result_now(const float*  in_depth_ptr,
 {
     const auto range = measure(in_depth_ptr,
                                in_n_depths,
-                               m_projection_f32mat.at(10),
-                               m_projection_f32mat.at(14) );
+                               m_projection_f32mat.at(PROJECTION_Z_SCALE_INDEX),
+                               m_projection_f32mat.at(PROJECTION_Z_SHIFT_INDEX) );
 
     if (range.has_depth)
     {
         m_ledger.add_result_now(range,
-                                m_projection_f32mat.at(0) );
+                                m_projection_f32mat.at(PROJECTION_X_SCALE_INDEX) );
     }
 }
 

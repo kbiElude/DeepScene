@@ -40,11 +40,11 @@ Stereo::Transport::FrameChannel* Stereo::ConverterDLL::HostMemoryExporterBase::g
 
 float Stereo::ConverterDLL::HostMemoryExporterBase::get_held_frame_rate(const bool& in_is_paced_by_screen) const
 {
+    const float ceiling                    = m_frame_pacing.max_frames_per_second;
     const bool  is_held_for_want_of_screen = (in_is_paced_by_screen == false &&
                                               m_frame_pacing.mode   == Analysis::Recipe::FramePacingMode::HOLD_TO_RATE);
-    const float ceiling                     = m_frame_pacing.max_frames_per_second;
-    float       result                      = (is_held_for_want_of_screen) ? m_frame_pacing.frames_per_second
-                                                                           : 0.0f;
+    float       result                     = (is_held_for_want_of_screen) ? m_frame_pacing.frames_per_second
+                                                                          : 0.0f;
 
     if (ceiling >  0.0f    &&
         (result == 0.0f    ||
