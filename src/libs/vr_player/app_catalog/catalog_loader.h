@@ -78,6 +78,10 @@ namespace VRPlayer
                                                   const std::string&                   in_install_directory,
                                                   VRPlayer::AppInstaller::InstallSpec* out_spec_ptr,
                                                   std::string*                         out_error_ptr);
+            static bool        parse_eye_aspect  (const Utils::Json::JsonValue&        in_aspect,
+                                                  const std::string&                   in_path,
+                                                  EyeAspect*                           out_aspect_ptr,
+                                                  std::string*                         out_error_ptr);
             static bool        parse_number      (const Utils::Json::JsonValue&        in_object,
                                                   const std::string&                   in_key,
                                                   const std::string&                   in_path,

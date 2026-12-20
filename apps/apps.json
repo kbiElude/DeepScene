@@ -26,6 +26,7 @@
       "recipe": "recipes/kasparov.json",
       "thumbnail": "https://content.pouet.net/files/screenshots/00000/00000374.jpg",
       "executable": "kasparov/kasparov.exe",
+      "eye_aspect": { "width": 4, "height": 3 },
       "download": {
         "urls": [
           "https://archive.scene.org/pub/demos/groups/elitegroup/e_kasp22.zip",

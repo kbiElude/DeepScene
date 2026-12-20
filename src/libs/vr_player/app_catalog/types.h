@@ -26,10 +26,20 @@ namespace VRPlayer
             uint32_t no_frames_n_seconds = 0;
         };
 
+        /* The shape of the picture of an application, as a ratio of whole numbers (4 to 3). Both are 0 for an application whose picture has no shape that the catalog
+         * says. The eye is then rendered at the size that was chosen, and the picture is centered in it with black around it.
+         */
+        struct EyeAspect
+        {
+            uint32_t height = 0;
+            uint32_t width  = 0;
+        };
+
         struct AppEntry
         {
             std::string                         arguments;                  /* command line arguments of the application                                        */
             std::string                         description;                /* from the target of the recipe                                                    */
+            EyeAspect                           eye_aspect;                 /* see EyeAspect                                                                    */
             std::string                         executable_path;            /* absolute                                                                         */
             std::string                         id;                         /* in the catalog; letters, digits, '-' and '_'                                     */
             VRPlayer::AppInstaller::InstallSpec install_spec;               /* where to download it, if the catalog says so; empty otherwise                    */

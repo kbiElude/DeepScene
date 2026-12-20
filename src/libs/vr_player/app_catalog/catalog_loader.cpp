@@ -269,6 +269,7 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_app(const Utils::Json::JsonValue
         const std::string* unknown_key_ptr = in_app.find_unknown_key_ptr({"arguments",
                                                                           "download",
                                                                           "executable",
+                                                                          "eye_aspect",
                                                                           "id",
                                                                           "launch_button",
                                                                           "recipe",
@@ -427,6 +428,21 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_app(const Utils::Json::JsonValue
                                         in_path + ".terminate_when_stalled",
                                        &out_app_ptr->stall_termination,
                                         out_error_ptr) == false)
+            {
+                goto end;
+            }
+        }
+    }
+
+    {
+        const auto* aspect_ptr = in_app.find_ptr("eye_aspect");
+
+        if (aspect_ptr != nullptr)
+        {
+            if (parse_eye_aspect(*aspect_ptr,
+                                 in_path + ".eye_aspect",
+                                &out_app_ptr->eye_aspect,
+                                 out_error_ptr) == false)
             {
                 goto end;
             }
@@ -650,6 +666,73 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_download(const Utils::Json::Json
     }
 
     result = true;
+
+end:
+    return result;
+}
+
+bool VRPlayer::AppCatalog::CatalogLoader::parse_eye_aspect(const Utils::Json::JsonValue& in_aspect,
+                                                           const std::string&            in_path,
+                                                           EyeAspect*                    out_aspect_ptr,
+                                                           std::string*                  out_error_ptr)
+{
+    constexpr double N_RATIO_MAX = 100.0;
+
+    bool result = false;
+
+    if (in_aspect.type != Utils::Json::JsonValueType::OBJECT)
+    {
+        *out_error_ptr = in_path                +
+                         ": expected an object";
+
+        goto end;
+    }
+
+    {
+        const std::string* unknown_key_ptr = in_aspect.find_unknown_key_ptr({"height",
+                                                                             "width"});
+
+        if (unknown_key_ptr != nullptr)
+        {
+            *out_error_ptr = in_path              +
+                             ": unknown field \"" +
+                             *unknown_key_ptr     +
+                             "\"";
+
+            goto end;
+        }
+    }
+
+    result = true;
+
+    for (const auto& field : {std::make_pair("height",
+                                             &out_aspect_ptr->height),
+                              std::make_pair("width",
+                                             &out_aspect_ptr->width)})
+    {
+        if (result)
+        {
+            const auto* value_ptr = in_aspect.find_ptr(field.first);
+
+            if (value_ptr               == nullptr                                                            ||
+                value_ptr->type         != Utils::Json::JsonValueType::NUMBER                                 ||
+                value_ptr->number_value <  1.0                                                                ||
+                value_ptr->number_value >  N_RATIO_MAX                                                        ||
+                value_ptr->number_value != static_cast<double>(static_cast<uint32_t>(value_ptr->number_value) ) )
+            {
+                *out_error_ptr = in_path                                 +
+                                 "."                                     +
+                                 field.first                             +
+                                 ": expected a whole number, from 1 to 100";
+
+                result = false;
+            }
+            else
+            {
+                *field.second = static_cast<uint32_t>(value_ptr->number_value);
+            }
+        }
+    }
 
 end:
     return result;

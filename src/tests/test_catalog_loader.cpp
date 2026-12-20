@@ -568,6 +568,37 @@ TEST_F(CatalogLoaderTest, TheApplicationsAreListedByNameWhateverTheOrderOfTheFil
               "a_app");
 }
 
+TEST_F(CatalogLoaderTest, TheCatalogCanGiveTheShapeOfThePictureOfAnApplication)
+{
+    ASSERT_TRUE(parse(get_text(", \"eye_aspect\": {\"width\": 4, \"height\": 3}") ) ) << m_error;
+
+    EXPECT_EQ(m_catalog.app_vec.at(0).eye_aspect.width,
+              4u);
+    EXPECT_EQ(m_catalog.app_vec.at(0).eye_aspect.height,
+              3u);
+
+    ASSERT_TRUE(parse(get_text("") ) ) << m_error;
+
+    EXPECT_EQ(m_catalog.app_vec.at(0).eye_aspect.width,
+              0u);
+}
+
+TEST_F(CatalogLoaderTest, AShapeThatLacksARatioOrHasAWrongOneIsRefused)
+{
+    for (const char* value_ptr : {"4",
+                                  "{}",
+                                  "{\"width\": 4}",
+                                  "{\"width\": 0, \"height\": 3}",
+                                  "{\"width\": 4, \"height\": 1.5}",
+                                  "{\"width\": 4, \"height\": 300}",
+                                  "{\"width\": 4, \"height\": 3, \"depth\": 1}"})
+    {
+        EXPECT_FALSE(parse(get_text(std::string(", \"eye_aspect\": ") + value_ptr) ) ) << value_ptr;
+        EXPECT_NE   (m_error.find("eye_aspect"),
+                     std::string::npos) << m_error;
+    }
+}
+
 TEST_F(CatalogLoaderTest, TheCatalogCanSayWhenAnApplicationThatHangsIsEnded)
 {
     ASSERT_TRUE(parse(get_text(", \"terminate_when_stalled\": {\"after_seconds\": 300, \"no_frames_seconds\": 5}") ) ) << m_error;
