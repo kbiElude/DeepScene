@@ -2,6 +2,7 @@
  *
  * This code is licensed under MIT license (see LICENSE.txt for details)
  */
+#include "stereo/core/origin_depth_rules.h"
 #include "stereo/core/push_shift_planner.h"
 #include "stereo/core/screen_space_vertex_shifter.h"
 #include "stereo/core/recipe_stereo_planner.h"
@@ -221,11 +222,11 @@ bool Stereo::Core::RecipeStereoPlanner::get_renders_left_then_right_eye() const
 
 bool Stereo::Core::RecipeStereoPlanner::is_last_draw_attached_to_camera(const float& in_origin_depth) const
 {
-    const float attached_depth = get_camera_attached_depth() * get_effective_convergence_distance();
-
-    return (attached_depth            >  0.0f           &&
-            in_origin_depth           <  attached_depth &&
-            m_is_last_draw_eye_space == false);
+    /* The depth is the distance in front of the camera, which looks down -z. */
+    return OriginDepthRules::is_attached_to_camera(-in_origin_depth,
+                                                   get_camera_attached_depth         (),
+                                                   get_effective_convergence_distance(),
+                                                   m_is_last_draw_eye_space);
 }
 
 bool Stereo::Core::RecipeStereoPlanner::make_screen_vertices(const Analysis::Recipe::Eye& in_eye,
@@ -323,25 +324,11 @@ float Stereo::Core::RecipeStereoPlanner::get_eye_parallax(const float& in_origin
                                                           const float& in_projection_x_scale,
                                                           const bool&  in_is_perspective) const
 {
-    constexpr float HALF = 0.5f;
-
-    const float distance   = m_depth_tracker.get_model().get_effective_convergence_distance();
-    const float separation = m_depth_tracker.get_model().get_effective_eye_separation      ();
-    float       result     = 0.0f;
-
-    if (in_origin_depth < 0.0f &&
-        distance        > 0.0f)
-    {
-        /* Left-eye shift: half the separation, reduced by the convergence. The normalized picture is 2 wide, so this equals the eye-image
-         * distance as a fraction of the picture width.
-         */
-        const float shift_in_units = separation * HALF * (1.0f + in_origin_depth / distance);
-
-        result = (in_is_perspective) ? shift_in_units * in_projection_x_scale / -in_origin_depth
-                                     : shift_in_units * in_projection_x_scale;
-    }
-
-    return result;
+    return OriginDepthRules::get_eye_parallax(in_origin_depth,
+                                              in_projection_x_scale,
+                                              in_is_perspective,
+                                              m_depth_tracker.get_model().get_effective_eye_separation      (),
+                                              m_depth_tracker.get_model().get_effective_convergence_distance() );
 }
 
 float Stereo::Core::RecipeStereoPlanner::plan_fixed_depth_shift(const Analysis::Recipe::Eye& in_eye,
@@ -398,31 +385,14 @@ float Stereo::Core::RecipeStereoPlanner::plan_part_shift(const Analysis::Recipe:
 
     if (m_is_last_draw_part)
     {
-        const auto& comfort    = m_applier.get_comfort           ();
-        const auto* scene_ptr  = m_applier.find_scene_comfort_ptr(m_depth_tracker.get_scene_shape_key() );
-        const float near_limit = (scene_ptr != nullptr && scene_ptr->max_near_parallax > 0.0f) ? scene_ptr->max_near_parallax
-                                                                                               : comfort.max_near_parallax;
-        const float far_limit  = (scene_ptr != nullptr && scene_ptr->max_far_parallax  > 0.0f) ? scene_ptr->max_far_parallax
-                                                                                               : comfort.max_far_parallax;
-
-        /* The two pictures of the part are apart by twice the shift; the left one goes to the right for a part that is nearer than the screen. */
-        const float sign      = (in_eye == Analysis::Recipe::Eye::LEFT) ? 1.0f
-                                                                        : -1.0f;
-        float       parallax  = sign * result / (HALF * in_picture_width_pixels);
-
-        if (near_limit > 0.0f &&
-            parallax   > near_limit)
-        {
-            parallax = near_limit;
-        }
-
-        if (far_limit > 0.0f &&
-            parallax  < -far_limit)
-        {
-            parallax = -far_limit;
-        }
-
-        result = sign * parallax * HALF * in_picture_width_pixels;
+        result = OriginDepthRules::plan_part_shift(m_applier,
+                                                   m_depth_tracker.get_scene_shape_key(),
+                                                   in_eye,
+                                                   in_picture_width_pixels,
+                                                   push_shift,
+                                                   get_eye_parallax(in_origin_depth,
+                                                                    in_projection_x_scale,
+                                                                    in_is_perspective) );
     }
 
     return result;

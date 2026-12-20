@@ -312,13 +312,13 @@ shift(right eye) = −shift(left eye)
 <div class="math">s<sub>max</sub> = 2 · max_near_parallax / ( Px · (1/z<sub>near</sub> − 1/d) )        only if z<sub>near</sub> &lt; d
 <span class="why"><code>RecipeApplier::get_comfort_limits</code> works it out (for the farthest surface the same with <code>1/d − 1/z<sub>far</sub></code>, and the smaller of the two is the ceiling); <code>RecipeBake</code> bakes it as <code>scene_max_separation</code> per frame shape. The converter eases toward it as toward the distance, and lifts it at once for a known scene that has none; a frame of a scene the recipe does not know keeps the ceiling of the one before.</span></div>
 <h3>Draws attached to the camera</h3>
-<p>A weapon or a sky centred on the viewer is nearer than everything else, and would take nearly all of the separation. A draw whose origin is nearer the camera than <code>comfort.camera_attached_depth</code> (a part of the convergence distance; 0 is none) is made as it is for both eyes. The OpenGL converter applies this; the Direct3D ones do not.</p>
+<p>A weapon or a sky centred on the viewer is nearer than everything else, and would take nearly all of the separation. A draw whose origin is nearer the camera than <code>comfort.camera_attached_depth</code> (a part of the convergence distance; 0 is none) is made as it is for both eyes. The OpenGL converter and the replay of OpenGL apply this; Direct3D does not.</p>
 <table>
 <tr><th>Field</th><th>Meaning</th></tr>
 <tr><td><code>camera_attached_depth</code></td><td>The part of the convergence distance under which an origin counts as attached to the camera.</td></tr>
 <tr><td><code>eye_space_cover_keys</code></td><td>Draws (by signature and size) whose model-view is the identity because the application has put their vertices in the space of the eye. An identity has an origin of 0 whatever the vertices are, so these are kept out of the rule above and given the parallax of the depth of their vertices.</td></tr>
 </table>
-<p>The decision is <code>RecipeStereoPlanner::is_last_draw_attached_to_camera(origin_depth)</code>. The OpenGL adapter gives it how far in front of the camera the origin is, from the z translation of the model-view matrix.</p>
+<p>The decision is <code>OriginDepthRules::is_attached_to_camera</code>, from the z translation of the model-view matrix; the converter asks it through <code>RecipeStereoPlanner::is_last_draw_attached_to_camera(origin_depth)</code>.</p>
 <p>The other <code>comfort</code> fields are explained where they act: <code>balance_convergence</code> and <code>measure_depth</code> in <a href="#convergence">Where the eyes converge</a>; <code>overlay_parallax</code>, <code>part_parallax</code> and <code>automatic_layers</code> in <a href="#interface">What is not moved, and what is pushed</a>.</p>
 
 <h2 id="interface">What is not moved, and what is pushed</h2>

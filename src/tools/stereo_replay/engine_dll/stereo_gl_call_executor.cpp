@@ -586,6 +586,26 @@ end:
     return result;
 }
 
+bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::read_modelview(std::array<float, 16>* out_modelview_f32mat_ptr)
+{
+    constexpr unsigned int MODELVIEW_MATRIX = 0x0BA6;
+
+    bool result = false;
+
+    const auto get_floatv_func_ptr = reinterpret_cast<PFNGETFLOATVPROC>(get_proc_ptr("glGetFloatv") );
+
+    if (::wglGetCurrentContext() != nullptr &&
+        get_floatv_func_ptr      != nullptr)
+    {
+        get_floatv_func_ptr(MODELVIEW_MATRIX,
+                            out_modelview_f32mat_ptr->data() );
+
+        result = true;
+    }
+
+    return result;
+}
+
 bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::read_projection(std::array<float, 16>* out_projection_f32mat_ptr)
 {
     constexpr unsigned int PROJECTION_MATRIX = 0x0BA7;

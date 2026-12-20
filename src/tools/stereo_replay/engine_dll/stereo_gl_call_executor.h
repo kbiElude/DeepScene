@@ -40,6 +40,7 @@ namespace Stereo
                 bool premultiply_view_matrix(const std::array<float, 16>&                   in_matrix,
                                              std::array<float, 16>*                         out_previous_matrix_ptr) override;
                 bool read_depth             (std::vector<float>*                            out_depth_f32_vec_ptr)   override;
+                bool read_modelview         (std::array<float, 16>*                         out_modelview_f32mat_ptr)  override;
                 bool read_projection        (std::array<float, 16>*                         out_projection_f32mat_ptr) override;
                 bool read_viewport          (Analysis::APIDumpAnalysis::Viewport*           out_viewport_ptr)        override;
                 void reset                  ()                                                                       override;

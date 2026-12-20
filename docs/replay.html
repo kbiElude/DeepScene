@@ -131,6 +131,7 @@
 <tr><td>Cover-key hold</td><td>A draw pushed by its cover key (<code>pushed.cover_keys</code>, <code>part_cover_keys</code>, and <code>overlay_draws</code> with the automatic layers) is pushed and unaffected: drawn once for both eyes.</td></tr>
 <tr><td>Waiver in the replay</td><td>The replay gives the shift of the eye to a camera, so every draw that shares the camera gets it (OpenGL, <a href="#two-eyes-anchor">below</a>). A draw pushed by its cover key that shares its camera with an affected draw is therefore not held: the rules apply to it. The live converter has no waiver.</td></tr>
 <tr><td>Fixed depth</td><td>A draw that the recipe <a href="recipes.html#format-fixed-depth">holds at a fixed depth</a> is not moved by the eyes. If its camera has the shift of an eye for other draws, the shift of the other eye is put in front of the view matrix for this draw, which takes it off, and the matrix is put back after the draw.</td></tr>
+<tr><td>Attached to the camera, protruding parts</td><td>OpenGL. As in live conversion (<a href="stereo.html#interface">Stereo</a>, <code>OriginDepthRules</code>): the depth of a draw's origin says whether a scene draw is made the same for both eyes, and where a part is to be seen. The replay reads it before the first call of the draw, and takes the shift of the camera off such a draw as off one at a fixed depth. A part is not waived.</td></tr>
 </table>
 <p>A baked flat layer has no waiver: one that shares its camera with an affected draw is the second case that stops the replay in <a href="#two-eyes-anchor">the camera</a>.</p>
 
@@ -248,7 +249,6 @@
 <tr><th>Difference</th><th>Why</th></tr>
 <tr><td>Just after a jump, the eyes are still on their way.</td><td>Frames that a seek leaves out are not measured.</td></tr>
 <tr><td>A frame of a kind that the recipe does not know is not measured.</td><td>The replay plays it as it is.</td></tr>
-<tr><td>Draws that are attached to the camera, and parts that stick out of an object, are not treated apart.</td><td>Only the converter does that.</td></tr>
 <tr><td>Measured values differ a little.</td><td>The size of the picture, and the moments at which a live run drew its frames, are not those of the capture.</td></tr>
 </table>
 

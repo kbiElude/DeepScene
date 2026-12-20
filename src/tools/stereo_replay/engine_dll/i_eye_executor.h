@@ -54,6 +54,16 @@ namespace Stereo
                     return false;
                 }
 
+                /* Reads the model-view matrix of the device (16 numbers, column by column). Not for use inside a block of vertices. Returns
+                 * false if the executor cannot, which is what the default implementation does.
+                 */
+                virtual bool read_modelview(std::array<float, 16>* out_modelview_f32mat_ptr)
+                {
+                    (void) out_modelview_f32mat_ptr;
+
+                    return false;
+                }
+
                 /* Reads the projection matrix of the device (16 numbers, column by column). Not for use inside a block of vertices. Returns
                  * false if the executor cannot, which is what the default implementation does.
                  */

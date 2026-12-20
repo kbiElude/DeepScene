@@ -84,6 +84,14 @@ namespace Stereo
                     std::array<EyeSnapshot, 2> snapshot_array; /* left, right */
                 };
 
+                /* Does what the draws of a call need before its first call: the push, and for a draw that the eyes are not to move (attached to
+                 * the camera, a protruding part, held at a fixed depth) the shift of the camera is taken off. in_n_last_draw is the last draw of the
+                 * call. False if that cannot be done.
+                 */
+                bool begin_draw            (const Capture::APIDumpLoader::DumpedAPICall&     in_call,
+                                            const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
+                                            const size_t&                                    in_n_last_draw,
+                                            const Analysis::Recipe::Eye&                     in_eye);
                 bool begin_frame_execution (const bool&     in_uses_history,
                                             const uint32_t& in_n_execution);
                 bool capture_execution     (const uint32_t& in_n_frame,
@@ -135,8 +143,8 @@ namespace Stereo
                  * takes the size of its window from the call that created it, which is not the size the window of the replay has.
                  */
                 Analysis::APIDumpAnalysis::Viewport find_base_viewport(const Analysis::APIDumpAnalysis::Viewport& in_pass_viewport) const;
-                /* Finds the played draws the recipe pushes (see Recipe::pushed), keyed by first call. */
-                void find_pushed_draw_calls(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame);
+                /* Finds the calls that begin the draws that are played, keyed by that first call (see begin_draw()). */
+                void find_draw_starts(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame);
                 /* Finds the calls before a left-out draw's own call (glBegin, vertices) that are left out with it; a draw missing only its glEnd would still show. */
                 void find_skipped_call_ranges(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame);
                 /* Where the eyes are for a draw of a frame of the shape in_shape_key: with a depth strength, where live playback would have
@@ -191,6 +199,7 @@ namespace Stereo
                 /* What a call does to the pass whose depth is measured: a clear of the depth ends it, and a block begins. */
                 void read_pass_state  (const Capture::APIDumpLoader::DumpedAPICall&     in_call);
                 /* Reads the projection of the device; false if no executor can. */
+                bool read_modelview   (std::array<float, 16>*                           out_modelview_f32mat_ptr)  const;
                 bool read_projection  (std::array<float, 16>*                           out_projection_f32mat_ptr) const;
                 /* For a draw held at a fixed depth whose camera begins with a call that loads the shift of the eye: takes the shift off the
                  * view matrix for this draw, and keeps the matrix to put back after it. Returns false if no executor can.
@@ -214,8 +223,10 @@ namespace Stereo
                 static size_t find_call_end  (const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
                                               const size_t&                                    in_n_first_draw);
 
+                std::set<uint64_t>                                                     m_attached_draw_call_set; /* current execution: own calls of the draws that are attached to the camera */
                 std::array<float, 16>                                                  m_block_projection_f32mat; /* read at the glBegin of the current block */
                 uint64_t                                                               m_boundary_timestamp_qpc; /* of the call that ended the current frame; 0: it has not ended */
+                DrawDepth                                                              m_current_anchor_depth; /* of the shift that the camera of the draws being played began with */
                 std::vector<float>                                                     m_depth_f32_vec;
                 std::atomic<float>                                                     m_depth_strength; /* any thread; read once per frame; 0: the eye separation counts */
                 EyeHistory                                                             m_eye_history;
@@ -231,7 +242,7 @@ namespace Stereo
                 IFrameImageSink*                                                       m_image_sink_ptr;
                 const SliceSkipper*                                                    m_slice_skipper_ptr;
                 std::unique_ptr<EyeMatrixBinder>                                       m_matrix_binder_ptr;
-                std::map<uint64_t, uint32_t>                                           m_pushed_draw_by_first_call_map; /* current frame: first call of a pushed draw -> draw index */
+                std::map<uint64_t, size_t>                                           m_draw_by_first_call_map; /* current frame: first call of a draw -> index of the last draw of its call */
                 std::unique_ptr<Analysis::Recipe::RecipeApplier>                       m_recipe_applier_ptr;
                 std::unique_ptr<FrameRewriter>                                         m_rewriter_ptr;
                 std::map<uint64_t, Analysis::APIDumpAnalysis::Viewport>                m_saved_viewport_by_draw_call_map; /* current frame: own call of a pushed draw -> the viewport put back after it */

@@ -2,6 +2,7 @@
  *
  * This code is licensed under MIT license (see LICENSE.txt for details)
  */
+#include "analysis/api_dump_analysis/draw_measurer.h"
 #include "analysis/api_dump_analysis/frontends/analysis_session.h"
 #include "analysis/api_dump_analysis/frontends/OpenGL/gl_matrix_math.h"
 #include "capture/api_dump_loader/api_info.h"
@@ -15,6 +16,7 @@
 #include "stereo_frame_executor.h"
 #include "common/argument_reader.h"
 #include "stereo/core/call_draw_class_combiner.h"
+#include "stereo/core/origin_depth_rules.h"
 #include <algorithm>
 
 Stereo::Replay::EngineDLL::StereoFrameExecutor::StereoFrameExecutor()
@@ -39,6 +41,131 @@ Stereo::Replay::EngineDLL::StereoFrameExecutor::StereoFrameExecutor()
 Stereo::Replay::EngineDLL::StereoFrameExecutor::~StereoFrameExecutor()
 {
     /* Stub */
+}
+
+bool Stereo::Replay::EngineDLL::StereoFrameExecutor::begin_draw(const Capture::APIDumpLoader::DumpedAPICall&     in_call,
+                                                                const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
+                                                                const size_t&                                    in_n_last_draw,
+                                                                const Analysis::Recipe::Eye&                     in_eye)
+{
+    constexpr size_t MATRIX_X_SCALE       = 0;
+    constexpr size_t MATRIX_Z_TRANSLATION = 14;
+
+    /* The last draw of the call speaks for it, as in live playback. */
+    const auto&           draw              = in_frame.draw_instance_vec.at(in_n_last_draw);
+    const auto            api_group         = Capture::APIDumpLoader::get_api_group(in_call.func);
+    auto                  decision          = decide_call_here(in_frame,
+                                                               find_call_begin(in_frame,
+                                                                               in_n_last_draw),
+                                                               in_n_last_draw + 1);
+    bool                  is_attached       = false;
+    bool                  is_part           = false;
+    std::array<float, 16> modelview_f32mat  = {};
+    std::array<float, 16> projection_f32mat = {};
+    bool                  result            = true;
+
+    m_attached_draw_call_set.erase(draw.call_index);
+
+    m_scene_depth_ptr->on_draw(draw.signature_key);
+
+    const DrawDepth depth = get_draw_depth(in_frame.shape_key);
+
+    /* Where the origin of a draw is says whether it is attached to the camera, and where a protruding part is to be seen (OpenGL). */
+    if (api_group == Capture::APIDumpLoader::APIGroup::GL)
+    {
+        const bool is_part_cover = (decision.is_pushed                                    &&
+                                    m_recipe_applier_ptr->is_part_cover(draw.cover_key));
+        const bool is_of_scene   = (decision.draw_class == Analysis::Recipe::DrawClass::AFFECTED);
+
+        if (is_part_cover ||
+            is_of_scene)
+        {
+            const bool is_modelview_read = read_modelview(&modelview_f32mat);
+
+            if (is_modelview_read)
+            {
+                is_part     = is_part_cover;
+                is_attached = (is_of_scene &&
+                               Stereo::Core::OriginDepthRules::is_attached_to_camera(modelview_f32mat.at(MATRIX_Z_TRANSLATION),
+                                                                                     m_recipe_applier_ptr->get_comfort().camera_attached_depth,
+                                                                                     depth.convergence_distance,
+                                                                                     m_recipe_applier_ptr->is_eye_space_cover(draw.cover_key) ) );
+            }
+        }
+    }
+
+    if (is_attached)
+    {
+        m_attached_draw_call_set.insert(draw.call_index);
+
+        decision.draw_class = Analysis::Recipe::DrawClass::UNAFFECTED;
+    }
+
+    if (decision.is_at_fixed_depth                      &&
+        api_group != Capture::APIDumpLoader::APIGroup::GL)
+    {
+        m_host_ptr->fail("The recipe holds draws at a fixed depth (fixed_depth_draws), which the replay does only for OpenGL");
+
+        result = false;
+    }
+
+    if (result             &&
+        decision.is_pushed &&
+        decision.draw_class != Analysis::Recipe::DrawClass::SKIPPED)
+    {
+        const Analysis::APIDumpAnalysis::Viewport base_viewport = find_base_viewport(*get_pass_viewport_ptr(in_frame,
+                                                                                                            draw) );
+        float                                     shift_pixels  = get_push_shift_pixels(in_frame,
+                                                                                        draw,
+                                                                                        decision,
+                                                                                        in_eye,
+                                                                                        base_viewport.width);
+
+        const bool has_projection = (is_part) ? read_projection(&projection_f32mat)
+                                              : false;
+
+        if (has_projection)
+        {
+            const float eye_parallax = Stereo::Core::OriginDepthRules::get_eye_parallax(modelview_f32mat.at (MATRIX_Z_TRANSLATION),
+                                                                                        projection_f32mat.at(MATRIX_X_SCALE),
+                                                                                        Analysis::APIDumpAnalysis::DrawMeasurer::is_perspective_projection(projection_f32mat),
+                                                                                        depth.eye_separation,
+                                                                                        depth.convergence_distance);
+
+            shift_pixels = Stereo::Core::OriginDepthRules::plan_part_shift(*m_recipe_applier_ptr,
+                                                                           in_frame.shape_key,
+                                                                           in_eye,
+                                                                           base_viewport.width,
+                                                                           shift_pixels,
+                                                                           eye_parallax);
+        }
+
+        if (shift_pixels != 0.0f)
+        {
+            /* A part is small and inside the picture: it is widened only if the recipe holds it at a fixed depth. */
+            const bool is_widened = (decision.is_at_fixed_depth                                           ||
+                                     (is_part == false && m_recipe_applier_ptr->is_side_reaching(draw.cover_key) ) );
+
+            m_saved_viewport_by_draw_call_map[draw.call_index] = base_viewport;
+
+            result = execute_viewport_call(in_call,
+                                           base_viewport,
+                                           shift_pixels,
+                                           is_widened);
+        }
+    }
+
+    /* A draw that is not to be moved by the eyes may share its camera with draws that are: the shift is taken off for it. */
+    if (result &&
+        (is_attached                 ||
+         is_part                     ||
+         decision.is_at_fixed_depth) )
+    {
+        result = remove_eye_shift(draw,
+                                  in_eye);
+    }
+
+    return result;
 }
 
 bool Stereo::Replay::EngineDLL::StereoFrameExecutor::begin_frame_execution(const bool&     in_uses_history,
@@ -326,14 +453,14 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
 
     m_truncate_after_call = UINT64_MAX;
 
-    m_pushed_draw_by_first_call_map.clear();
+    m_draw_by_first_call_map.clear();
 
     m_view_anchor_call_index_set.clear();
 
     if (is_rewritten)
     {
         find_skipped_call_ranges(m_session_ptr->get_completed_frame() );
-        find_pushed_draw_calls(m_session_ptr->get_completed_frame() );
+        find_draw_starts        (m_session_ptr->get_completed_frame() );
 
         if (m_frame_execution.truncates_after_draw &&
             in_n_frame == m_frame_execution.last_frame)
@@ -694,63 +821,19 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
                                                 call_index,
                                                 is_draw_before_call_func);
 
-    /* The first call of a pushed draw moves the viewport, so all its calls (including glBegin and vertices before a glEnd) use it;
-     * the draw's own call restores it.
-     */
-    bool       has_pushed_viewport = true;
-    const auto pushed_iterator     = m_pushed_draw_by_first_call_map.find(call_index);
+    /* What a draw needs before its first call (glBegin, for a block of vertices) is done there: nothing of it can be done inside the block. */
+    bool       is_draw_ready  = true;
+    const auto start_iterator = m_draw_by_first_call_map.find(call_index);
 
-    if (pushed_iterator != m_pushed_draw_by_first_call_map.end() )
+    if (start_iterator != m_draw_by_first_call_map.end() )
     {
-        /* The last draw of the call speaks for it, as in live playback. */
-        const size_t                              n_end_draw    = pushed_iterator->second + 1;
-        const auto&                               pushed_draw   = frame.draw_instance_vec.at(pushed_iterator->second);
-        const auto                                decision      = decide_call_here(frame,
-                                                                                   find_call_begin(frame,
-                                                                                                   pushed_iterator->second),
-                                                                                   n_end_draw);
-
-        m_scene_depth_ptr->on_draw(pushed_draw.signature_key);
-
-        const Analysis::APIDumpAnalysis::Viewport base_viewport = find_base_viewport(*get_pass_viewport_ptr(frame,
-                                                                                                            pushed_draw) );
-        const float                               shift_pixels  = get_push_shift_pixels(frame,
-                                                                                        pushed_draw,
-                                                                                        decision,
-                                                                                        eye,
-                                                                                        base_viewport.width);
-        const bool                                is_widened    = (decision.is_at_fixed_depth                                             ||
-                                                                   m_recipe_applier_ptr->is_side_reaching(pushed_draw.cover_key) );
-
-        const auto api_group = Capture::APIDumpLoader::get_api_group(in_call.func);
-
-        if (decision.is_at_fixed_depth                      &&
-            api_group != Capture::APIDumpLoader::APIGroup::GL)
-        {
-            m_host_ptr->fail("The recipe holds draws at a fixed depth (fixed_depth_draws), which the replay does only for OpenGL");
-
-            has_pushed_viewport = false;
-        }
-        else
-        if (shift_pixels != 0.0f)
-        {
-            m_saved_viewport_by_draw_call_map[pushed_draw.call_index] = base_viewport;
-
-            has_pushed_viewport = execute_viewport_call(in_call,
-                                                        base_viewport,
-                                                        shift_pixels,
-                                                        is_widened);
-        }
-
-        if (has_pushed_viewport &&
-            decision.is_at_fixed_depth)
-        {
-            has_pushed_viewport = remove_eye_shift(pushed_draw,
-                                                   eye);
-        }
+        is_draw_ready = begin_draw(in_call,
+                                   frame,
+                                   start_iterator->second,
+                                   eye);
     }
 
-    if (has_pushed_viewport == false)
+    if (is_draw_ready == false)
     {
         result = false;
     }
@@ -788,15 +871,19 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
         }
         else
         {
-            const bool is_affected = (decision.draw_class == Analysis::Recipe::DrawClass::AFFECTED);
+            const bool is_of_scene = (decision.draw_class == Analysis::Recipe::DrawClass::AFFECTED);
 
             m_scene_depth_ptr->on_draw(last_draw.signature_key);
 
             if (is_measuring &&
-                is_affected)
+                is_of_scene)
             {
                 report_affected_draw(in_call);
             }
+
+            /* A draw attached to the camera is made the same for both eyes (see begin_draw()). */
+            const bool is_affected = (is_of_scene                                                   &&
+                                      m_attached_draw_call_set.count(last_draw.call_index) == 0);
 
             const DrawDepth depth = get_draw_depth(frame.shape_key);
 
@@ -820,8 +907,8 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
             }
 
             /* Restore the viewport that was moved before the first call of a draw that the recipe pushes. */
-            if (result                                                                      &&
-                m_pushed_draw_by_first_call_map.empty() == false)
+            if (result                                      &&
+                m_saved_viewport_by_draw_call_map.empty() == false)
             {
                 const auto saved_iterator = m_saved_viewport_by_draw_call_map.find(draw_iterator->call_index);
 
@@ -899,6 +986,9 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_view_anchor_call(co
     bool                                              result = false;
 
     OverlayChunkSource overlay(in_chunk_source);
+
+    /* Kept for the draws that have the shift taken off again. */
+    m_current_anchor_depth = depth;
 
     /* The eye shift is applied as the left factor of the camera base: alone after glLoadIdentity, multiplied with the loaded matrix
      * after glLoadMatrixf/d. The rewritten call is always a glLoadMatrixf.
@@ -1048,11 +1138,12 @@ Analysis::APIDumpAnalysis::Viewport Stereo::Replay::EngineDLL::StereoFrameExecut
     return result;
 }
 
-void Stereo::Replay::EngineDLL::StereoFrameExecutor::find_pushed_draw_calls(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame)
+void Stereo::Replay::EngineDLL::StereoFrameExecutor::find_draw_starts(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame)
 {
     size_t n_end_draw = 0;
 
-    m_pushed_draw_by_first_call_map.clear();
+    m_attached_draw_call_set.clear();
+    m_draw_by_first_call_map.clear();
     m_saved_view_matrix_by_draw_call_map.clear();
     m_saved_viewport_by_draw_call_map.clear();
 
@@ -1067,8 +1158,7 @@ void Stereo::Replay::EngineDLL::StereoFrameExecutor::find_pushed_draw_calls(cons
                                                n_first_draw,
                                                n_end_draw);
 
-        if (decision.is_pushed &&
-            decision.draw_class != Analysis::Recipe::DrawClass::SKIPPED)
+        if (decision.draw_class != Analysis::Recipe::DrawClass::SKIPPED)
         {
             const auto& first_draw = in_frame.draw_instance_vec.at(n_first_draw);
 
@@ -1076,7 +1166,7 @@ void Stereo::Replay::EngineDLL::StereoFrameExecutor::find_pushed_draw_calls(cons
             const uint64_t first_call = (first_draw.first_call_index < first_draw.call_index) ? first_draw.first_call_index
                                                                                               : first_draw.call_index;
 
-            m_pushed_draw_by_first_call_map[first_call] = static_cast<uint32_t>(n_end_draw - 1);
+            m_draw_by_first_call_map[first_call] = n_end_draw - 1;
         }
     }
 }
@@ -1174,7 +1264,8 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::find_view_anchor_calls(cons
         for (const auto& draw : in_frame.draw_instance_vec)
         {
             const bool is_anchor_shared = (shared_anchor_set.count(draw.view_anchor_call_index) != 0);
-            const bool is_cover_pushed  = m_recipe_applier_ptr->is_cover_pushed(draw.cover_key);
+            const bool is_cover_pushed  = (m_recipe_applier_ptr->is_cover_pushed(draw.cover_key) &&
+                                           m_recipe_applier_ptr->is_part_cover  (draw.cover_key) == false);
 
             if (is_anchor_shared &&
                 is_cover_pushed)
@@ -1204,8 +1295,14 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::find_view_anchor_calls(cons
                 continue;
             }
 
-            /* A draw held at a fixed depth does not mind whether its camera is shifted: the shift is taken off for it (see remove_eye_shift()). */
-            if (decision.is_at_fixed_depth)
+            /* A draw held at a fixed depth, like a protruding part, does not mind whether its camera is shifted: the shift is taken off for it
+             * (see remove_eye_shift()).
+             */
+            const bool is_part = (decision.is_pushed &&
+                                  m_recipe_applier_ptr->is_part_cover(in_frame.draw_instance_vec.at(n_end_draw - 1).cover_key) );
+
+            if (decision.is_at_fixed_depth ||
+                is_part)
             {
                 continue;
             }
@@ -1625,7 +1722,7 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::prepare_variant(const Analy
     m_variant_ptr = in_variant_ptr;
 
     find_skipped_call_ranges(in_frame);
-    find_pushed_draw_calls  (in_frame);
+    find_draw_starts        (in_frame);
 
     /* Cut the frame where the variant says. If the variant does not cut, use the cut from the frame options, if they have one. */
     m_truncate_after_call = UINT64_MAX;
@@ -1668,6 +1765,28 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::read_back_buffer(std::vecto
             result = true;
 
             break;
+        }
+    }
+
+    return result;
+}
+
+bool Stereo::Replay::EngineDLL::StereoFrameExecutor::read_modelview(std::array<float, 16>* out_modelview_f32mat_ptr) const
+{
+    bool result = false;
+
+    for (const auto executor_ptr : m_host_ptr->get_call_executor_ptr_vec() )
+    {
+        IEyeExecutor* const eye_executor_ptr = dynamic_cast<IEyeExecutor*>(executor_ptr);
+
+        if (eye_executor_ptr != nullptr)
+        {
+            if (eye_executor_ptr->read_modelview(out_modelview_f32mat_ptr) )
+            {
+                result = true;
+
+                break;
+            }
         }
     }
 
@@ -1762,7 +1881,7 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::remove_eye_shift(const Anal
         /* The shifts of the two eyes undo each other, so the shift of the other eye in front of the view matrix takes this one off. */
         const auto other_eye = (in_eye == Analysis::Recipe::Eye::LEFT) ? Analysis::Recipe::Eye::RIGHT
                                                                        : Analysis::Recipe::Eye::LEFT;
-        const DrawDepth depth     = get_draw_depth(m_session_ptr->get_completed_frame().shape_key);
+        const DrawDepth depth     = m_current_anchor_depth;
         const auto      unshift   = Analysis::Recipe::RecipeApplier::make_eye_shift_matrix(other_eye,
                                                                                            depth.anchor_separation,
                                                                                            depth.anchor_distance);
