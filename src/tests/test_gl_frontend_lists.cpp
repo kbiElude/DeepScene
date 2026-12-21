@@ -5,6 +5,7 @@
  * Checks of the OpenGL front end following display lists: the calls made between glNewList and glEndList are kept in the list, with the data
  * that they refer to, and are made each time the list is called.
  */
+#include "analysis/api_dump_analysis/frontends/OpenGL/gl_list_handler.h"
 #include <gtest/gtest.h>
 #include "gl_frontend_fixture.h"
 
@@ -63,6 +64,28 @@ namespace
             add_vertices            (inout_builder_ptr,
                                      in_n_vertices);
             inout_builder_ptr->end  ();
+        }
+
+        /* The same with a normal before each vertex. */
+        void add_block_with_normals(Tests::GLCallBuilder* inout_builder_ptr,
+                                    const uint32_t&       in_n_vertices)
+        {
+            inout_builder_ptr->begin(GL_TRIANGLES);
+
+            for (uint32_t n_vertex = 0;
+                          n_vertex < in_n_vertices;
+                        ++n_vertex)
+            {
+                inout_builder_ptr->add_call(APIInterceptor::APIFUNCTION_GL_GLNORMAL3F,
+                                            {APIInterceptor::APIFunctionArgument::create_fp32(0.0f),
+                                             APIInterceptor::APIFunctionArgument::create_fp32(0.0f),
+                                             APIInterceptor::APIFunctionArgument::create_fp32(1.0f)});
+
+                add_vertices(inout_builder_ptr,
+                             1);
+            }
+
+            inout_builder_ptr->end();
         }
 
         void add_vertices(Tests::GLCallBuilder* inout_builder_ptr,
@@ -872,4 +895,106 @@ TEST_F(GLFrontendLists, AListWithSeveralBlocksMakesTheDrawsOfTheSameBlocksInTheP
               second_program_key_vec.at(0).cover_key);
     EXPECT_NE(listed_key_vec.at(0).cover_key,
               listed_key_vec.at(1).cover_key);
+}
+
+TEST_F(GLFrontendLists, NormalsBetweenTheVerticesOfAListDoNotBreakUpTheirRun)
+{
+    constexpr uint32_t N_VERTICES = 50;
+
+    Tests::GLCallBuilder                                 builder;
+    Analysis::APIDumpAnalysis::Frontends::GLListHandler  handler;
+    uint32_t                                             n_calls_made = 0;
+    std::vector<uint32_t>                                n_vertices_vec;
+    Analysis::APIDumpAnalysis::Frontends::GLContextState state;
+
+    const auto call_func = [&n_calls_made](const Capture::APIDumpLoader::DumpedAPICall& in_call,
+                                           const Capture::APIDumpLoader::Workload&      in_workload)
+    {
+        (void) in_call;
+        (void) in_workload;
+
+        n_calls_made++;
+    };
+
+    const auto vertex_run_func = [&n_vertices_vec](const uint32_t& in_n_vertices)
+    {
+        n_vertices_vec.push_back(in_n_vertices);
+
+        return true;
+    };
+
+    builder.new_list      (1,
+                           COMPILE);
+    add_block_with_normals(&builder,
+                           N_VERTICES);
+    builder.end_list      ();
+    builder.call_list     (1);
+
+    const auto& call_vec = *builder.get_workload().dumped_api_call_vec_ptr;
+
+    handler.handle_new_list(call_vec.front(),
+                            &state);
+
+    for (size_t n_call = 1;
+                n_call < call_vec.size() - 2;
+              ++n_call)
+    {
+        handler.record_call(call_vec.at(n_call),
+                            builder.get_workload(),
+                            &state);
+    }
+
+    handler.handle_end_list (&state);
+    handler.handle_call_list(call_vec.back(),
+                             call_func,
+                             vertex_run_func);
+
+    /* All the vertices in one run, and glBegin and glEnd made as calls. */
+    ASSERT_EQ(n_vertices_vec.size(),
+              1u);
+    EXPECT_EQ(n_vertices_vec.at(0),
+              N_VERTICES);
+    EXPECT_EQ(n_calls_made,
+              2u);
+    EXPECT_EQ(handler.get_n_unfollowed_calls(),
+              0u);
+}
+
+TEST_F(GLFrontendLists, AListWithNormalsMakesTheDrawOfTheSameBlockInTheProgram)
+{
+    constexpr uint32_t N_VERTICES = 60;
+
+    for (const bool keeps_history : {false, true})
+    {
+        Tests::GLCallBuilder listed_builder;
+        Harness              listed_harness(keeps_history);
+        Tests::GLCallBuilder program_builder;
+        Harness              program_harness(keeps_history);
+
+        start_builder         (&program_builder);
+        add_block_with_normals(&program_builder,
+                               N_VERTICES);
+        program_harness.feed(program_builder);
+
+        start_builder           (&listed_builder);
+        listed_builder.new_list (1,
+                                 COMPILE);
+        add_block_with_normals  (&listed_builder,
+                                 N_VERTICES);
+        listed_builder.end_list ();
+        listed_builder.call_list(1);
+        listed_harness.feed(listed_builder);
+
+        const auto listed_key_vec  = get_draw_key_vec(&listed_harness);
+        const auto program_key_vec = get_draw_key_vec(&program_harness);
+
+        ASSERT_EQ(program_key_vec.size(),
+                  1u);
+        ASSERT_EQ(listed_key_vec.size(),
+                  1u);
+        EXPECT_EQ(listed_key_vec.at(0).cover_key,
+                  program_key_vec.at(0).cover_key);
+        EXPECT_EQ(listed_key_vec.at(0).signature_key,
+                  program_key_vec.at(0).signature_key);
+    }
 }

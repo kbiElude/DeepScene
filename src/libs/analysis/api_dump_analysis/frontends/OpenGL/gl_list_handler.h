@@ -62,7 +62,9 @@ namespace Analysis
                 void handle_new_list(const Capture::APIDumpLoader::DumpedAPICall& in_call,
                                      GLContextState*                              inout_state_ptr);
 
-                /* Stores the call, with the data it refers to, in the list that the context is recording. */
+                /* Stores the call, with the data it refers to, in the list that the context is recording. A value for the vertices that follow (a normal, a color, a texture
+                 * coordinate) is not stored, as the front end does nothing with it.
+                 */
                 void record_call(const Capture::APIDumpLoader::DumpedAPICall& in_call,
                                  const Capture::APIDumpLoader::Workload&      in_workload,
                                  GLContextState*                              inout_state_ptr);

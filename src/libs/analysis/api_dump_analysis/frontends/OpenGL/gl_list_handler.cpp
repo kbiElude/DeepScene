@@ -6,6 +6,7 @@
 #include "analysis/api_dump_analysis/frontends/OpenGL/gl_argument_reader.h"
 #include "analysis/api_dump_analysis/frontends/OpenGL/gl_list_classifier.h"
 #include "analysis/api_dump_analysis/frontends/OpenGL/gl_vertex_reader.h"
+#include "analysis/api_dump_index/gl_function_classifier.h"
 
 Analysis::APIDumpAnalysis::Frontends::GLListHandler::GLListHandler()
     :m_list_depth        (0),
@@ -290,41 +291,46 @@ void Analysis::APIDumpAnalysis::Frontends::GLListHandler::record_call(const Capt
                                                                       const Capture::APIDumpLoader::Workload&      in_workload,
                                                                       GLContextState*                              inout_state_ptr)
 {
-    GLDisplayList* list_ptr = inout_state_ptr->list_recording.list_ptr.get();
-    GLRecordedCall recorded_call;
-
-    recorded_call.arg_in_vec = in_call.arg_in_vec;
-    recorded_call.func       = in_call.func;
-
-    /* The workload that holds the call is released before the list is called, so that the list keeps the data of the call itself. */
-    for (auto& argument : recorded_call.arg_in_vec)
-    {
-        if (argument.type == APIInterceptor::ARGTYPE_DATA_CHUNK_ID)
-        {
-            const auto chunk_ptr = Capture::APIDumpLoader::get_data_chunk_ptr(in_workload,
-                                                                              argument.get_data_chunk_id() );
-
-            if (chunk_ptr != nullptr)
-            {
-                const uint32_t chunk_id = static_cast<uint32_t>(list_ptr->workload.data_chunk_ptr_vec.size() );
-
-                list_ptr->workload.data_chunk_ptr_vec.emplace_back(new Capture::APIDumpLoader::DataChunk(*chunk_ptr) );
-
-                argument = APIInterceptor::APIFunctionArgument::create_data_chunk_id(chunk_id);
-            }
-            else
-            {
-                /* The data is missing. The argument is not a chunk, so it cannot be mistaken for another chunk of the list. */
-                argument = APIInterceptor::APIFunctionArgument::create_void_ptr(nullptr);
-            }
-        }
-    }
-
-    const GLListEyeDependence call_dependence = get_call_eye_dependence(recorded_call.func,
-                                                                        recorded_call.arg_in_vec);
+    const GLListEyeDependence call_dependence = get_call_eye_dependence(in_call.func,
+                                                                        in_call.arg_in_vec);
+    const auto                kind            = Analysis::APIDumpIndex::GLFunctionClassifier::get_kind(in_call.func);
+    GLDisplayList*            list_ptr        = inout_state_ptr->list_recording.list_ptr.get();
 
     list_ptr->eye_dependence = GLListClassifier::combine(list_ptr->eye_dependence,
                                                          call_dependence);
 
-    list_ptr->call_vec.push_back(std::move(recorded_call) );
+    /* The front end does nothing with the values for the vertices that follow. Stored, they would come between the vertex calls and break up their runs. */
+    if (kind != Analysis::APIDumpIndex::GLFunctionKind::CURRENT_VALUE)
+    {
+        GLRecordedCall recorded_call;
+
+        recorded_call.arg_in_vec = in_call.arg_in_vec;
+        recorded_call.func       = in_call.func;
+
+        /* The workload that holds the call is released before the list is called, so that the list keeps the data of the call itself. */
+        for (auto& argument : recorded_call.arg_in_vec)
+        {
+            if (argument.type == APIInterceptor::ARGTYPE_DATA_CHUNK_ID)
+            {
+                const auto chunk_ptr = Capture::APIDumpLoader::get_data_chunk_ptr(in_workload,
+                                                                                  argument.get_data_chunk_id() );
+
+                if (chunk_ptr != nullptr)
+                {
+                    const uint32_t chunk_id = static_cast<uint32_t>(list_ptr->workload.data_chunk_ptr_vec.size() );
+
+                    list_ptr->workload.data_chunk_ptr_vec.emplace_back(new Capture::APIDumpLoader::DataChunk(*chunk_ptr) );
+
+                    argument = APIInterceptor::APIFunctionArgument::create_data_chunk_id(chunk_id);
+                }
+                else
+                {
+                    /* The data is missing. The argument is not a chunk, so it cannot be mistaken for another chunk of the list. */
+                    argument = APIInterceptor::APIFunctionArgument::create_void_ptr(nullptr);
+                }
+            }
+        }
+
+        list_ptr->call_vec.push_back(std::move(recorded_call) );
+    }
 }
