@@ -77,9 +77,17 @@ void Analysis::APIDumpAnalysis::Frontends::GLListHandler::handle_call_list(const
     else
     {
         const auto list_iterator = m_display_list_map.find(list_array.at(0) );
+        const bool is_defined    = (list_iterator != m_display_list_map.end() );
+        const bool is_generated  = (m_generated_list_set.find(list_array.at(0) ) != m_generated_list_set.end() );
 
-        if (list_iterator == m_display_list_map.end() ||
-            m_list_depth  >= MAX_LIST_DEPTH)
+        if (is_defined == false &&
+            is_generated)
+        {
+            /* A list that was generated and never compiled is empty: calling it does nothing. */
+        }
+        else
+        if (is_defined   == false ||
+            m_list_depth >= MAX_LIST_DEPTH)
         {
             m_n_unfollowed_calls++;
         }
@@ -124,7 +132,8 @@ void Analysis::APIDumpAnalysis::Frontends::GLListHandler::handle_delete_lists(co
                      n_list < n_lists;
                    ++n_list)
         {
-            m_display_list_map.erase(static_cast<uint32_t>(first_list + n_list) );
+            m_display_list_map.erase (static_cast<uint32_t>(first_list + n_list) );
+            m_generated_list_set.erase(static_cast<uint32_t>(first_list + n_list) );
         }
     }
     else
@@ -146,6 +155,40 @@ void Analysis::APIDumpAnalysis::Frontends::GLListHandler::handle_end_list(GLCont
     else
     {
         m_n_unfollowed_calls++;
+    }
+}
+
+void Analysis::APIDumpAnalysis::Frontends::GLListHandler::handle_gen_lists(const Capture::APIDumpLoader::DumpedAPICall& in_call)
+{
+    std::array<int32_t, 1> range_array   = {};
+    uint32_t               first_list    = 0;
+    bool                   is_first_read = false;
+    const bool             is_range_read = GLArgumentReader::read_arguments(in_call,
+                                                                            &range_array);
+
+    if (is_range_read)
+    {
+        if (in_call.returned_value_ptr != nullptr)
+        {
+            is_first_read = APIInterceptor::read_number(*in_call.returned_value_ptr,
+                                                        &first_list);
+        }
+    }
+
+    if (is_first_read == false)
+    {
+        m_n_unfollowed_calls++;
+    }
+    else
+    if (first_list != 0)
+    {
+        /* A call that fails returns 0 and generates nothing. */
+        for (int32_t n_list = 0;
+                     n_list < range_array.at(0);
+                   ++n_list)
+        {
+            m_generated_list_set.insert(first_list + static_cast<uint32_t>(n_list) );
+        }
     }
 }
 

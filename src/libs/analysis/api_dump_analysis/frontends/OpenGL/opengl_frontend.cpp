@@ -538,6 +538,13 @@ void Analysis::APIDumpAnalysis::Frontends::OpenGLFrontend::handle_gl_call(const 
                     break;
                 }
 
+                case APIInterceptor::APIFUNCTION_GL_GLGENLISTS:
+                {
+                    m_list_handler.handle_gen_lists(in_call);
+
+                    break;
+                }
+
                 case APIInterceptor::APIFUNCTION_GL_GLFRUSTUM:
                 case APIInterceptor::APIFUNCTION_GL_GLLOADIDENTITY:
                 case APIInterceptor::APIFUNCTION_GL_GLLOADMATRIXD:

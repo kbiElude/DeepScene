@@ -324,6 +324,14 @@ void Tests::GLCallBuilder::frustum(const double& in_left,
               APIInterceptor::APIFunctionArgument::create_fp64(in_far)});
 }
 
+void Tests::GLCallBuilder::gen_lists(const int32_t&  in_range,
+                                     const uint32_t& in_first_list)
+{
+    add_call(APIInterceptor::APIFUNCTION_GL_GLGENLISTS,
+             {APIInterceptor::APIFunctionArgument::create_i32(in_range)},
+              APIInterceptor::APIFunctionArgument::create_u32(in_first_list) );
+}
+
 void Tests::GLCallBuilder::generate_mipmap(const uint32_t& in_target)
 {
     add_call(APIInterceptor::APIFUNCTION_GL_GLGENERATEMIPMAP,

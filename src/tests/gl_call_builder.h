@@ -112,6 +112,10 @@ namespace Tests
                      const double& in_near,
                      const double& in_far);
 
+        /* glGenLists: the call returns the number of the first list of the range. */
+        void gen_lists(const int32_t&  in_range,
+                       const uint32_t& in_first_list);
+
         /* glGenerateMipmap. */
         void generate_mipmap(const uint32_t& in_target);
 

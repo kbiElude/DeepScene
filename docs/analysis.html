@@ -228,6 +228,7 @@
 <summary>Display lists</summary>
 <ul>
   <li><strong>Kept and replayed.</strong> The calls made between <code>glNewList</code> and <code>glEndList</code> are kept in the list, with the data they refer to (the workload they were made in is let go of before the list is called). They are made again at each <code>glCallList</code>, whatever the state is then, and at once too for <code>GL_COMPILE_AND_EXECUTE</code>.</li>
+  <li><strong>Empty lists.</strong> The numbers that <code>glGenLists</code> returns are known, and a list that was generated and never compiled is empty: calling it does nothing, and it is not counted as unfollowed. A <code>glDeleteLists</code> takes the numbers back. A call of a number that was never generated, or was deleted, stays unfollowed.</li>
   <li><strong>Shared and bounded.</strong> The lists of the contexts are shared, as <code>wglShareLists</code> makes them. A list that calls itself is stopped at a depth of 64.</li>
   <li><strong>Eye dependence.</strong> Each list is told what it does to what an eye has of its own (<code>GLListEyeDependence</code>), as the table says.</li>
 </ul>

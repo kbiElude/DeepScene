@@ -241,6 +241,83 @@ TEST_F(GLFrontendLists, ADeletedListIsNotCalled)
               2u);
 }
 
+TEST_F(GLFrontendLists, AListThatWasGeneratedAndNeverCompiledIsEmptyAndFollowed)
+{
+    start(640,
+          480);
+
+    m_builder.clear       (COLOR_BUFFER_BIT);
+    m_builder.gen_lists   (3,
+                           10);
+    make_triangle_list    (11);
+    m_builder.call_list   (10);
+    m_builder.call_list   (11);
+    m_builder.call_list   (12);
+    m_builder.swap_buffers(DEVICE_CONTEXT_ADDRESS);
+
+    feed();
+
+    EXPECT_EQ(get_n_draws(),
+              1u);
+    EXPECT_EQ(m_harness.get_frontend().get_n_unfollowed_calls(),
+              0u);
+}
+
+TEST_F(GLFrontendLists, AGeneratedListThatWasDeletedIsNotFollowedAgain)
+{
+    start(640,
+          480);
+
+    m_builder.clear       (COLOR_BUFFER_BIT);
+    m_builder.gen_lists   (2,
+                           5);
+    m_builder.delete_lists(5,
+                           1);
+    m_builder.call_list   (5);
+    m_builder.call_list   (6);
+    m_builder.swap_buffers(DEVICE_CONTEXT_ADDRESS);
+
+    feed();
+
+    EXPECT_EQ(m_harness.get_frontend().get_n_unfollowed_calls(),
+              1u);
+}
+
+TEST_F(GLFrontendLists, AListBeyondTheGeneratedRangeIsNotFollowed)
+{
+    start(640,
+          480);
+
+    m_builder.clear       (COLOR_BUFFER_BIT);
+    m_builder.gen_lists   (2,
+                           5);
+    m_builder.call_list   (4);
+    m_builder.call_list   (7);
+    m_builder.swap_buffers(DEVICE_CONTEXT_ADDRESS);
+
+    feed();
+
+    EXPECT_EQ(m_harness.get_frontend().get_n_unfollowed_calls(),
+              2u);
+}
+
+TEST_F(GLFrontendLists, AGenListsCallThatFailedGeneratesNothing)
+{
+    start(640,
+          480);
+
+    m_builder.clear       (COLOR_BUFFER_BIT);
+    m_builder.gen_lists   (2,
+                           0);
+    m_builder.call_list   (1);
+    m_builder.swap_buffers(DEVICE_CONTEXT_ADDRESS);
+
+    feed();
+
+    EXPECT_EQ(m_harness.get_frontend().get_n_unfollowed_calls(),
+              1u);
+}
+
 TEST_F(GLFrontendLists, AListWhichWasNeverMadeIsNotFollowed)
 {
     start(640,
