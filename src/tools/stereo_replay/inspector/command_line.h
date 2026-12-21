@@ -39,7 +39,7 @@ namespace Stereo
                  * file, and an eye view needs a recipe. Without a screenshot or a contact sheet, no image file or eye view may be given. */
                 static bool are_image_options_valid(const Options& in_options);
 
-                /* Converts a name (left, right, both or anaglyph) to an eye view. Returns false for any other name. */
+                /* Converts a name (left, right, both, anaglyph, anaglyph-gray, blend or difference) to an eye view. Returns false for any other name. */
                 static bool parse_eye_view(const std::string&      in_name,
                                            Utils::Images::EyeView* out_view_ptr);
 

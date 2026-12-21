@@ -17,8 +17,11 @@ namespace Utils
         /* Which eye or eyes of a frame an image shows. */
         enum class EyeView
         {
-            ANAGLYPH, /* both, red-cyan                                */
-            BOTH,     /* the left one and the right one, side by side  */
+            ABSOLUTE_DIFFERENCE, /* how much the eyes differ, grey and amplified: black where they agree                  */
+            ANAGLYPH,            /* both, red-cyan                                                                        */
+            ANAGLYPH_GRAY,       /* both, red-cyan, from the brightness of the eyes: grey where they agree                */
+            BLEND,               /* both, the average of the two: an offset shows as a double edge                        */
+            BOTH,                /* the left one and the right one, side by side                                          */
             LEFT,
             RIGHT
         };

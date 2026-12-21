@@ -49,7 +49,7 @@ const char* Stereo::Replay::Inspector::CommandLine::get_usage_ptr()
            "StereoReplayInspector_x86 file.workload --profile [--from A] [--to B] [--recipe FILE]\n"
            "StereoReplayInspector_x86 file.workload --redundant-state --deps FILE [--from A] [--to B] [--recipe FILE]\n"
            "StereoReplayInspector_x86 file.workload --same-frames-as other.workload [--from A] [--to B]\n"
-           "StereoReplayInspector_x86 file.workload --screenshot FRAMES --out FILE.png [--recipe FILE [--eye left|right|both|anaglyph]]\n"
+           "StereoReplayInspector_x86 file.workload --screenshot FRAMES --out FILE.png [--recipe FILE [--eye left|right|both|anaglyph|anaglyph-gray|blend|difference]]\n"
            "StereoReplayInspector_x86 file.workload --overlay-report candidates.json --recipe FILE --dump-dir DIR [--deps FILE] [--eye-separation D | --depth-strength S]\n"
            "StereoReplayInspector_x86 file.workload --contact-sheet K --out FILE.png [--from A] [--to B] [--recipe FILE [--eye ...]]\n"
            "StereoReplayInspector_x86 file.workload --index\n"
@@ -94,7 +94,7 @@ const char* Stereo::Replay::Inspector::CommandLine::get_usage_ptr()
            "\n"
            "  --screenshot FRAMES  Instead of the check: replay once, up to the last of the frames, and write the image of each frame to the PNG file of --out. FRAMES\n"
            "                   are numbers, ranges A-B and ranges with a step A-B:S, separated by commas (569,1760-1990:10), at most 200. With a recipe the image is\n"
-           "                   both eyes side by side, or the one that --eye says (anaglyph: red-cyan); without one, the frame as it is. One frame goes to the file of --out;\n"
+           "                   both eyes side by side, or the one that --eye says (anaglyph: red-cyan; anaglyph-gray: red-cyan from the brightness of the eyes; blend: the average of the eyes; difference: how much they differ); without one, the frame as it is. One frame goes to the file of --out;\n"
            "                   several go to files with the frame number before the extension (x.png: x_1800.png), and they are played the way --history says, with\n"
            "                   every frame before the last played with the recipe. A frame that the replay does not reach is not written, and is said.\n"
            "  --profile        Instead of the check: replay frames A to B once (as they are, or for the eyes of the recipe) and say where the time of the calls went:\n"
@@ -321,7 +321,7 @@ bool Stereo::Replay::Inspector::CommandLine::parse(const std::vector<std::string
             if (parse_eye_view(value_text,
                               &out_options_ptr->eye_view) == false)
             {
-                *out_error_ptr = "--eye is left, right, both or anaglyph";
+                *out_error_ptr = "--eye is left, right, both, anaglyph, anaglyph-gray, blend or difference";
 
                 goto end;
             }
@@ -468,10 +468,13 @@ bool Stereo::Replay::Inspector::CommandLine::parse_eye_view(const std::string&  
 
     static const NamedView NAMED_VIEW_ARRAY[] =
     {
-        {"anaglyph", Utils::Images::EyeView::ANAGLYPH},
-        {"both",     Utils::Images::EyeView::BOTH},
-        {"left",     Utils::Images::EyeView::LEFT},
-        {"right",    Utils::Images::EyeView::RIGHT}
+        {"anaglyph",      Utils::Images::EyeView::ANAGLYPH},
+        {"anaglyph-gray", Utils::Images::EyeView::ANAGLYPH_GRAY},
+        {"blend",         Utils::Images::EyeView::BLEND},
+        {"both",          Utils::Images::EyeView::BOTH},
+        {"difference",    Utils::Images::EyeView::ABSOLUTE_DIFFERENCE},
+        {"left",          Utils::Images::EyeView::LEFT},
+        {"right",         Utils::Images::EyeView::RIGHT}
     };
 
     bool result = false;

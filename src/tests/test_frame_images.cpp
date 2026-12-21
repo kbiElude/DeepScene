@@ -282,6 +282,129 @@ TEST(ImageComposer, AnAnaglyphHasTheRedOfTheLeftImageAndTheRestOfTheRightOne)
                                                              &anaglyph_image) );
 }
 
+TEST(ImageComposer, AGrayAnaglyphIsGrayWhereTheEyesAgreeWhateverTheColour)
+{
+    Utils::Images::Image anaglyph_image;
+
+    /* Pure red in both eyes: the brightness of red (54 of 255) in all three channels, no fringe of a colour. */
+    ASSERT_TRUE(Utils::Images::ImageComposer::make_anaglyph_gray(make_image(1, 1, 0, 0, 255),
+                                                                 make_image(1, 1, 0, 0, 255),
+                                                                 &anaglyph_image) );
+    EXPECT_EQ(anaglyph_image.pixel_u8_vec.at(0),
+              54);
+    EXPECT_EQ(anaglyph_image.pixel_u8_vec.at(1),
+              54);
+    EXPECT_EQ(anaglyph_image.pixel_u8_vec.at(2),
+              54);
+    EXPECT_EQ(anaglyph_image.pixel_u8_vec.at(3),
+              255);
+
+    /* An equal grey stays that grey. */
+    ASSERT_TRUE(Utils::Images::ImageComposer::make_anaglyph_gray(make_image(1, 1, 100, 100, 100),
+                                                                 make_image(1, 1, 100, 100, 100),
+                                                                 &anaglyph_image) );
+    EXPECT_EQ(anaglyph_image.pixel_u8_vec.at(0),
+              100);
+    EXPECT_EQ(anaglyph_image.pixel_u8_vec.at(2),
+              100);
+}
+
+TEST(ImageComposer, AGrayAnaglyphIsRedForTheLeftEyeAndCyanForTheRightOne)
+{
+    Utils::Images::Image anaglyph_image;
+
+    /* Only the left eye is bright: red. */
+    ASSERT_TRUE(Utils::Images::ImageComposer::make_anaglyph_gray(make_image(1, 1, 255, 255, 255),
+                                                                 make_image(1, 1, 0,   0,   0),
+                                                                 &anaglyph_image) );
+    EXPECT_EQ(anaglyph_image.pixel_u8_vec.at(2),
+              255);
+    EXPECT_EQ(anaglyph_image.pixel_u8_vec.at(1),
+              0);
+    EXPECT_EQ(anaglyph_image.pixel_u8_vec.at(0),
+              0);
+
+    /* Only the right eye is bright: cyan. */
+    ASSERT_TRUE(Utils::Images::ImageComposer::make_anaglyph_gray(make_image(1, 1, 0,   0,   0),
+                                                                 make_image(1, 1, 255, 255, 255),
+                                                                 &anaglyph_image) );
+    EXPECT_EQ(anaglyph_image.pixel_u8_vec.at(2),
+              0);
+    EXPECT_EQ(anaglyph_image.pixel_u8_vec.at(1),
+              255);
+    EXPECT_EQ(anaglyph_image.pixel_u8_vec.at(0),
+              255);
+
+    EXPECT_FALSE(Utils::Images::ImageComposer::make_anaglyph_gray(make_image(2, 2, 0, 0, 0),
+                                                                  make_image(3, 2, 0, 0, 0),
+                                                                  &anaglyph_image) );
+    EXPECT_EQ(anaglyph_image.width,
+              0u);
+}
+
+TEST(ImageComposer, ABlendIsTheAverageOfTheEyesInEachChannel)
+{
+    Utils::Images::Image blend_image;
+
+    ASSERT_TRUE(Utils::Images::ImageComposer::make_blend(make_image(1, 1, 10, 20, 30),
+                                                         make_image(1, 1, 20, 40, 61),
+                                                         &blend_image) );
+    EXPECT_EQ(blend_image.pixel_u8_vec.at(0),
+              15);
+    EXPECT_EQ(blend_image.pixel_u8_vec.at(1),
+              30);
+    EXPECT_EQ(blend_image.pixel_u8_vec.at(2),
+              46); /* 45.5 rounds up */
+    EXPECT_EQ(blend_image.pixel_u8_vec.at(3),
+              255);
+
+    EXPECT_FALSE(Utils::Images::ImageComposer::make_blend(make_image(2, 2, 0, 0, 0),
+                                                          make_image(2, 3, 0, 0, 0),
+                                                          &blend_image) );
+}
+
+TEST(ImageComposer, AnEyeDifferenceIsBlackWhereTheEyesAgreeAndAmplifiedWhereTheyDiffer)
+{
+    Utils::Images::Image difference_image;
+
+    /* The largest difference of a channel counts, four times over. */
+    ASSERT_TRUE(Utils::Images::ImageComposer::make_eye_difference(make_image(1, 1, 10, 20, 30),
+                                                                  make_image(1, 1, 10, 20, 40),
+                                                                  &difference_image) );
+    EXPECT_EQ(difference_image.pixel_u8_vec.at(0),
+              40);
+    EXPECT_EQ(difference_image.pixel_u8_vec.at(1),
+              40);
+    EXPECT_EQ(difference_image.pixel_u8_vec.at(2),
+              40);
+    EXPECT_EQ(difference_image.pixel_u8_vec.at(3),
+              255);
+
+    /* The sign does not matter. */
+    ASSERT_TRUE(Utils::Images::ImageComposer::make_eye_difference(make_image(1, 1, 10, 20, 40),
+                                                                  make_image(1, 1, 10, 20, 30),
+                                                                  &difference_image) );
+    EXPECT_EQ(difference_image.pixel_u8_vec.at(2),
+              40);
+
+    /* A quarter of the range or more is white. */
+    ASSERT_TRUE(Utils::Images::ImageComposer::make_eye_difference(make_image(1, 1, 0,   0,   0),
+                                                                  make_image(1, 1, 100, 0,   0),
+                                                                  &difference_image) );
+    EXPECT_EQ(difference_image.pixel_u8_vec.at(1),
+              255);
+
+    ASSERT_TRUE(Utils::Images::ImageComposer::make_eye_difference(make_image(1, 1, 77, 88, 99),
+                                                                  make_image(1, 1, 77, 88, 99),
+                                                                  &difference_image) );
+    EXPECT_EQ(difference_image.pixel_u8_vec.at(0),
+              0);
+
+    EXPECT_FALSE(Utils::Images::ImageComposer::make_eye_difference(make_image(2, 2, 0, 0, 0),
+                                                                   Utils::Images::Image(),
+                                                                   &difference_image) );
+}
+
 TEST(ImageComposer, AContactSheetHasImagesInRowsWithGapsAndEmptySpaceFilled)
 {
     constexpr uint32_t GAP = 4;
@@ -378,6 +501,42 @@ TEST(ImageComposer, AnEyeViewIsOneEyeBothSideBySideOrAnAnaglyph)
               13);
     EXPECT_EQ(view_image.pixel_u8_vec.at(0),
               21);
+
+    /* The other views of the two eyes are the images that the functions make. */
+    for (const auto view : {Utils::Images::EyeView::ANAGLYPH_GRAY,
+                            Utils::Images::EyeView::BLEND,
+                            Utils::Images::EyeView::ABSOLUTE_DIFFERENCE})
+    {
+        Utils::Images::Image expected_image;
+
+        ASSERT_TRUE(Utils::Images::ImageComposer::make_eye_view(view,
+                                                                left_image,
+                                                                right_image,
+                                                                &view_image) );
+
+        if (view == Utils::Images::EyeView::ANAGLYPH_GRAY)
+        {
+            ASSERT_TRUE(Utils::Images::ImageComposer::make_anaglyph_gray(left_image,
+                                                                         right_image,
+                                                                         &expected_image) );
+        }
+        else
+        if (view == Utils::Images::EyeView::BLEND)
+        {
+            ASSERT_TRUE(Utils::Images::ImageComposer::make_blend(left_image,
+                                                                 right_image,
+                                                                 &expected_image) );
+        }
+        else
+        {
+            ASSERT_TRUE(Utils::Images::ImageComposer::make_eye_difference(left_image,
+                                                                          right_image,
+                                                                          &expected_image) );
+        }
+
+        EXPECT_EQ(view_image.pixel_u8_vec,
+                  expected_image.pixel_u8_vec);
+    }
 }
 
 TEST(ImageComposer, AnEyeViewOfAnEmptyEyeIsNotMade)

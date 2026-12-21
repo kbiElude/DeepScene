@@ -224,14 +224,17 @@ TEST(InspectorCommandLineTest, TheImageOptionsGoTogether)
                                                                &error) );
 }
 
-TEST(InspectorCommandLineTest, TheViewOfTheEyesIsOneOfFourAndNeedsARecipe)
+TEST(InspectorCommandLineTest, TheViewOfTheEyesIsOneOfTheKnownNamesAndNeedsARecipe)
 {
     const std::vector<std::pair<std::string, Utils::Images::EyeView> > view_vec =
     {
-        {"anaglyph", Utils::Images::EyeView::ANAGLYPH},
-        {"both",     Utils::Images::EyeView::BOTH},
-        {"left",     Utils::Images::EyeView::LEFT},
-        {"right",    Utils::Images::EyeView::RIGHT}
+        {"anaglyph",      Utils::Images::EyeView::ANAGLYPH},
+        {"anaglyph-gray", Utils::Images::EyeView::ANAGLYPH_GRAY},
+        {"blend",         Utils::Images::EyeView::BLEND},
+        {"both",          Utils::Images::EyeView::BOTH},
+        {"difference",    Utils::Images::EyeView::ABSOLUTE_DIFFERENCE},
+        {"left",          Utils::Images::EyeView::LEFT},
+        {"right",         Utils::Images::EyeView::RIGHT}
     };
 
     for (const auto& view : view_vec)
