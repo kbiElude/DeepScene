@@ -10,6 +10,7 @@
 #include <array>
 #include <memory>
 #include <stdint.h>
+#include <vector>
 
 namespace Stereo
 {
@@ -63,6 +64,20 @@ namespace Stereo
             uint32_t texture       = 0;
         };
 
+        /* A glPushAttrib that a display list which the application compiles makes, until its glPopAttrib (see GLListTextureTracker). */
+        struct ListAttributeScope
+        {
+            bool   has_texture = false; /* the push saves the texture state: the pop takes back the binds that the list made after it */
+            size_t n_items     = 0;     /* the items that the list held at the push */
+        };
+
+        /* What a display list that the application compiles does to the texture of the active unit: binds a 2D texture, or calls another list (see GLListTextureTracker). */
+        struct ListTextureItem
+        {
+            bool     is_call = false; /* true: value is a list that is called; false: value is a texture that is bound */
+            uint32_t value   = 0;
+        };
+
         /* A call between glBegin and glEnd, kept to be made again for each eye. */
         struct RecordedCall
         {
@@ -88,13 +103,29 @@ namespace Stereo
             int64_t  y          = 0;
         };
 
-        /* What the textures that are bound for a draw need for each eye (see GLEyeRenderer::find_texture_selection()). */
+        /* A texture of a unit that is not the active one, which has a twin for the right eye. */
+        struct TextureUnitTwin
+        {
+            uint32_t texture = 0;
+            uint32_t twin    = 0;
+            uint32_t unit    = 0; /* the number of the unit, from 0 */
+        };
+
+        /* What the textures that are bound for a draw need for each eye (see GLTextureTwinTable::find_selection()). */
         struct TextureSelection
         {
-            bool     has_twin                 = false; /* the texture of the active unit has a twin for the right eye */
-            bool     has_twin_in_another_unit = false; /* another unit has a texture that has one, which cannot be bound without changing the active unit */
-            uint32_t texture                  = 0;     /* of the active unit */
-            uint32_t twin                     = 0;
+            bool                         has_twin            = false; /* the texture of the active unit has a twin for the right eye */
+            std::vector<TextureUnitTwin> other_unit_twin_vec;         /* the textures of the other units that have one; empty for a program that uses one unit */
+            uint32_t                     texture             = 0;     /* of the active unit */
+            uint32_t                     twin                = 0;
+        };
+
+        /* What a glPushAttrib keeps: whether it saves the texture state and, if so, the active unit and the texture of every unit (see GLTextureStateStack). */
+        struct TextureStateEntry
+        {
+            uint32_t              active_unit = 0;
+            std::vector<uint32_t> bound_texture_vec;
+            bool                  has_texture = false;
         };
 
         /* How the right eye treats a call of the application while a run is recorded (see GLRunRecorder::classify()). */

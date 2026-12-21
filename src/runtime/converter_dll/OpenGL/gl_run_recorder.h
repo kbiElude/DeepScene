@@ -5,8 +5,9 @@
 #ifndef STEREO_CONVERTERDLL_GL_RUN_RECORDER_H
 #define STEREO_CONVERTERDLL_GL_RUN_RECORDER_H
 
-#include "types.h"
+#include "gl_extension_functions.h"
 #include <stdint.h>
+#include "types.h"
 #include <vector>
 
 namespace Stereo
@@ -40,9 +41,11 @@ namespace Stereo
             bool is_empty() const;
 
             /* Makes the items for the right eye, in the order they were kept, with the driver's functions. The framebuffer of the right eye is bound, and the state
-             * is that of the start of the run. A draw loads its own matrices, so the matrix state when the run was played is not what the application had.
+             * is that of the start of the run. A draw loads its own matrices, so the matrix state when the run was played is not what the application had. A call that
+             * changes the active unit ends a run, so in_active_unit is the active unit of every draw of the run.
              */
-            void play() const;
+            void play(const GLExtensionFunctions& in_functions,
+                      const uint32_t&             in_active_unit) const;
 
         private:
             static void play_state(const RunStateCall& in_call);

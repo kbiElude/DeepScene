@@ -10,6 +10,7 @@
 
 #include <map>
 #include <stdint.h>
+#include "types.h"
 #include <vector>
 
 namespace Stereo
@@ -27,6 +28,13 @@ namespace Stereo
             /* True, and the name of the twin, if the texture has one. */
             bool find(const uint32_t& in_texture,
                       uint32_t*       out_twin_ptr) const;
+
+            /* What the right eye needs of the textures that are bound: the twin of the texture of the active unit, and the twins of the textures of the other units.
+             * in_bound_texture_ptr holds the texture of each of the in_n_units units; 0 is no texture.
+             */
+            TextureSelection find_selection(const uint32_t* in_bound_texture_ptr,
+                                            const uint32_t& in_n_units,
+                                            const uint32_t& in_active_unit) const;
 
             bool is_empty() const;
 

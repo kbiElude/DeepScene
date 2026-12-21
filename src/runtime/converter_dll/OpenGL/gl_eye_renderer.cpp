@@ -6,6 +6,7 @@
 #include "common/callbacks.h"
 #include "gl_eye_renderer.h"
 #include "gl_driver_functions.h"
+#include "gl_texture_selection_binder.h"
 #include "analysis/api_dump_analysis/draw_measurer.h"
 #include "capture/api_dump_loader/api_info.h"
 #include "capture/api_dump_names/function_names.h"
@@ -40,9 +41,11 @@ Stereo::ConverterDLL::GLEyeRenderer::GLEyeRenderer(Stereo::Core::RecipeStereoPla
      m_has_failed         (false),
      m_is_in_app_list     (false),
      m_is_in_block        (false),
+     m_is_list_executed   (false),
      m_is_recording       (false),
      m_is_run_open        (false),
      m_is_shown_elsewhere (in_is_shown_elsewhere),
+     m_list_textures      (),
      m_matrix_mode_shadow (0x1700),
      m_n_flushes          (0),
      m_n_failed_attempts  (0),
@@ -56,6 +59,7 @@ Stereo::ConverterDLL::GLEyeRenderer::GLEyeRenderer(Stereo::Core::RecipeStereoPla
                            {
                                m_note_vec.push_back(in_message);
                            }),
+     m_texture_state_stack(),
      m_trusts_tracked_matrices(true)
 {
     if (m_caches_pixel_reads)
@@ -233,35 +237,11 @@ void Stereo::ConverterDLL::GLEyeRenderer::fall_back_to_list(const APIInterceptor
 
 Stereo::ConverterDLL::TextureSelection Stereo::ConverterDLL::GLEyeRenderer::find_texture_selection() const
 {
-    TextureSelection result;
+    constexpr uint32_t N_UNITS = static_cast<uint32_t>(N_TEXTURE_UNITS);
 
-    if (m_twin_table.is_empty() == false)
-    {
-        result.texture = m_bound_texture_array.at(m_active_unit);
-
-        if (result.texture != 0)
-        {
-            result.has_twin = m_twin_table.find(result.texture,
-                                               &result.twin);
-        }
-
-        for (uint32_t n_unit = 0;
-                      n_unit < N_TEXTURE_UNITS && result.has_twin_in_another_unit == false;
-                    ++n_unit)
-        {
-            const uint32_t texture = m_bound_texture_array.at(n_unit);
-            uint32_t       twin    = 0;
-
-            if (n_unit  != m_active_unit &&
-                texture != 0)
-            {
-                result.has_twin_in_another_unit = m_twin_table.find(texture,
-                                                                   &twin);
-            }
-        }
-    }
-
-    return result;
+    return m_twin_table.find_selection(m_bound_texture_array.data(),
+                                       N_UNITS,
+                                       m_active_unit);
 }
 
 void Stereo::ConverterDLL::GLEyeRenderer::finish_eye_plan(const EyePlan& in_plan)
@@ -280,9 +260,9 @@ void Stereo::ConverterDLL::GLEyeRenderer::finish_eye_plan(const EyePlan& in_plan
                                                    in_plan.saved_viewport.at(VIEWPORT_HEIGHT) );
     }
 
-    select_textures(in_plan.texture_selection,
-                    false);
-
+    /* The textures are not set back: the left eye is made last, and binds the application's own textures before its draw. After it, a list that the draw calls
+     * may have bound others, which are what the application has.
+     */
     if (in_plan.is_affected)
     {
         GLDriverFunctions::get().load_matrixf_func_ptr(in_plan.saved_matrix.data() );
@@ -392,7 +372,10 @@ void Stereo::ConverterDLL::GLEyeRenderer::flush_run()
         /* The state of the start of the run, then every call of the run as the application made it. */
         GLDriverFunctions::get().pop_attrib_func_ptr();
 
-        m_run_recorder.play();
+        const GLExtensionFunctions& functions = m_targets.get_functions();
+
+        m_run_recorder.play(functions,
+                            m_active_unit);
 
         GLDriverFunctions::get().matrix_mode_func_ptr(MODELVIEW);
         GLDriverFunctions::get().load_matrixf_func_ptr(left_modelview.data() );
@@ -425,6 +408,170 @@ void Stereo::ConverterDLL::GLEyeRenderer::flush_run()
         m_run_recorder.clear();
 
         m_is_run_open = false;
+    }
+}
+
+void Stereo::ConverterDLL::GLEyeRenderer::follow_list_textures(const APIInterceptor::APIFunction&         in_function,
+                                                               const uint32_t&                            in_n_arguments,
+                                                               const APIInterceptor::APIFunctionArgument* in_arguments_ptr)
+{
+    constexpr uint32_t COMPILE_AND_EXECUTE = 0x1301;
+
+    bool     has_first       = false;
+    bool     has_second      = false;
+    uint32_t first_argument  = 0;
+    uint32_t second_argument = 0;
+
+    if (in_n_arguments > 0)
+    {
+        has_first = APIInterceptor::read_number(in_arguments_ptr[0],
+                                               &first_argument);
+    }
+
+    if (in_n_arguments > 1)
+    {
+        has_second = APIInterceptor::read_number(in_arguments_ptr[1],
+                                                &second_argument);
+    }
+
+    switch (in_function)
+    {
+        case APIInterceptor::APIFUNCTION_GL_GLBINDTEXTURE:
+        {
+            /* A bind outside a list is followed where it is made (see on_pre). */
+            if (m_is_in_app_list &&
+                has_first        &&
+                has_second       &&
+                first_argument == GL_TEXTURE_2D)
+            {
+                m_list_textures.add_texture(second_argument);
+
+                if (m_is_list_executed)
+                {
+                    m_bound_texture_array.at(m_active_unit) = second_argument;
+                }
+            }
+
+            break;
+        }
+
+        case APIInterceptor::APIFUNCTION_GL_GLCALLLIST:
+        {
+            if (has_first)
+            {
+                const bool is_made_now = (m_is_in_app_list == false ||
+                                          m_is_list_executed);
+                uint32_t   texture     = 0;
+
+                if (m_is_in_app_list)
+                {
+                    m_list_textures.add_call(first_argument);
+                }
+
+                if (is_made_now)
+                {
+                    const bool has_texture = m_list_textures.find_bound_texture(first_argument,
+                                                                               &texture);
+
+                    if (has_texture)
+                    {
+                        m_bound_texture_array.at(m_active_unit) = texture;
+                    }
+                }
+            }
+
+            break;
+        }
+
+        case APIInterceptor::APIFUNCTION_GL_GLCALLLISTS:
+        {
+            if (m_list_textures.has_items() )
+            {
+                note_once("call_lists",
+                          "A call of several display lists at once (glCallLists) is not followed for the textures that the lists bind");
+            }
+
+            break;
+        }
+
+        case APIInterceptor::APIFUNCTION_GL_GLDELETELISTS:
+        {
+            if (has_first &&
+                has_second)
+            {
+                m_list_textures.erase(first_argument,
+                                      second_argument);
+            }
+
+            break;
+        }
+
+        case APIInterceptor::APIFUNCTION_GL_GLENDLIST:
+        {
+            if (m_list_textures.end_list() == false)
+            {
+                note_once("list_push",
+                          "A display list pushes attributes (glPushAttrib) without popping them: what that does to the textures is not followed");
+            }
+
+            break;
+        }
+
+        case APIInterceptor::APIFUNCTION_GL_GLNEWLIST:
+        {
+            AI_ASSERT_ALWAYS(has_first,
+                             "A list that is compiled has a name");
+
+            m_is_list_executed = (has_second &&
+                                  second_argument == COMPILE_AND_EXECUTE);
+
+            m_list_textures.begin_list(first_argument);
+
+            break;
+        }
+
+        case APIInterceptor::APIFUNCTION_GL_GLPOPATTRIB:
+        {
+            if (m_is_in_app_list)
+            {
+                /* A pop of what was pushed outside the list cannot be followed: it is noted. A list that is made as it is compiled pops for real. */
+                if (m_list_textures.end_scope() == false)
+                {
+                    note_once("list_pop",
+                              "A display list pops attributes (glPopAttrib) that were pushed outside it: what that does to the textures is not followed");
+                }
+
+                if (m_is_list_executed)
+                {
+                    pop_texture_state();
+                }
+            }
+
+            break;
+        }
+
+        case APIInterceptor::APIFUNCTION_GL_GLPUSHATTRIB:
+        {
+            if (m_is_in_app_list)
+            {
+                AI_ASSERT_ALWAYS(has_first,
+                                 "The mask of glPushAttrib is a number");
+
+                m_list_textures.begin_scope(GLTextureStateStack::is_texture_saved(first_argument) );
+
+                if (m_is_list_executed)
+                {
+                    push_texture_state(first_argument);
+                }
+            }
+
+            break;
+        }
+
+        default:
+        {
+            break;
+        }
     }
 }
 
@@ -658,12 +805,6 @@ Stereo::ConverterDLL::GLEyeRenderer::EyePlan Stereo::ConverterDLL::GLEyeRenderer
 
     /* The textures do not change between the eyes, so what each needs is looked up once. */
     result.texture_selection = find_texture_selection();
-
-    if (result.texture_selection.has_twin_in_another_unit)
-    {
-        note_once("units",
-                  "A texture that has a twin is bound to a unit other than the one that is active: it is not bound to its twin for the right eye");
-    }
 
     return result;
 }
@@ -1274,6 +1415,10 @@ bool Stereo::ConverterDLL::GLEyeRenderer::on_pre(const APIInterceptor::APIFuncti
     /* A display list that the application compiles executes nothing. Its contents run when the list is called. */
     if (m_is_in_app_list)
     {
+        follow_list_textures(in_function,
+                             in_n_arguments,
+                             in_arguments_ptr);
+
         if (in_function == APIInterceptor::APIFUNCTION_GL_GLENDLIST)
         {
             m_is_in_app_list = false;
@@ -1554,6 +1699,28 @@ bool Stereo::ConverterDLL::GLEyeRenderer::on_pre(const APIInterceptor::APIFuncti
             break;
         }
 
+        case APIInterceptor::APIFUNCTION_GL_GLPOPATTRIB:
+        {
+            pop_texture_state();
+
+            break;
+        }
+
+        case APIInterceptor::APIFUNCTION_GL_GLPUSHATTRIB:
+        {
+            uint32_t   mask    = 0;
+            const bool is_read = (in_n_arguments > 0 &&
+                                  APIInterceptor::read_number(in_arguments_ptr[0],
+                                                             &mask) );
+
+            AI_ASSERT_ALWAYS(is_read,
+                             "The mask of glPushAttrib is a number");
+
+            push_texture_state(mask);
+
+            break;
+        }
+
         case APIInterceptor::APIFUNCTION_GL_GLTEXIMAGE2D:
         case APIInterceptor::APIFUNCTION_GL_GLTEXSUBIMAGE2D:
         {
@@ -1589,6 +1756,10 @@ bool Stereo::ConverterDLL::GLEyeRenderer::on_pre(const APIInterceptor::APIFuncti
             break;
         }
     }
+
+    follow_list_textures(in_function,
+                         in_n_arguments,
+                         in_arguments_ptr);
 
 end:
     return (result                      &&
@@ -1739,6 +1910,34 @@ void Stereo::ConverterDLL::GLEyeRenderer::play_eyes(const std::function<void()>&
     }
 
     finish_eye_plan(plan);
+}
+
+void Stereo::ConverterDLL::GLEyeRenderer::pop_texture_state()
+{
+    TextureStateEntry entry;
+
+    if (m_texture_state_stack.pop(&entry) &&
+        entry.has_texture)
+    {
+        AI_ASSERT_ALWAYS(entry.bound_texture_vec.size() == m_bound_texture_array.size(),
+                         "A saved texture state holds the textures of every unit");
+
+        m_active_unit = entry.active_unit;
+
+        std::copy(entry.bound_texture_vec.begin(),
+                  entry.bound_texture_vec.end(),
+                  m_bound_texture_array.begin() );
+    }
+}
+
+void Stereo::ConverterDLL::GLEyeRenderer::push_texture_state(const uint32_t& in_mask)
+{
+    constexpr uint32_t N_UNITS = static_cast<uint32_t>(N_TEXTURE_UNITS);
+
+    m_texture_state_stack.push(in_mask,
+                               m_active_unit,
+                               m_bound_texture_array.data(),
+                               N_UNITS);
 }
 
 void Stereo::ConverterDLL::GLEyeRenderer::read_depth_at_once()
@@ -1968,13 +2167,12 @@ const void* Stereo::ConverterDLL::GLEyeRenderer::resolve_pointer(const APIInterc
 void Stereo::ConverterDLL::GLEyeRenderer::select_textures(const TextureSelection& in_selection,
                                                           const bool&             in_are_twins)
 {
-    /* Only the active unit can be bound without calling the function that changes the active unit. The caller holds an OwnCallScope. */
-    if (in_selection.has_twin)
-    {
-        GLDriverFunctions::get().bind_texture_func_ptr(GL_TEXTURE_2D,
-                                                       (in_are_twins) ? in_selection.twin
-                                                                      : in_selection.texture);
-    }
+    const GLExtensionFunctions& functions = m_targets.get_functions();
+
+    GLTextureSelectionBinder::bind(in_selection,
+                                   in_are_twins,
+                                   m_active_unit,
+                                   functions);
 }
 
 bool Stereo::ConverterDLL::GLEyeRenderer::serve_pixel_read(const uint32_t&                            in_n_arguments,

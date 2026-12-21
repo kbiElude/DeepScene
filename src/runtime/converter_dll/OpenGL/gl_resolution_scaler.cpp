@@ -744,9 +744,23 @@ void Stereo::ConverterDLL::GLResolutionScaler::scale_copy(const bool&           
         rect.x      = static_cast<uint32_t>(value_array.at(corner_x_index) );
         rect.y      = static_cast<uint32_t>(value_array.at(corner_x_index + 1) );
 
-        rect = m_policy.scale_rect(rect,
-                                   m_real_width,
-                                   m_real_height);
+        if (in_is_sub_image)
+        {
+            rect = m_policy.scale_rect(rect,
+                                       m_real_width,
+                                       m_real_height);
+        }
+        else
+        {
+            /* A copy that makes the texture keeps its scaled size, also where the application copies more than its window holds (1024 x 1024 of an
+             * 800 x 600 window): the texture coordinates it draws with are parts of that size. What lies outside the framebuffer is as undefined
+             * as it is at the size the application asks for.
+             */
+            rect = m_policy.scale_rect(rect);
+
+            require_texture_extents(rect.width,
+                                    rect.height);
+        }
 
         value_array.at(corner_x_index)       = static_cast<int32_t>(rect.x + m_picture.x);
         value_array.at(corner_x_index + 1)   = static_cast<int32_t>(rect.y + m_picture.y);

@@ -143,3 +143,83 @@ TEST(GLTextureTwinTable, TheTableIsAsGoodAsAMapOnAShuffledRun)
         }
     }
 }
+
+TEST(GLTextureTwinTable, AnEmptyTableSelectsNothing)
+{
+    Stereo::ConverterDLL::GLTextureTwinTable table;
+    const uint32_t                           bound_texture_array[] = {5, 6, 0, 0};
+    const auto                               selection             = table.find_selection(bound_texture_array,
+                                                                                          4,
+                                                                                          0);
+
+    EXPECT_FALSE(selection.has_twin);
+    EXPECT_TRUE (selection.other_unit_twin_vec.empty() );
+}
+
+TEST(GLTextureTwinTable, TheTwinOfTheActiveUnitIsSelectedAndNoOtherUnitIsListed)
+{
+    Stereo::ConverterDLL::GLTextureTwinTable table;
+    const uint32_t                           bound_texture_array[] = {0, 5, 6, 0};
+
+    table.set(5,
+              50);
+
+    const auto selection = table.find_selection(bound_texture_array,
+                                                4,
+                                                1);
+
+    ASSERT_TRUE(selection.has_twin);
+    EXPECT_EQ   (selection.texture,
+                 5u);
+    EXPECT_EQ   (selection.twin,
+                 50u);
+    EXPECT_TRUE (selection.other_unit_twin_vec.empty() );
+}
+
+TEST(GLTextureTwinTable, ATextureOfAnotherUnitIsListedWithItsUnitAndOneWithoutATwinIsNot)
+{
+    Stereo::ConverterDLL::GLTextureTwinTable table;
+    const uint32_t                           bound_texture_array[] = {5, 6, 7, 0};
+
+    table.set(5,
+              50);
+    table.set(7,
+              70);
+
+    const auto selection = table.find_selection(bound_texture_array,
+                                                4,
+                                                0);
+
+    ASSERT_TRUE(selection.has_twin);
+    ASSERT_EQ  (selection.other_unit_twin_vec.size(),
+                1u);
+    EXPECT_EQ  (selection.other_unit_twin_vec.at(0).texture,
+                7u);
+    EXPECT_EQ  (selection.other_unit_twin_vec.at(0).twin,
+                70u);
+    EXPECT_EQ  (selection.other_unit_twin_vec.at(0).unit,
+                2u);
+}
+
+TEST(GLTextureTwinTable, AnActiveUnitThatHasNoTwinStillListsTheOtherUnits)
+{
+    Stereo::ConverterDLL::GLTextureTwinTable table;
+    const uint32_t                           bound_texture_array[] = {0, 8, 9};
+
+    table.set(8,
+              80);
+    table.set(9,
+              90);
+
+    const auto selection = table.find_selection(bound_texture_array,
+                                                3,
+                                                0);
+
+    EXPECT_FALSE(selection.has_twin);
+    ASSERT_EQ   (selection.other_unit_twin_vec.size(),
+                 2u);
+    EXPECT_EQ   (selection.other_unit_twin_vec.at(0).unit,
+                 1u);
+    EXPECT_EQ   (selection.other_unit_twin_vec.at(1).unit,
+                 2u);
+}

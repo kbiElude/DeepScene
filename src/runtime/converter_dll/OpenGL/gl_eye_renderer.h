@@ -14,9 +14,11 @@
 #include "gl_block_recorder.h"
 #include "gl_eye_targets.h"
 #include "gl_frame_reader.h"
+#include "gl_list_texture_tracker.h"
 #include "gl_resolution_scaler.h"
 #include "gl_run_call_classifier.h"
 #include "gl_run_recorder.h"
+#include "gl_texture_state_stack.h"
 #include "gl_texture_twin_table.h"
 #include "invisible_window_manager.h"
 #include "types.h"
@@ -187,6 +189,13 @@ namespace Stereo
             EyeSetup make_eye_setup(const Analysis::Recipe::Eye& in_eye,
                                     const EyePlan&               in_plan);
 
+            /* A call of the application that compiles, deletes or calls a display list: what the lists bind is followed, so that the bound textures are those that the driver
+             * has. Called after the converter has made its own draw for a call of a list, which is made with the textures from before the list.
+             */
+            void follow_list_textures(const APIInterceptor::APIFunction&         in_function,
+                                      const uint32_t&                            in_n_arguments,
+                                      const APIInterceptor::APIFunctionArgument* in_arguments_ptr);
+
             /* A call of the application is about to be made while the right eye is deferred: it is kept, or it makes the run play first. */
             void follow_run_call(const APIInterceptor::APIFunction&         in_function,
                                  const uint32_t&                            in_n_arguments,
@@ -223,6 +232,12 @@ namespace Stereo
             void play_eyes(const std::function<void()>&      in_draw_func,
                            const Analysis::Recipe::DrawClass& in_draw_class,
                            const bool&                        in_is_pushed);
+
+            /* A glPopAttrib: the active unit and the textures go back to what the glPushAttrib that it matches saved, as the driver does it. */
+            void pop_texture_state();
+
+            /* A glPushAttrib: saves the active unit and the textures, if the mask has GL_TEXTURE_BIT. */
+            void push_texture_state(const uint32_t& in_mask);
 
             /* Makes the twin of the bound texture with the same filter and wrap parameters; in_has_level_size also allocates in_level
              * at the original's size and format. Returns false if the twin cannot be made. */
@@ -322,8 +337,10 @@ namespace Stereo
             InvisibleWindowManager                m_invisible_window_manager;
             bool                                  m_is_in_app_list;
             bool                                  m_is_in_block;
+            bool                                  m_is_list_executed;  /* the list that the application compiles is made as it is compiled (GL_COMPILE_AND_EXECUTE) */
             bool                                  m_is_recording;      /* a block is being recorded */
             bool                                  m_is_shown_elsewhere;
+            GLListTextureTracker                  m_list_textures;
             uint32_t                              m_n_failed_attempts;
             uint64_t                              m_n_tracked_matrix_reads;
             uint32_t                              m_n_unanalyzed_vertices; /* vertices of the block that the analysis did not see as calls */
@@ -335,6 +352,7 @@ namespace Stereo
             Statistics                            m_statistics;
             TakesTargetsFunc                      m_takes_targets_func;
             GLEyeTargets                          m_targets;
+            GLTextureStateStack                   m_texture_state_stack;
             bool                                  m_trusts_tracked_matrices; /* false once the tracked matrices differed from the driver's */
             GLTextureTwinTable                    m_twin_table;
         };

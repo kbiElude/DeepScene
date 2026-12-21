@@ -6,12 +6,12 @@
 #include "gl_block_recorder.h"
 #include "gl_driver_functions.h"
 #include "gl_run_recorder.h"
+#include "gl_texture_selection_binder.h"
 
 namespace
 {
     constexpr uint32_t MODELVIEW  = 0x1700;
     constexpr uint32_t PROJECTION = 0x1701;
-    constexpr uint32_t TEXTURE_2D = 0x0DE1;
 }
 
 Stereo::ConverterDLL::GLRunRecorder::GLRunRecorder()
@@ -77,7 +77,8 @@ bool Stereo::ConverterDLL::GLRunRecorder::is_empty() const
     return m_item_vec.empty();
 }
 
-void Stereo::ConverterDLL::GLRunRecorder::play() const
+void Stereo::ConverterDLL::GLRunRecorder::play(const GLExtensionFunctions& in_functions,
+                                               const uint32_t&             in_active_unit) const
 {
     const auto&           driver                 = GLDriverFunctions::get();
     bool                  has_projection         = false;
@@ -121,11 +122,10 @@ void Stereo::ConverterDLL::GLRunRecorder::play() const
                     last_projection_f32mat = draw.projection_f32mat;
                 }
 
-                if (draw.selection.has_twin)
-                {
-                    driver.bind_texture_func_ptr(TEXTURE_2D,
-                                                 draw.selection.twin);
-                }
+                GLTextureSelectionBinder::bind(draw.selection,
+                                               true, /* in_are_twins */
+                                               in_active_unit,
+                                               in_functions);
 
                 if (draw.has_pushed_viewport)
                 {
@@ -147,11 +147,10 @@ void Stereo::ConverterDLL::GLRunRecorder::play() const
                                              draw.saved_viewport_i32vec4.at(3) );
                 }
 
-                if (draw.selection.has_twin)
-                {
-                    driver.bind_texture_func_ptr(TEXTURE_2D,
-                                                 draw.selection.texture);
-                }
+                GLTextureSelectionBinder::bind(draw.selection,
+                                               false, /* in_are_twins */
+                                               in_active_unit,
+                                               in_functions);
 
                 break;
             }

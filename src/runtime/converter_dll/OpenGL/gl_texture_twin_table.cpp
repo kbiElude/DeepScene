@@ -62,6 +62,55 @@ bool Stereo::ConverterDLL::GLTextureTwinTable::find(const uint32_t& in_texture,
     return result;
 }
 
+Stereo::ConverterDLL::TextureSelection Stereo::ConverterDLL::GLTextureTwinTable::find_selection(const uint32_t* in_bound_texture_ptr,
+                                                                                                const uint32_t& in_n_units,
+                                                                                                const uint32_t& in_active_unit) const
+{
+    AI_ASSERT_ALWAYS(in_active_unit < in_n_units,
+                     "The active unit is one of the units");
+
+    TextureSelection result;
+
+    if (is_empty() == false)
+    {
+        result.texture = in_bound_texture_ptr[in_active_unit];
+
+        if (result.texture != 0)
+        {
+            result.has_twin = find(result.texture,
+                                  &result.twin);
+        }
+
+        for (uint32_t n_unit = 0;
+                      n_unit < in_n_units;
+                    ++n_unit)
+        {
+            const uint32_t texture = in_bound_texture_ptr[n_unit];
+            uint32_t       twin    = 0;
+
+            if (n_unit  != in_active_unit &&
+                texture != 0)
+            {
+                const bool has_twin = find(texture,
+                                          &twin);
+
+                if (has_twin)
+                {
+                    TextureUnitTwin unit_twin;
+
+                    unit_twin.texture = texture;
+                    unit_twin.twin    = twin;
+                    unit_twin.unit    = n_unit;
+
+                    result.other_unit_twin_vec.push_back(unit_twin);
+                }
+            }
+        }
+    }
+
+    return result;
+}
+
 bool Stereo::ConverterDLL::GLTextureTwinTable::is_empty() const
 {
     return (m_n_twins == 0);
