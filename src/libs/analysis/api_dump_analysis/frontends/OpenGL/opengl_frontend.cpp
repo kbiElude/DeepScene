@@ -433,8 +433,19 @@ void Analysis::APIDumpAnalysis::Frontends::OpenGLFrontend::handle_gl_call(const 
                                        in_list_workload);
                     };
 
+                    /* The calls that a list makes while another list is recorded are stored in that list one by one, so only the calls of an executed list are taken as a count. */
+                    const auto vertex_run_func = [this, state_ptr](const uint32_t& in_n_vertices)
+                    {
+                        const bool is_recording = (state_ptr->list_recording.list_ptr != nullptr);
+
+                        return (is_recording) ? false
+                                              : m_draw_handler.handle_vertex_run(in_n_vertices,
+                                                                                 state_ptr);
+                    };
+
                     m_list_handler.handle_call_list(in_call,
-                                                    call_func);
+                                                    call_func,
+                                                    vertex_run_func);
 
                     break;
                 }

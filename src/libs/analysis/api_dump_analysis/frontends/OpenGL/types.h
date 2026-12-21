@@ -104,14 +104,23 @@ namespace Analysis
                 APIInterceptor::APIFunction                      func = APIInterceptor::APIFunction::APIFUNCTION_UNKNOWN;
             };
 
+            /* A stretch of consecutive calls of a display list that are all vertex calls, or none of them is. */
+            struct GLRecordedSegment
+            {
+                size_t   first_call_index = 0; /* in the call_vec of the list */
+                bool     is_vertex_run    = false;
+                uint32_t n_calls          = 0;
+            };
+
             /* A display list: the calls between glNewList and glEndList with their data (kept here because the original workload is released
-             * before the list is called). Uses GLListEyeDependence and GLRecordedCall.
+             * before the list is called). Uses GLListEyeDependence, GLRecordedCall and GLRecordedSegment.
              */
             struct GLDisplayList
             {
                 std::vector<GLRecordedCall>      call_vec;
                 GLListEyeDependence              eye_dependence = GLListEyeDependence::INDEPENDENT;
-                Capture::APIDumpLoader::Workload workload; /* the data that the calls refer to, under the numbers that the calls of the list use */
+                std::vector<GLRecordedSegment>   segment_vec; /* covers call_vec, in order; made when the list is complete */
+                Capture::APIDumpLoader::Workload workload;    /* the data that the calls refer to, under the numbers that the calls of the list use */
             };
 
             /* The display list that a context is making: the calls are stored in it, and also run if is_executing is set. Uses GLDisplayList. */

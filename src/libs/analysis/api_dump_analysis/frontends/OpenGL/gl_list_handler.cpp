@@ -5,12 +5,54 @@
 #include "analysis/api_dump_analysis/frontends/OpenGL/gl_list_handler.h"
 #include "analysis/api_dump_analysis/frontends/OpenGL/gl_argument_reader.h"
 #include "analysis/api_dump_analysis/frontends/OpenGL/gl_list_classifier.h"
+#include "analysis/api_dump_analysis/frontends/OpenGL/gl_vertex_reader.h"
 
 Analysis::APIDumpAnalysis::Frontends::GLListHandler::GLListHandler()
     :m_list_depth        (0),
      m_n_unfollowed_calls(0)
 {
     /* Stub */
+}
+
+void Analysis::APIDumpAnalysis::Frontends::GLListHandler::build_segments(GLDisplayList* inout_list_ptr)
+{
+    std::vector<GLRecordedSegment>& segment_vec = inout_list_ptr->segment_vec;
+
+    segment_vec.clear();
+
+    for (size_t n_call = 0;
+                n_call < inout_list_ptr->call_vec.size();
+              ++n_call)
+    {
+        GLVertexLayout vertex_layout;
+        bool           is_extended = false;
+
+        const bool is_vertex = GLVertexReader::find_layout(inout_list_ptr->call_vec.at(n_call).func,
+                                                           &vertex_layout);
+
+        if (segment_vec.empty() == false)
+        {
+            GLRecordedSegment& last_segment = segment_vec.back();
+
+            if (last_segment.is_vertex_run == is_vertex)
+            {
+                last_segment.n_calls++;
+
+                is_extended = true;
+            }
+        }
+
+        if (is_extended == false)
+        {
+            GLRecordedSegment segment;
+
+            segment.first_call_index = n_call;
+            segment.is_vertex_run    = is_vertex;
+            segment.n_calls          = 1;
+
+            segment_vec.push_back(segment);
+        }
+    }
 }
 
 bool Analysis::APIDumpAnalysis::Frontends::GLListHandler::find_list_eye_dependence(const uint32_t&      in_list,
@@ -62,7 +104,8 @@ uint64_t Analysis::APIDumpAnalysis::Frontends::GLListHandler::get_n_unfollowed_c
 }
 
 void Analysis::APIDumpAnalysis::Frontends::GLListHandler::handle_call_list(const Capture::APIDumpLoader::DumpedAPICall& in_call,
-                                                                           const CallFunc&                              in_call_func)
+                                                                           const CallFunc&                              in_call_func,
+                                                                           const VertexRunFunc&                         in_vertex_run_func)
 {
     /* A list that calls itself, or lists that call each other, are not executed forever. */
     constexpr uint32_t MAX_LIST_DEPTH = 64;
@@ -104,13 +147,29 @@ void Analysis::APIDumpAnalysis::Frontends::GLListHandler::handle_call_list(const
 
             ++m_list_depth;
 
-            for (const auto& recorded_call : list_ptr->call_vec)
+            for (const auto& segment : list_ptr->segment_vec)
             {
-                call.arg_in_vec = recorded_call.arg_in_vec;
-                call.func       = recorded_call.func;
+                /* A run of vertex calls that the front end takes as a count is not made call by call. */
+                const bool is_taken_as_count = (segment.is_vertex_run) ? in_vertex_run_func(segment.n_calls)
+                                                                       : false;
 
-                in_call_func(call,
-                             list_ptr->workload);
+                if (is_taken_as_count == false)
+                {
+                    const size_t end_call_index = segment.first_call_index + segment.n_calls;
+
+                    for (size_t n_call = segment.first_call_index;
+                                n_call < end_call_index;
+                              ++n_call)
+                    {
+                        const GLRecordedCall& recorded_call = list_ptr->call_vec.at(n_call);
+
+                        call.arg_in_vec = recorded_call.arg_in_vec;
+                        call.func       = recorded_call.func;
+
+                        in_call_func(call,
+                                     list_ptr->workload);
+                    }
+                }
             }
 
             --m_list_depth;
@@ -148,6 +207,8 @@ void Analysis::APIDumpAnalysis::Frontends::GLListHandler::handle_end_list(GLCont
 
     if (recording.list_ptr != nullptr)
     {
+        build_segments(recording.list_ptr.get() );
+
         m_display_list_map[recording.list_number] = recording.list_ptr;
 
         recording = GLListRecording();

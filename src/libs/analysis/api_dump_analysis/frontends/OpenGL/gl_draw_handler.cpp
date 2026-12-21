@@ -323,3 +323,20 @@ void Analysis::APIDumpAnalysis::Frontends::GLDrawHandler::handle_vertex(const Ca
     }
 }
 
+bool Analysis::APIDumpAnalysis::Frontends::GLDrawHandler::handle_vertex_run(const uint32_t& in_n_vertices,
+                                                                            GLContextState* inout_state_ptr)
+{
+    GLImmediateBlock& block  = inout_state_ptr->immediate_block;
+    const bool        result = (block.is_open         == false ||
+                                block.wants_positions == false);
+
+    /* Outside a block the vertices are not used. In a block that keeps no positions, they are only counted. */
+    if (result)
+    {
+        add_block_vertices(in_n_vertices,
+                           inout_state_ptr);
+    }
+
+    return result;
+}
+

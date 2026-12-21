@@ -67,6 +67,12 @@ namespace Analysis
                                    const Capture::APIDumpLoader::Workload&      in_workload,
                                    GLContextState*                              inout_state_ptr);
 
+                /* A run of glVertex calls in a row, taken as a count: the same as handle_vertex for each of them. Returns false, and does nothing, if the open block keeps positions, which need the calls
+                 * one by one.
+                 */
+                bool handle_vertex_run(const uint32_t& in_n_vertices,
+                                       GLContextState* inout_state_ptr);
+
             private:
                 /* Returns the call that begins the camera of the draw (see DrawDescription::view_anchor_call_index), taken from the model-view stack. */
                 static void add_view_anchor(const GLContextState&                       in_state,

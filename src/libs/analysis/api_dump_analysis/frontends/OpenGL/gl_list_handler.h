@@ -5,7 +5,7 @@
  * Handles the OpenGL display lists: the lists of the program (shared by all contexts), the calls that are stored in a list while it is recorded (together
  * with the data they refer to, so that the list keeps the data after the workload that held it is released), whether a list depends on the eye, and the
  * calls of a list when it is called. A list that was generated and never compiled is empty, and calling it does nothing. The front end executes the calls of a called list in the same way as the calls of the program. The handler receives
- * the function that does this, because a list may call another list.
+ * the function that does this, because a list may call another list. A run of vertex calls in a row is offered to the front end as a count first, because a list may hold hundreds of thousands of them.
  */
 #ifndef APIDUMPANALYSIS_FRONTENDS_OPENGL_GL_LIST_HANDLER_H
 #define APIDUMPANALYSIS_FRONTENDS_OPENGL_GL_LIST_HANDLER_H
@@ -32,6 +32,9 @@ namespace Analysis
                 typedef std::function<void(const Capture::APIDumpLoader::DumpedAPICall& in_call,
                                            const Capture::APIDumpLoader::Workload&      in_workload)> CallFunc;
 
+                /* Takes a run of vertex calls in one step. Returns false if the front end needs the calls one by one (it keeps the positions of the vertices, or it is recording a list). */
+                typedef std::function<bool(const uint32_t& in_n_vertices)> VertexRunFunc;
+
                 GLListHandler();
 
                 /* Returns whether the list depends on the eye (see GLListEyeDependence). Returns false if there is no such list. */
@@ -41,9 +44,10 @@ namespace Analysis
                 /* The number of list calls that are not followed. The front end continues without them. */
                 uint64_t get_n_unfollowed_calls() const;
 
-                /* A glCallList call: the calls stored in the list are executed. */
+                /* A glCallList call: the calls stored in the list are executed. A run of vertex calls is first offered to the vertex run function as a count. */
                 void handle_call_list(const Capture::APIDumpLoader::DumpedAPICall& in_call,
-                                      const CallFunc&                              in_call_func);
+                                      const CallFunc&                              in_call_func,
+                                      const VertexRunFunc&                         in_vertex_run_func);
 
                 /* A glDeleteLists call: the lists are deleted. */
                 void handle_delete_lists(const Capture::APIDumpLoader::DumpedAPICall& in_call);
@@ -67,6 +71,9 @@ namespace Analysis
                 /* Returns whether a stored call depends on the eye. For a call of another list, this is the dependence of that list. */
                 GLListEyeDependence get_call_eye_dependence(const APIInterceptor::APIFunction&                      in_function,
                                                             const std::vector<APIInterceptor::APIFunctionArgument>& in_argument_vec) const;
+
+                /* Divides the calls of a complete list into the stretches of vertex calls and the stretches of other calls (GLDisplayList::segment_vec). */
+                static void build_segments(GLDisplayList* inout_list_ptr);
 
                 std::map<uint32_t, std::shared_ptr<GLDisplayList> > m_display_list_map; /* by list number; all contexts share them */
                 std::set<uint32_t>                                  m_generated_list_set; /* the numbers that glGenLists returned and glDeleteLists did not take back */

@@ -54,6 +54,84 @@ namespace
         {
             return m_harness.get_model().frame_record_vec.at(0).n_draws;
         }
+
+        /* A block of vertices that are given as arguments, with positions that differ from vertex to vertex. */
+        void add_block(Tests::GLCallBuilder* inout_builder_ptr,
+                       const uint32_t&       in_n_vertices)
+        {
+            inout_builder_ptr->begin(GL_TRIANGLES);
+            add_vertices            (inout_builder_ptr,
+                                     in_n_vertices);
+            inout_builder_ptr->end  ();
+        }
+
+        void add_vertices(Tests::GLCallBuilder* inout_builder_ptr,
+                          const uint32_t&       in_n_vertices)
+        {
+            for (uint32_t n_vertex = 0;
+                          n_vertex < in_n_vertices;
+                        ++n_vertex)
+            {
+                inout_builder_ptr->vertex3f(static_cast<float>(n_vertex) * 0.01f,
+                                            static_cast<float>(n_vertex % 7),
+                                            -1.0f);
+            }
+        }
+
+        /* The keys of the draws that the last call made. */
+        static std::vector<Analysis::APIDumpAnalysis::DrawKeys> get_draw_key_vec(Harness* inout_harness_ptr)
+        {
+            return inout_harness_ptr->get_builder().get_call_draw_key_vec();
+        }
+
+        /* A context which is current, for a builder that the test makes itself. */
+        void start_builder(Tests::GLCallBuilder* inout_builder_ptr)
+        {
+            inout_builder_ptr->make_current(DEVICE_CONTEXT_ADDRESS,
+                                            CONTEXT_ADDRESS);
+            inout_builder_ptr->viewport    (0,
+                                            0,
+                                            640,
+                                            480);
+        }
+
+        /* A list that holds a block makes the draw that the same block makes in the program, whether or not the analysis keeps the positions of the vertices. */
+        void test_list_block_equals_program_block(const bool&     in_keeps_history,
+                                                  const uint32_t& in_n_vertices)
+        {
+            Tests::GLCallBuilder listed_builder;
+            Harness              listed_harness(in_keeps_history);
+            Tests::GLCallBuilder program_builder;
+            Harness              program_harness(in_keeps_history);
+
+            start_builder(&program_builder);
+            add_block    (&program_builder,
+                          in_n_vertices);
+            program_harness.feed(program_builder);
+
+            start_builder(&listed_builder);
+            listed_builder.new_list (1,
+                                     COMPILE);
+            add_block               (&listed_builder,
+                                     in_n_vertices);
+            listed_builder.end_list ();
+            listed_builder.call_list(1);
+            listed_harness.feed(listed_builder);
+
+            const auto listed_key_vec  = get_draw_key_vec(&listed_harness);
+            const auto program_key_vec = get_draw_key_vec(&program_harness);
+
+            ASSERT_EQ(program_key_vec.size(),
+                      1u);
+            ASSERT_EQ(listed_key_vec.size(),
+                      1u);
+            EXPECT_EQ(listed_key_vec.at(0).cover_key,
+                      program_key_vec.at(0).cover_key);
+            EXPECT_EQ(listed_key_vec.at(0).signature_key,
+                      program_key_vec.at(0).signature_key);
+            EXPECT_EQ(listed_harness.get_frontend().get_n_unfollowed_calls(),
+                      0u);
+        }
     };
 }
 
@@ -666,4 +744,132 @@ TEST_F(GLFrontendLists, ACallThatDrawsNothingGivesNoKeys)
     feed();
 
     EXPECT_TRUE(m_harness.get_builder().get_call_draw_key_vec().empty() );
+}
+
+TEST_F(GLFrontendLists, AListWithManyVerticesMakesTheDrawOfTheSameBlockInTheProgram)
+{
+    constexpr uint32_t N_VERTICES = 300;
+
+    /* The live converter builds the model without history: the vertices of the list are taken as a count. */
+    test_list_block_equals_program_block(false, /* in_keeps_history */
+                                         N_VERTICES);
+}
+
+TEST_F(GLFrontendLists, AListWithManyVerticesMakesTheDrawOfTheSameBlockInTheProgramWhenThePositionsAreKept)
+{
+    constexpr uint32_t N_VERTICES = 300;
+
+    /* With the history, the positions are kept, so the vertices of the list are made one by one. */
+    test_list_block_equals_program_block(true, /* in_keeps_history */
+                                         N_VERTICES);
+}
+
+TEST_F(GLFrontendLists, TheVerticesOfAListContinueTheBlockThatTheProgramHasOpen)
+{
+    constexpr uint32_t N_LIST_VERTICES = 5;
+    constexpr uint32_t N_VERTICES      = 7;
+
+    Tests::GLCallBuilder listed_builder;
+    Harness              listed_harness(false); /* in_keeps_history */
+    Tests::GLCallBuilder program_builder;
+    Harness              program_harness(false); /* in_keeps_history */
+
+    start_builder(&program_builder);
+    add_block    (&program_builder,
+                  N_VERTICES);
+    program_harness.feed(program_builder);
+
+    start_builder(&listed_builder);
+    listed_builder.new_list (1,
+                             COMPILE);
+    add_vertices            (&listed_builder,
+                             N_LIST_VERTICES);
+    listed_builder.end_list ();
+    listed_builder.begin    (GL_TRIANGLES);
+    listed_builder.call_list(1);
+    add_vertices            (&listed_builder,
+                             N_VERTICES - N_LIST_VERTICES);
+    listed_builder.end      ();
+    listed_harness.feed(listed_builder);
+
+    const auto listed_key_vec  = get_draw_key_vec(&listed_harness);
+    const auto program_key_vec = get_draw_key_vec(&program_harness);
+
+    ASSERT_EQ(program_key_vec.size(),
+              1u);
+    ASSERT_EQ(listed_key_vec.size(),
+              1u);
+    EXPECT_EQ(listed_key_vec.at(0).cover_key,
+              program_key_vec.at(0).cover_key);
+}
+
+TEST_F(GLFrontendLists, AListWithVerticesOnlyMakesNothingWhenNoBlockIsOpen)
+{
+    constexpr uint32_t N_VERTICES = 40;
+
+    Tests::GLCallBuilder builder;
+    Harness              harness(false); /* in_keeps_history */
+
+    start_builder(&builder);
+    builder.new_list (1,
+                      COMPILE);
+    add_vertices     (&builder,
+                      N_VERTICES);
+    builder.end_list ();
+    builder.call_list(1);
+    harness.feed(builder);
+
+    EXPECT_TRUE(get_draw_key_vec(&harness).empty() );
+    EXPECT_EQ(harness.get_frontend().get_n_unfollowed_calls(),
+              0u);
+}
+
+TEST_F(GLFrontendLists, AListWithSeveralBlocksMakesTheDrawsOfTheSameBlocksInTheProgram)
+{
+    constexpr uint32_t N_FIRST_VERTICES  = 90;
+    constexpr uint32_t N_SECOND_VERTICES = 30;
+
+    Tests::GLCallBuilder listed_builder;
+    Harness              listed_harness(false); /* in_keeps_history */
+    Tests::GLCallBuilder program_builder;
+    Harness              program_harness(false); /* in_keeps_history */
+
+    start_builder(&program_builder);
+    add_block    (&program_builder,
+                  N_FIRST_VERTICES);
+    program_harness.feed(program_builder);
+
+    const auto first_program_key_vec = get_draw_key_vec(&program_harness);
+
+    add_block(&program_builder,
+              N_SECOND_VERTICES);
+    program_harness.feed(program_builder);
+
+    const auto second_program_key_vec = get_draw_key_vec(&program_harness);
+
+    start_builder(&listed_builder);
+    listed_builder.new_list (1,
+                             COMPILE);
+    add_block               (&listed_builder,
+                             N_FIRST_VERTICES);
+    add_block               (&listed_builder,
+                             N_SECOND_VERTICES);
+    listed_builder.end_list ();
+    listed_builder.call_list(1);
+    listed_harness.feed(listed_builder);
+
+    const auto listed_key_vec = get_draw_key_vec(&listed_harness);
+
+    ASSERT_EQ(first_program_key_vec.size(),
+              1u);
+    ASSERT_EQ(second_program_key_vec.size(),
+              1u);
+    ASSERT_EQ(listed_key_vec.size(),
+              2u);
+    EXPECT_EQ(listed_key_vec.at(0).cover_key,
+              first_program_key_vec.at(0).cover_key);
+    EXPECT_EQ(listed_key_vec.at(1).cover_key,
+              second_program_key_vec.at(0).cover_key);
+    EXPECT_NE(listed_key_vec.at(0).cover_key,
+              listed_key_vec.at(1).cover_key);
 }
