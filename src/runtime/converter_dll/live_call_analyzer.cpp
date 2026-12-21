@@ -37,6 +37,27 @@ Stereo::ConverterDLL::LiveCallAnalyzer::LiveCallAnalyzer()
     }
 }
 
+Capture::APIDumpLoader::DumpedAPICall* Stereo::ConverterDLL::LiveCallAnalyzer::acquire_call_ptr(const APIInterceptor::APIFunction&         in_function,
+                                                                                               const uint32_t&                            in_n_arguments,
+                                                                                               const APIInterceptor::APIFunctionArgument* in_arguments_ptr)
+{
+    auto* pending_calls_ptr = get_pending_calls_ptr();
+
+    if (pending_calls_ptr->n_calls == pending_calls_ptr->call_vec.size() )
+    {
+        pending_calls_ptr->call_vec.emplace_back();
+    }
+
+    auto* result_ptr = &pending_calls_ptr->call_vec.at(pending_calls_ptr->n_calls);
+
+    fill_call(in_function,
+              in_n_arguments,
+              in_arguments_ptr,
+              result_ptr);
+
+    return result_ptr;
+}
+
 Stereo::ConverterDLL::LiveCallAnalyzer::ReturnedValueUniquePtr Stereo::ConverterDLL::LiveCallAnalyzer::acquire_returned_value(const APIInterceptor::APIFunctionArgument& in_value)
 {
     ReturnedValueUniquePtr result_ptr;
@@ -335,6 +356,25 @@ bool Stereo::ConverterDLL::LiveCallAnalyzer::is_followed(const APIInterceptor::A
             Analysis::APIDumpAnalysis::Frontends::GLWindowExtents::follows_function(in_function) );
 }
 
+bool Stereo::ConverterDLL::LiveCallAnalyzer::on_attribute(const APIInterceptor::APIFunction&         in_function,
+                                                          const uint32_t&                            in_n_arguments,
+                                                          const APIInterceptor::APIFunctionArgument* in_arguments_ptr)
+{
+    const bool result = (m_is_analyzed_before_the_call_u8_vec.at(in_function) != 0);
+
+    if (result)
+    {
+        /* As a vertex call in on_pre(): analysed as it is, and nobody calls on_post() for it. Its slot stays past n_calls. */
+        auto* call_ptr = acquire_call_ptr(in_function,
+                                          in_n_arguments,
+                                          in_arguments_ptr);
+
+        analyze(*call_ptr);
+    }
+
+    return result;
+}
+
 void Stereo::ConverterDLL::LiveCallAnalyzer::on_post(const APIInterceptor::APIFunction&         in_function,
                                                      const uint32_t&                            in_n_arguments_out,
                                                      const APIInterceptor::APIFunctionArgument* in_arguments_out_ptr,
@@ -377,20 +417,12 @@ bool Stereo::ConverterDLL::LiveCallAnalyzer::on_pre(const APIInterceptor::APIFun
                                                     const uint32_t&                            in_n_arguments,
                                                     const APIInterceptor::APIFunctionArgument* in_arguments_ptr)
 {
+    auto*      call_ptr          = acquire_call_ptr(in_function,
+                                                  in_n_arguments,
+                                                  in_arguments_ptr);
     auto*      pending_calls_ptr = get_pending_calls_ptr();
     const bool result            = is_draw              (in_function);
-
-    if (pending_calls_ptr->n_calls == pending_calls_ptr->call_vec.size() )
-    {
-        pending_calls_ptr->call_vec.emplace_back();
-    }
-
-    auto& call = pending_calls_ptr->call_vec.at(pending_calls_ptr->n_calls);
-
-    fill_call(in_function,
-              in_n_arguments,
-              in_arguments_ptr,
-             &call);
+    auto&      call              = *call_ptr;
 
     if (result)
     {

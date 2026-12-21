@@ -80,6 +80,9 @@ namespace Stereo
 
             const Statistics& get_statistics() const;
 
+            /* Whether the application is compiling a display list: its calls run when the list is called, and the analysis needs the vertex calls to know what the list draws. */
+            bool is_compiling_application_list() const;
+
             bool is_ready() const;
 
             /* A call that sets a color, a normal or a texture coordinate is about to be made. Inside a block that is being recorded it is recorded and not made; returns false then.

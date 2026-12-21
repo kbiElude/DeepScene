@@ -6,6 +6,7 @@
  * vectors that the call analyzer keeps for the next calls, and what a call leaves in a vector is not seen by the call after it.
  */
 #include <gtest/gtest.h>
+#include "gl_call_builder.h"
 #include "live_call_analyzer.h"
 #include "common/callbacks.h"
 #include <vector>
@@ -234,4 +235,135 @@ TEST(LiveCallAnalyzerTest, TheCallsThatMakeTheWindowOfAnOpenGLProgramAreFollowed
     EXPECT_TRUE(Stereo::ConverterDLL::LiveCallAnalyzer::is_followed(APIInterceptor::APIFUNCTION_USER32_GETDC) );
     EXPECT_FALSE(Stereo::ConverterDLL::LiveCallAnalyzer::is_followed(APIInterceptor::APIFUNCTION_USER32_RELEASEDC) );
     EXPECT_FALSE(Stereo::ConverterDLL::LiveCallAnalyzer::is_followed(APIInterceptor::APIFUNCTION_USER32_ADJUSTWINDOWRECTEX) );
+}
+
+namespace
+{
+    constexpr uint32_t COMPILE                = 0x00001300;
+    constexpr uint64_t CONTEXT_ADDRESS        = 0x10000;
+    constexpr uint64_t DEVICE_CONTEXT_ADDRESS = 0x63012365;
+    constexpr uint32_t TRIANGLES              = 0x00000004;
+
+    /* A list of one triangle, made and called by a small program. */
+    void make_triangle_list_calls(Tests::GLCallBuilder* inout_builder_ptr)
+    {
+        constexpr uint32_t LIST = 5;
+
+        inout_builder_ptr->make_current(DEVICE_CONTEXT_ADDRESS,
+                                        CONTEXT_ADDRESS);
+        inout_builder_ptr->viewport    (0,
+                                        0,
+                                        800,
+                                        600);
+        inout_builder_ptr->gen_lists   (1,
+                                        LIST);
+        inout_builder_ptr->new_list    (LIST,
+                                        COMPILE);
+        inout_builder_ptr->begin       (TRIANGLES);
+        inout_builder_ptr->vertex3f    (0.0f,
+                                        0.0f,
+                                        -1.0f);
+        inout_builder_ptr->vertex3f    (1.0f,
+                                        0.0f,
+                                        -1.0f);
+        inout_builder_ptr->vertex3f    (0.0f,
+                                        1.0f,
+                                        -1.0f);
+        inout_builder_ptr->end         ();
+        inout_builder_ptr->end_list    ();
+        inout_builder_ptr->call_list   (LIST);
+    }
+
+    /* Gives the calls to the call analyzer in the order and the way the converter does: a vertex call made while the program compiles a list goes to on_attribute() (the
+     * converter records the vertex calls of blocks itself); the other calls are analysed by on_pre() and on_post(). Returns how many draws the last call made.
+     */
+    size_t feed_calls(const Tests::GLCallBuilder&           in_builder,
+                      const bool&                           in_gives_attributes,
+                      Stereo::ConverterDLL::LiveCallAnalyzer* inout_call_analyzer_ptr)
+    {
+        bool   is_compiling = false;
+        size_t result       = 0;
+
+        for (const auto& call : *in_builder.get_workload().dumped_api_call_vec_ptr)
+        {
+            const uint32_t                             n_arguments   = static_cast<uint32_t>(call.arg_in_vec.size() );
+            const APIInterceptor::APIFunctionArgument* arguments_ptr = call.arg_in_vec.data();
+
+            if (is_compiling                                                                        &&
+                Stereo::ConverterDLL::LiveCallAnalyzer::is_analyzed_before_the_call(call.func) )
+            {
+                if (in_gives_attributes)
+                {
+                    inout_call_analyzer_ptr->on_attribute(call.func,
+                                                          n_arguments,
+                                                          arguments_ptr);
+                }
+            }
+            else
+            {
+                const bool is_draw = inout_call_analyzer_ptr->on_pre(call.func,
+                                                                     n_arguments,
+                                                                     arguments_ptr);
+
+                if (is_draw == false)
+                {
+                    inout_call_analyzer_ptr->on_post(call.func,
+                                                     static_cast<uint32_t>(call.arg_out_vec.size() ),
+                                                     call.arg_out_vec.data(),
+                                                     call.returned_value_ptr.get() );
+                }
+            }
+
+            if (call.func == APIInterceptor::APIFUNCTION_GL_GLNEWLIST)
+            {
+                is_compiling = true;
+            }
+            else
+            if (call.func == APIInterceptor::APIFUNCTION_GL_GLENDLIST)
+            {
+                is_compiling = false;
+            }
+
+            result = inout_call_analyzer_ptr->get_last_call_draw_key_vec().size();
+        }
+
+        return result;
+    }
+}
+
+TEST(LiveCallAnalyzerTest, ACallOfAListWhoseVertexCallsWereGivenMakesItsDraw)
+{
+    Stereo::ConverterDLL::LiveCallAnalyzer call_analyzer;
+    Tests::GLCallBuilder                   builder;
+
+    make_triangle_list_calls(&builder);
+
+    EXPECT_EQ(feed_calls(builder,
+                         true, /* in_gives_attributes */
+                        &call_analyzer),
+              1u);
+}
+
+TEST(LiveCallAnalyzerTest, ACallOfAListWhoseVertexCallsWereNotGivenMakesNoDraw)
+{
+    Stereo::ConverterDLL::LiveCallAnalyzer call_analyzer;
+    Tests::GLCallBuilder                   builder;
+
+    make_triangle_list_calls(&builder);
+
+    EXPECT_EQ(feed_calls(builder,
+                         false, /* in_gives_attributes */
+                        &call_analyzer),
+              0u);
+}
+
+TEST(LiveCallAnalyzerTest, AttributesAreTakenOnlyForTheCallsThatOnPreAnalysesBeforeTheyAreMade)
+{
+    Stereo::ConverterDLL::LiveCallAnalyzer call_analyzer;
+
+    const APIInterceptor::APIFunctionArgument argument = APIInterceptor::APIFunctionArgument::create_i32(TRIANGLES);
+
+    EXPECT_FALSE(call_analyzer.on_attribute(APIInterceptor::APIFUNCTION_GL_GLBEGIN,
+                                            1,
+                                           &argument) );
 }

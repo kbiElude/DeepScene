@@ -80,6 +80,13 @@ namespace Stereo
             /* Returns true for the calls the front ends follow: Direct3D 7, Direct3D 8, OpenGL, and GDI32 SwapBuffers (ends an OpenGL frame). */
             static bool is_followed(const APIInterceptor::APIFunction& in_function);
 
+            /* Called for a call that sets a value of a vertex (a position, a color, a normal, a texture coordinate) which the application makes while it compiles a display list. The
+             * list keeps the call, so the analysis needs it to give the list its vertices. Analyses the call at once if on_pre() would have, and returns true; otherwise does nothing.
+             * A call that the converter records itself is not given here (see add_block_vertices()). */
+            bool on_attribute(const APIInterceptor::APIFunction&         in_function,
+                              const uint32_t&                            in_n_arguments,
+                              const APIInterceptor::APIFunctionArgument* in_arguments_ptr);
+
             /* Called when the call is done. Analyses the call with its results, unless it is a draw (on_pre() already analysed draws). */
             void on_post(const APIInterceptor::APIFunction&         in_function,
                          const uint32_t&                            in_n_arguments_out,
@@ -108,6 +115,11 @@ namespace Stereo
 
             typedef std::map<uint32_t, PendingCalls>                     PendingCallsByThreadMap;
             typedef std::unique_ptr<APIInterceptor::APIFunctionArgument> ReturnedValueUniquePtr;
+
+            /* Returns the next free record of the calling thread's calls, filled in with the call. The slot stays past n_calls until the caller counts it. */
+            Capture::APIDumpLoader::DumpedAPICall* acquire_call_ptr(const APIInterceptor::APIFunction&         in_function,
+                                                                    const uint32_t&                            in_n_arguments,
+                                                                    const APIInterceptor::APIFunctionArgument* in_arguments_ptr);
 
             /* Returns a returned-value object holding in_value, reused from the pool if possible (see fill_call()). */
             ReturnedValueUniquePtr acquire_returned_value(const APIInterceptor::APIFunctionArgument&   in_value);

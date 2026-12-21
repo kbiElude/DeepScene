@@ -674,6 +674,11 @@ const Stereo::ConverterDLL::GLEyeRenderer::Statistics& Stereo::ConverterDLL::GLE
     return m_statistics;
 }
 
+bool Stereo::ConverterDLL::GLEyeRenderer::is_compiling_application_list() const
+{
+    return m_is_in_app_list;
+}
+
 bool Stereo::ConverterDLL::GLEyeRenderer::is_ready() const
 {
     return m_targets.is_ready();

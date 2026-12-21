@@ -702,7 +702,8 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_attribute_callback(APIInterce
                                                                       void*                                      in_user_arg_ptr,
                                                                       bool*                                      out_should_pass_through_ptr)
 {
-    auto* this_ptr = static_cast<LiveStereoConverter*>(in_user_arg_ptr);
+    auto* this_ptr         = static_cast<LiveStereoConverter*>(in_user_arg_ptr);
+    bool  is_analyzed_here = false;
 
     if (OwnCallScope::is_active() == false)
     {
@@ -711,11 +712,24 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_attribute_callback(APIInterce
         *out_should_pass_through_ptr = this_ptr->m_live_state.gl_renderer_ptr->on_attribute(in_api_func,
                                                                                             in_n_arguments,
                                                                                             in_arguments_ptr);
+
+        /* A list that the application compiles keeps its vertex calls, so the analysis needs them to know what a call of the list draws. Elsewhere it is given only how many vertices
+         * a block had (see on_pre()).
+         */
+        if (this_ptr->m_live_state.gl_renderer_ptr->is_compiling_application_list() )
+        {
+            is_analyzed_here = this_ptr->m_live_state.call_analyzer.on_attribute(in_api_func,
+                                                                                 in_n_arguments,
+                                                                                 in_arguments_ptr);
+        }
     }
 
-    /* The analysis is not given these calls, and the renderer keeps the values, not the chunk. */
-    release_chunks(in_n_arguments,
-                   in_arguments_ptr);
+    /* The analysis took the chunks of the call that it was given. For the others, the renderer keeps the values, not the chunk. */
+    if (is_analyzed_here == false)
+    {
+        release_chunks(in_n_arguments,
+                       in_arguments_ptr);
+    }
 }
 
 void Stereo::ConverterDLL::LiveStereoConverter::on_post_callback(APIInterceptor::APIFunction                in_api_func,
