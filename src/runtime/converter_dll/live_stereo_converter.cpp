@@ -885,7 +885,14 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_post_callback(APIInterceptor:
                     GLFrameExporter::write_debug_image(this_ptr->m_live_state.last_gl_images,
                                                        filename);
 
-                    this_ptr->m_log.write(std::string("A scene has settled: ") + key_i8vec19 + ", sample " + std::to_string(n_sample) + ", frame " + std::to_string(this_ptr->m_live_state.n_frames) + ", the eyes converge at " + std::to_string(this_ptr->m_live_state.core_ptr->get_effective_convergence_distance() ) + " and are " + std::to_string(this_ptr->m_live_state.core_ptr->get_effective_eye_separation() ) + " apart; measured near " + std::to_string(this_ptr->m_live_state.last_depth_range.near_depth) + ", median " + std::to_string(this_ptr->m_live_state.last_depth_range.median_depth) + ", far " + std::to_string(this_ptr->m_live_state.last_depth_range.far_depth) + ", scale " + std::to_string(this_ptr->m_live_state.last_projection_scale) );
+                    /* The depth range of the last frame that was measured stays in the state, so it is told only for a frame that was measured. */
+                    const std::string depth_text = (is_measured) ? std::string("; measured near ")    + std::to_string(this_ptr->m_live_state.last_depth_range.near_depth)   +
+                                                                   ", median "                        + std::to_string(this_ptr->m_live_state.last_depth_range.median_depth) +
+                                                                   ", far "                           + std::to_string(this_ptr->m_live_state.last_depth_range.far_depth)    +
+                                                                   ", scale "                         + std::to_string(this_ptr->m_live_state.last_projection_scale)
+                                                                 : std::string("; the depth of this frame was not measured, so the baked values of the scene are used");
+
+                    this_ptr->m_log.write(std::string("A scene has settled: ") + key_i8vec19 + ", sample " + std::to_string(n_sample) + ", frame " + std::to_string(this_ptr->m_live_state.n_frames) + ", the eyes converge at " + std::to_string(this_ptr->m_live_state.core_ptr->get_effective_convergence_distance() ) + " and are " + std::to_string(this_ptr->m_live_state.core_ptr->get_effective_eye_separation() ) + " apart" + depth_text);
                 }
             }
         }
