@@ -124,6 +124,28 @@
         "unpacked_size": 6321289,
         "page": "https://files.scene.org/view/parties/2004/assembly04/demo/we_cell_by_kewlers_1.zip"
       }
+    },
+    {
+      "id": "chaos_theory",
+      "title": "Chaos Theory by Conspiracy (2006)",
+      "launch_button": "GO!",
+      "untick_checkboxes": ["Fullscreen", "V-sync"],
+      "recipe": "recipes/chaos_theory.json",
+      "thumbnail": "https://content.pouet.net/files/screenshots/00025/00025774.jpg",
+      "executable": "chaos_theory/chaostheory.exe",
+      "eye_aspect": { "width": 4, "height": 3 },
+      "download": {
+        "urls": [
+          "https://archive.scene.org/pub/parties/2006/assembly06/in64/chaos_theory_by_conspiracy.zip",
+          "https://mirror.netcologne.de/scene.org/parties/2006/assembly06/in64/chaos_theory_by_conspiracy.zip",
+          "https://mirror.scenesat.com/scene.org/parties/2006/assembly06/in64/chaos_theory_by_conspiracy.zip",
+          "https://http.jp.scene.org/parties/2006/assembly06/in64/chaos_theory_by_conspiracy.zip"
+        ],
+        "sha256": "ec11105e9a6eed7c8e2922c8d4a34057fbe04bc1ad8de4e129cbfcdbfda47eea",
+        "size": 67787,
+        "unpacked_size": 78752,
+        "page": "https://files.scene.org/view/parties/2006/assembly06/in64/chaos_theory_by_conspiracy.zip"
+      }
     }
   ]
 }

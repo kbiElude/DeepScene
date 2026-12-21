@@ -1931,17 +1931,18 @@ TEST_F(RecipeLoaderTest, TheRecipesOfTheRepositoryKeepTimeAsEachAppAlwaysDid)
         float                                   max_frames_per_second;
     };
 
-    /* Direct3D 8 and OpenGL were never held; Direct3D 7 was held to 60 frames a second. Tesla and Propaganda (OpenGL) are new: their music is tied to time.
+    /* Direct3D 8 and OpenGL were never held; Direct3D 7 was held to 60 frames a second. Tesla, Propaganda and Chaos Theory (OpenGL) are new: their music is tied to time.
      * Tesla alone has a ceiling: it draws wrongly far above the rate it was made for.
      */
     const Expected expected_array[] =
     {
-        {"fr08.json",        60.0f, Analysis::Recipe::FramePacingMode::SCREEN_ONLY,   0.0f },
-        {"gerbera.json",     60.0f, Analysis::Recipe::FramePacingMode::SCREEN_ONLY,   0.0f },
-        {"kasparov.json",    60.0f, Analysis::Recipe::FramePacingMode::HOLD_TO_RATE,  0.0f },
-        {"propaganda.json",  60.0f, Analysis::Recipe::FramePacingMode::HOLD_TO_RATE,  0.0f },
-        {"tesla.json",       60.0f, Analysis::Recipe::FramePacingMode::HOLD_TO_RATE, 72.0f },
-        {"we_cell.json",     60.0f, Analysis::Recipe::FramePacingMode::HOLD_TO_RATE,  0.0f }
+        {"chaos_theory.json", 60.0f, Analysis::Recipe::FramePacingMode::HOLD_TO_RATE,  0.0f },
+        {"fr08.json",         60.0f, Analysis::Recipe::FramePacingMode::SCREEN_ONLY,   0.0f },
+        {"gerbera.json",      60.0f, Analysis::Recipe::FramePacingMode::SCREEN_ONLY,   0.0f },
+        {"kasparov.json",     60.0f, Analysis::Recipe::FramePacingMode::HOLD_TO_RATE,  0.0f },
+        {"propaganda.json",   60.0f, Analysis::Recipe::FramePacingMode::HOLD_TO_RATE,  0.0f },
+        {"tesla.json",        60.0f, Analysis::Recipe::FramePacingMode::HOLD_TO_RATE, 72.0f },
+        {"we_cell.json",      60.0f, Analysis::Recipe::FramePacingMode::HOLD_TO_RATE,  0.0f }
     };
 
     for (const auto& expected : expected_array)
@@ -1962,16 +1963,17 @@ TEST_F(RecipeLoaderTest, TheRecipesOfTheRepositoryKeepTimeAsEachAppAlwaysDid)
 
         /* Only the OpenGL apps are pushed with no VR player to say so. */
         EXPECT_EQ(recipe.comfort.pushes_by_default,
-                  (std::string(expected.filename) == "gerbera.json"    ||
-                   std::string(expected.filename) == "propaganda.json" ||
-                   std::string(expected.filename) == "tesla.json"      ||
+                  (std::string(expected.filename) == "chaos_theory.json" ||
+                   std::string(expected.filename) == "gerbera.json"      ||
+                   std::string(expected.filename) == "propaganda.json"   ||
+                   std::string(expected.filename) == "tesla.json"        ||
                    std::string(expected.filename) == "we_cell.json") ) << expected.filename;
     }
 }
 
-TEST_F(RecipeLoaderTest, OnlyThePropagandaRecipeOfTheRepositoryAsksForTheImmediateModeBlocksToBeRecorded)
+TEST_F(RecipeLoaderTest, OnlyThePropagandaAndChaosTheoryRecipesOfTheRepositoryAskForTheImmediateModeBlocksToBeRecorded)
 {
-    const char* const filename_array[] = {"fr08.json", "gerbera.json", "kasparov.json", "propaganda.json", "tesla.json", "we_cell.json"};
+    const char* const filename_array[] = {"chaos_theory.json", "fr08.json", "gerbera.json", "kasparov.json", "propaganda.json", "tesla.json", "we_cell.json"};
 
     for (const char* filename : filename_array)
     {
@@ -1982,11 +1984,12 @@ TEST_F(RecipeLoaderTest, OnlyThePropagandaRecipeOfTheRepositoryAsksForTheImmedia
                                                          &recipe,
                                                          &error) ) << filename << ": " << error;
 
-        /* Propaganda gives thousands of blocks a frame, and is the only app that has been checked with the recording. Gerbera is fast enough, and a recipe that serves pixel reads
-         * from one picture is never recorded.
+        /* Propaganda and Chaos Theory give thousands of blocks a frame, and are the apps that have been checked with the recording. Gerbera is fast enough, and a recipe that serves
+         * pixel reads from one picture is never recorded. Only Propaganda draws the left eye first.
          */
         EXPECT_EQ(recipe.records_immediate_mode_blocks,
-                  std::string(filename) == "propaganda.json") << filename;
+                  (std::string(filename) == "chaos_theory.json" ||
+                   std::string(filename) == "propaganda.json") ) << filename;
         EXPECT_EQ(recipe.renders_left_then_right_eye,
                   std::string(filename) == "propaganda.json") << filename;
     }
