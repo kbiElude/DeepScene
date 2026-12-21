@@ -79,6 +79,11 @@ Capture::APIDumpLoader::APIGroup Analysis::APIDumpIndex::GLCallDescriber::get_gr
     return Capture::APIDumpLoader::APIGroup::GL;
 }
 
+bool Analysis::APIDumpIndex::GLCallDescriber::is_display_list_open() const
+{
+    return is_recording();
+}
+
 bool Analysis::APIDumpIndex::GLCallDescriber::is_recording() const
 {
     return m_is_recording;

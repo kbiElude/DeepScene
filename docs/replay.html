@@ -302,7 +302,7 @@
 <table>
 <tr><th>Part</th><th>What it is</th></tr>
 <tr><td><code>.deps</code></td><td>The dependencies of the workload (<code>APIDumpDependencyExtractor</code>).</td></tr>
-<tr><td><code>.index</code></td><td>Where the segments are, and a state frame of each (below). Kept and made by <code>Analysis::APIDumpIndex::WorkloadIndex</code>: <code>StereoReplayInspector --index</code> makes it, and so do the replay player and the slicer when they need it. Without it every segment is read in full.</td></tr>
+<tr><td><code>.index</code></td><td>Where the segments are, whether each starts inside a display list, and a state frame of each (below). Kept and made by <code>Analysis::APIDumpIndex::WorkloadIndex</code>: <code>StereoReplayInspector --index</code> makes it, and so do the replay player and the slicer when they need it. Without it every segment is read in full.</td></tr>
 <tr><td><code>FrameSlicePlanner</code></td><td>In <code>Analysis</code>; makes the plan.</td></tr>
 <tr><td><code>SliceSkipper</code></td><td>Carries the plan out. It hands each call to the handler of its API (<code>ISliceCallHandler</code>): <code>ContentSliceCallHandler</code> for Direct3D 7 and 8, <code>GLSliceCallHandler</code> for OpenGL.</td></tr>
 <tr><td><code>HurriedFrameSelector</code></td><td>Runs the frames before the target unpaced.</td></tr>
@@ -350,7 +350,7 @@
 <tr><td>A call of a list that sets state</td><td>Made, since the frames after it continue from what it leaves.</td></tr>
 <tr><td>A call of a list that is about the eye: it loads or moves a matrix, makes something relative to it, sets a projection, a viewport or a scissor box, calls such a list, or is not defined</td><td>Ends the process with a message (<code>AI_ASSERT_ALWAYS</code>), since leaving it out would leave the matrices of the frames after it not as the capture had them.</td></tr>
 <tr><td>The content calls of a dead frame</td><td>The reader does not make them into calls at all (<code>SliceSkipper::get_call_kept_func_factory</code>). The calls of a list are left to the skipper, which knows the list. The data chunks of OpenGL calls are still read: a list that is being made may need them, and the filter cannot tell.</td></tr>
-<tr><td>A segment</td><td>Read by one thread, which follows glNewList and glEndList in it, so the calls of a list that is being made are kept. A list that is made across two segments ends the process the same way.</td></tr>
+<tr><td>A segment</td><td>Read by one thread, which follows glNewList and glEndList in it, so the calls of a list that is being made are kept. A segment that starts inside a list (the index says so) starts with the list open. A list that ends in a segment which does not start inside one means that the index does not belong to the workload, and ends the process.</td></tr>
 </table>
 
 <h3 id="seek-more">More rules of the OpenGL replay</h3>

@@ -21,20 +21,33 @@ namespace
     {
     public:
         IndexedFile()
+            :IndexedFile(make_segment_u8_vec() )
         {
-            std::vector<uint8_t> file_u8_vec;
+            /* Stub */
+        }
 
-            Tests::WorkloadFileBuilder::build_segments(&file_u8_vec,
-                                                       N_SEGMENTS,
-                                                       N_CALLS_PER_SEGMENT,
-                                                       N_CALLS_PER_FRAME);
-            Tests::WorkloadFileBuilder::write_file    (file_u8_vec);
+        explicit IndexedFile(const std::vector<uint8_t>& in_file_u8_vec)
+        {
+            Tests::WorkloadFileBuilder::write_file(in_file_u8_vec);
         }
 
         ~IndexedFile()
         {
             ::remove(Tests::WorkloadFileBuilder::get_filename_ptr() );
             ::remove(Analysis::APIDumpIndex::WorkloadIndex::get_default_filename(Tests::WorkloadFileBuilder::get_filename_ptr() ).c_str() );
+        }
+
+    private:
+        static std::vector<uint8_t> make_segment_u8_vec()
+        {
+            std::vector<uint8_t> result;
+
+            Tests::WorkloadFileBuilder::build_segments(&result,
+                                                       N_SEGMENTS,
+                                                       N_CALLS_PER_SEGMENT,
+                                                       N_CALLS_PER_FRAME);
+
+            return result;
         }
     };
 }
@@ -178,6 +191,108 @@ TEST(WorkloadIndex, AReaderWhichStartsAtASegmentGetsWhatTheReaderWhichReadOnToIt
               on_segment.first_data_chunk_id);
 }
 
+TEST(WorkloadIndex, ASegmentThatStartsInsideADisplayListSaysSo)
+{
+    std::vector<uint8_t> file_u8_vec;
+
+    Tests::WorkloadFileBuilder::build_display_list_segments(&file_u8_vec);
+
+    IndexedFile                           file(file_u8_vec);
+    Analysis::APIDumpIndex::WorkloadIndex index;
+    std::string                           error;
+
+    ASSERT_TRUE(Analysis::APIDumpIndex::WorkloadIndex::build(Tests::WorkloadFileBuilder::get_filename_ptr(),
+                                                             0,
+                                                            &index,
+                                                            &error) ) << error;
+
+    const auto& segment_vec = index.get_segment_vec();
+
+    ASSERT_EQ(segment_vec.size(),
+              3u);
+
+    /* The list is made by the calls 0 (glNewList) to 4 (glEndList): the first segment ends inside it, and the second is inside it from end to end. */
+    EXPECT_FALSE(segment_vec.at(0).is_display_list_open);
+    EXPECT_TRUE (segment_vec.at(1).is_display_list_open);
+    EXPECT_TRUE (segment_vec.at(2).is_display_list_open);
+
+    /* The frame ends in the last segment, which is the one that has a call of it first. */
+    EXPECT_EQ(index.get_n_frames(),
+              1u);
+    EXPECT_EQ(segment_vec.at(2).n_frames_ended,
+              1u);
+}
+
+TEST(WorkloadIndex, TheFunctionOfTheReaderIsToldWhatIsOpenWhereTheReaderStarts)
+{
+    constexpr size_t N_SEGMENTS_IN_FILE = 3;
+
+    std::vector<uint8_t> file_u8_vec;
+
+    Tests::WorkloadFileBuilder::build_display_list_segments(&file_u8_vec);
+
+    IndexedFile                           file(file_u8_vec);
+    Analysis::APIDumpIndex::WorkloadIndex index;
+    std::string                           error;
+
+    ASSERT_TRUE(Analysis::APIDumpIndex::WorkloadIndex::build(Tests::WorkloadFileBuilder::get_filename_ptr(),
+                                                             0,
+                                                            &index,
+                                                            &error) ) << error;
+
+    for (size_t n_segment_to_start_at = 0;
+                n_segment_to_start_at < N_SEGMENTS_IN_FILE;
+              ++n_segment_to_start_at)
+    {
+        std::vector<bool> is_list_open_vec;
+
+        const auto kept_func = [](const Capture::APIDumpLoader::DumpedAPICall&,
+                                  const uint64_t&)
+        {
+            return true;
+        };
+        const auto factory_func = [&is_list_open_vec,
+                                   kept_func](const Capture::APIDumpLoader::SegmentStartState& in_start_state)
+        {
+            is_list_open_vec.push_back(in_start_state.is_display_list_open);
+
+            return Capture::APIDumpLoader::CallKeptFunc(kept_func);
+        };
+
+        Capture::APIDumpLoader::WorkloadReader::Options options;
+
+        options.call_kept_func_factory = factory_func;
+        options.segment_start_vec      = index.make_segment_start_vec();
+
+        auto                             reader_ptr = Capture::APIDumpLoader::WorkloadReader::create(Tests::WorkloadFileBuilder::get_filename_ptr(),
+                                                                                                     index.make_reader_options(n_segment_to_start_at,
+                                                                                                                               options) );
+        Capture::APIDumpLoader::Workload segment;
+
+        ASSERT_NE(reader_ptr,
+                  nullptr);
+
+        /* The reader goes on to the segments after the one it starts at: each is told what the calls before it left open. */
+        for (size_t n_segment = n_segment_to_start_at;
+                    n_segment < N_SEGMENTS_IN_FILE;
+                  ++n_segment)
+        {
+            ASSERT_TRUE(reader_ptr->read_next_segment(&segment) );
+        }
+
+        ASSERT_EQ(is_list_open_vec.size(),
+                  N_SEGMENTS_IN_FILE - n_segment_to_start_at);
+
+        for (size_t n_segment = n_segment_to_start_at;
+                    n_segment < N_SEGMENTS_IN_FILE;
+                  ++n_segment)
+        {
+            EXPECT_EQ(is_list_open_vec.at(n_segment - n_segment_to_start_at),
+                      index.get_segment_vec().at(n_segment).is_display_list_open);
+        }
+    }
+}
+
 TEST(WorkloadIndex, TheIndexIsKeptInAFileAndIsReadBackAsItWas)
 {
     IndexedFile                           file;
@@ -208,6 +323,44 @@ TEST(WorkloadIndex, TheIndexIsKeptInAFileAndIsReadBackAsItWas)
               built_index.get_segment_vec().size() );
     EXPECT_EQ(loaded_index.get_segment_vec().back().file_offset_n_bytes,
               built_index.get_segment_vec().back().file_offset_n_bytes);
+}
+
+TEST(WorkloadIndex, WhatASegmentStartsWithIsKeptInTheIndexFile)
+{
+    std::vector<uint8_t> file_u8_vec;
+
+    Tests::WorkloadFileBuilder::build_display_list_segments(&file_u8_vec);
+
+    IndexedFile                           file(file_u8_vec);
+    Analysis::APIDumpIndex::WorkloadIndex built_index;
+    Analysis::APIDumpIndex::WorkloadIndex loaded_index;
+    bool                                  was_built = false;
+    std::string                           error;
+
+    ASSERT_TRUE(Analysis::APIDumpIndex::WorkloadIndex::load_or_build(Tests::WorkloadFileBuilder::get_filename_ptr(),
+                                                                     0,
+                                                                    &built_index,
+                                                                    &was_built,
+                                                                    &error) ) << error;
+    ASSERT_TRUE(Analysis::APIDumpIndex::WorkloadIndex::load_or_build(Tests::WorkloadFileBuilder::get_filename_ptr(),
+                                                                     0,
+                                                                    &loaded_index,
+                                                                    &was_built,
+                                                                    &error) ) << error;
+    EXPECT_FALSE(was_built);
+
+    ASSERT_EQ(loaded_index.get_segment_vec().size(),
+              built_index.get_segment_vec().size() );
+
+    for (size_t n_segment = 0;
+                n_segment < built_index.get_segment_vec().size();
+              ++n_segment)
+    {
+        EXPECT_EQ(loaded_index.get_segment_vec().at(n_segment).is_display_list_open,
+                  built_index.get_segment_vec().at(n_segment).is_display_list_open);
+    }
+
+    EXPECT_TRUE(loaded_index.get_segment_vec().at(1).is_display_list_open);
 }
 
 TEST(WorkloadIndex, AnIndexOfAnotherFileIsNotUsed)

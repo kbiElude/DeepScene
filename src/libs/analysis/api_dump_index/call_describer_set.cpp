@@ -69,3 +69,20 @@ Analysis::APIDumpIndex::CallClass Analysis::APIDumpIndex::CallDescriberSet::get_
 
     return result;
 }
+
+bool Analysis::APIDumpIndex::CallDescriberSet::is_display_list_open() const
+{
+    bool result = false;
+
+    for (const auto& describer_ptr : m_describer_ptr_vec)
+    {
+        if (describer_ptr->is_display_list_open() )
+        {
+            result = true;
+
+            break;
+        }
+    }
+
+    return result;
+}

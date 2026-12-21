@@ -16,7 +16,7 @@ namespace
 {
     /* What an index file begins with. */
     constexpr char     INDEX_MAGIC[8] = {'A', 'P', 'I', 'D', 'W', 'I', 'D', 'X'};
-    constexpr uint32_t INDEX_VERSION  = 3;
+    constexpr uint32_t INDEX_VERSION  = 4;
 
     struct IndexFileHeader
     {
@@ -45,9 +45,11 @@ namespace
         uint32_t n_frames_ended;
         uint64_t state_n_bytes;
         uint64_t state_offset_n_bytes;
+        uint32_t is_display_list_open; /* 0 or 1 */
+        uint32_t reserved;             /* 0      */
     };
 
-    static_assert(sizeof(IndexFileEntry) == 64,
+    static_assert(sizeof(IndexFileEntry) == 72,
                   "Unexpected padding in an entry of the index file");
 
     /* The hash of what is of the file from the offset on, up to 4 KiB of it. */
@@ -146,9 +148,12 @@ bool Analysis::APIDumpIndex::WorkloadIndex::build(const char*     in_workload_fi
         entry.first_call_index    = index.m_n_calls;
         entry.first_data_chunk_id = segment.first_data_chunk_id;
         entry.first_frame_index   = index.m_n_frames;
-        entry.n_calls             = static_cast<uint32_t>(segment.dumped_api_call_vec_ptr->size() );
-        entry.n_compressed_bytes  = segment.n_compressed_bytes;
-        entry.n_data_chunks       = static_cast<uint32_t>(segment.data_chunk_ptr_vec.size() );
+
+        /* What the calls before this segment left open: the describers follow the calls across segments. */
+        entry.is_display_list_open = call_describer_set.is_display_list_open();
+        entry.n_calls              = static_cast<uint32_t>(segment.dumped_api_call_vec_ptr->size() );
+        entry.n_compressed_bytes   = segment.n_compressed_bytes;
+        entry.n_data_chunks        = static_cast<uint32_t>(segment.data_chunk_ptr_vec.size() );
 
         std::vector<bool> is_kept_vec;
 
@@ -391,14 +396,15 @@ bool Analysis::APIDumpIndex::WorkloadIndex::load(const char*    in_index_filenam
             goto close;
         }
 
-        entry.file_offset_n_bytes = file_entry.file_offset_n_bytes;
-        entry.first_call_index    = file_entry.first_call_index;
-        entry.first_data_chunk_id = file_entry.first_data_chunk_id;
-        entry.first_frame_index   = file_entry.first_frame_index;
-        entry.n_calls             = file_entry.n_calls;
-        entry.n_compressed_bytes  = file_entry.n_compressed_bytes;
-        entry.n_data_chunks       = file_entry.n_data_chunks;
-        entry.n_frames_ended      = file_entry.n_frames_ended;
+        entry.file_offset_n_bytes  = file_entry.file_offset_n_bytes;
+        entry.first_call_index     = file_entry.first_call_index;
+        entry.first_data_chunk_id  = file_entry.first_data_chunk_id;
+        entry.first_frame_index    = file_entry.first_frame_index;
+        entry.n_calls              = file_entry.n_calls;
+        entry.n_compressed_bytes   = file_entry.n_compressed_bytes;
+        entry.n_data_chunks        = file_entry.n_data_chunks;
+        entry.n_frames_ended       = file_entry.n_frames_ended;
+        entry.is_display_list_open = (file_entry.is_display_list_open != 0);
         entry.state_n_bytes        = file_entry.state_n_bytes;
         entry.state_offset_n_bytes = file_entry.state_offset_n_bytes;
 
@@ -495,6 +501,8 @@ std::vector<Capture::APIDumpLoader::WorkloadReader::SegmentStart> Analysis::APID
         start.state_n_bytes        = entry.state_n_bytes;
         start.state_offset_n_bytes = state_area_offset + entry.state_offset_n_bytes;
 
+        start.start_state.is_display_list_open = entry.is_display_list_open;
+
         result.push_back(start);
     }
 
@@ -539,14 +547,15 @@ bool Analysis::APIDumpIndex::WorkloadIndex::save(const char*  in_index_filename_
     {
         IndexFileEntry file_entry = {};
 
-        file_entry.file_offset_n_bytes = entry.file_offset_n_bytes;
-        file_entry.first_call_index    = entry.first_call_index;
-        file_entry.first_data_chunk_id = entry.first_data_chunk_id;
-        file_entry.first_frame_index   = entry.first_frame_index;
-        file_entry.n_calls             = entry.n_calls;
-        file_entry.n_compressed_bytes  = entry.n_compressed_bytes;
-        file_entry.n_data_chunks       = entry.n_data_chunks;
-        file_entry.n_frames_ended      = entry.n_frames_ended;
+        file_entry.file_offset_n_bytes  = entry.file_offset_n_bytes;
+        file_entry.first_call_index     = entry.first_call_index;
+        file_entry.first_data_chunk_id  = entry.first_data_chunk_id;
+        file_entry.first_frame_index    = entry.first_frame_index;
+        file_entry.n_calls              = entry.n_calls;
+        file_entry.n_compressed_bytes   = entry.n_compressed_bytes;
+        file_entry.n_data_chunks        = entry.n_data_chunks;
+        file_entry.n_frames_ended       = entry.n_frames_ended;
+        file_entry.is_display_list_open = entry.is_display_list_open ? 1 : 0;
         file_entry.state_n_bytes        = entry.state_n_bytes;
         file_entry.state_offset_n_bytes = entry.state_offset_n_bytes;
 

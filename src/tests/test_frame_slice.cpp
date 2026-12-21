@@ -714,7 +714,7 @@ TEST(SliceSkipper, TheReaderIsToldToDropTheGLContentOfDeadFramesAndNothingElse)
 
     ASSERT_TRUE(factory);
 
-    const auto kept_func = factory();
+    const auto kept_func = factory(Capture::APIDumpLoader::SegmentStartState() );
     const auto vertex    = make_gl_call(APIInterceptor::APIFUNCTION_GL_GLVERTEX3FV);
     const auto enable    = make_gl_call(APIInterceptor::APIFUNCTION_GL_GLENABLE);
     const auto call_list = make_gl_call(APIInterceptor::APIFUNCTION_GL_GLCALLLIST,
@@ -736,7 +736,7 @@ TEST(SliceSkipper, TheCallsOfAListThatIsBeingMadeAreKeptByTheReaderToo)
 
     set_dead_until_frame_5(&skipper);
 
-    const auto kept_func = skipper.get_call_kept_func_factory()();
+    const auto kept_func = skipper.get_call_kept_func_factory()(Capture::APIDumpLoader::SegmentStartState() );
     const auto new_list  = make_gl_call(APIInterceptor::APIFUNCTION_GL_GLNEWLIST,
                                         LIST);
     const auto vertex    = make_gl_call(APIInterceptor::APIFUNCTION_GL_GLVERTEX3FV);
@@ -756,7 +756,7 @@ TEST(SliceSkipper, TheReaderLeavesOutWhatAPopUndoesBetweenThePushAndThePopOfAFra
 
     set_dead_until_frame_5(&skipper);
 
-    const auto kept_func = skipper.get_call_kept_func_factory()();
+    const auto kept_func = skipper.get_call_kept_func_factory()(Capture::APIDumpLoader::SegmentStartState() );
 
     EXPECT_TRUE (kept_func(make_gl_call(APIInterceptor::APIFUNCTION_GL_GLENABLE),                         DEAD_FRAME) ); /* before the push */
     EXPECT_TRUE (kept_func(make_gl_call(APIInterceptor::APIFUNCTION_GL_GLPUSHATTRIB, ALL_ATTRIBUTE_BITS), DEAD_FRAME) );
@@ -794,7 +794,7 @@ TEST(SliceSkipper, AMaskThatDoesNotSaveWhatACallSetsLeavesItInAndANestedPushIsUn
 
     set_dead_until_frame_5(&skipper);
 
-    const auto kept_func = skipper.get_call_kept_func_factory()();
+    const auto kept_func = skipper.get_call_kept_func_factory()(Capture::APIDumpLoader::SegmentStartState() );
 
     /* A push that saves only the capabilities does not undo a material. */
     EXPECT_TRUE (kept_func(make_gl_call(APIInterceptor::APIFUNCTION_GL_GLPUSHATTRIB, ENABLE_BIT), DEAD_FRAME) );
@@ -818,7 +818,7 @@ TEST(SliceSkipper, NothingIsLeftOutOfAFrameThatIsMade)
 
     set_dead_until_frame_5(&skipper);
 
-    const auto kept_func = skipper.get_call_kept_func_factory()();
+    const auto kept_func = skipper.get_call_kept_func_factory()(Capture::APIDumpLoader::SegmentStartState() );
 
     EXPECT_TRUE(kept_func(make_gl_call(APIInterceptor::APIFUNCTION_GL_GLPUSHATTRIB, ALL_ATTRIBUTE_BITS), LIVE_FRAME) );
     EXPECT_TRUE(kept_func(make_gl_call(APIInterceptor::APIFUNCTION_GL_GLENABLE),                         LIVE_FRAME) );
@@ -836,7 +836,7 @@ TEST(SliceSkipper, AFrameThatIsLeftOutAndEndsBeforeItPopsWhatItPushedEndsTheProc
 
                     set_dead_until_frame_5(&skipper);
 
-                    const auto kept_func = skipper.get_call_kept_func_factory()();
+                    const auto kept_func = skipper.get_call_kept_func_factory()(Capture::APIDumpLoader::SegmentStartState() );
 
                     kept_func(make_gl_call(APIInterceptor::APIFUNCTION_GL_GLPUSHATTRIB, ALL_ATTRIBUTE_BITS), 1);
                     kept_func(make_gl_call(APIInterceptor::APIFUNCTION_GL_GLENABLE),                         1);
@@ -854,7 +854,7 @@ TEST(SliceSkipper, APopWhosePushWasInTheSegmentBeforeLeavesNothingOut)
 
     set_dead_until_frame_5(&skipper);
 
-    const auto kept_func = skipper.get_call_kept_func_factory()();
+    const auto kept_func = skipper.get_call_kept_func_factory()(Capture::APIDumpLoader::SegmentStartState() );
 
     /* The segment begins in the middle of a pair: what comes before the pop is not known to be undone by it. */
     EXPECT_TRUE(kept_func(make_gl_call(APIInterceptor::APIFUNCTION_GL_GLENABLE),    DEAD_FRAME) );
@@ -862,7 +862,7 @@ TEST(SliceSkipper, APopWhosePushWasInTheSegmentBeforeLeavesNothingOut)
     EXPECT_TRUE(kept_func(make_gl_call(APIInterceptor::APIFUNCTION_GL_GLENABLE),    DEAD_FRAME) );
 }
 
-TEST(SliceSkipper, AListThatIsMadeAcrossTwoSegmentsEndsTheProcess)
+TEST(SliceSkipper, AListThatEndsInASegmentWhichWasNotToldItStartsInsideItEndsTheProcess)
 {
     set_no_error_dialog();
 
@@ -871,12 +871,32 @@ TEST(SliceSkipper, AListThatIsMadeAcrossTwoSegmentsEndsTheProcess)
 
                     set_dead_until_frame_5(&skipper);
 
-                    /* The segment is the one in which the list ends: its beginning was in the one before. */
-                    skipper.get_call_kept_func_factory()()(make_gl_call(APIInterceptor::APIFUNCTION_GL_GLENDLIST),
-                                                           DEAD_FRAME);
+                    /* The segment is the one in which the list ends, and its start state does not have the list open: the index is not of this workload. */
+                    skipper.get_call_kept_func_factory()(Capture::APIDumpLoader::SegmentStartState() )(make_gl_call(APIInterceptor::APIFUNCTION_GL_GLENDLIST),
+                                                                                                       DEAD_FRAME);
                 },
                 ::testing::ExitedWithCode(APIInterceptor::FatalError::get_exit_code() ),
-                "across two segments");
+                "does not belong to the workload");
+}
+
+TEST(SliceSkipper, ASegmentThatStartsInsideAListKeepsTheCallsOfItAndTheEndOfIt)
+{
+    Stereo::Replay::EngineDLL::SliceSkipper skipper;
+
+    set_dead_until_frame_5(&skipper);
+
+    Capture::APIDumpLoader::SegmentStartState start_state;
+
+    start_state.is_display_list_open = true;
+
+    const auto kept_func = skipper.get_call_kept_func_factory()(start_state);
+    const auto vertex    = make_gl_call(APIInterceptor::APIFUNCTION_GL_GLVERTEX3FV);
+    const auto end_list  = make_gl_call(APIInterceptor::APIFUNCTION_GL_GLENDLIST);
+
+    /* The calls of the list that were before the segment are kept as they are in the file, and the calls after the list are the ones of a dead frame. */
+    EXPECT_TRUE (kept_func(vertex,   DEAD_FRAME) );
+    EXPECT_TRUE (kept_func(end_list, DEAD_FRAME) );
+    EXPECT_FALSE(kept_func(vertex,   DEAD_FRAME) );
 }
 
 TEST(SliceSkipper, ACallOfAListThatMakesALightRelativeToTheMatrixInADeadFrameEndsTheProcess)

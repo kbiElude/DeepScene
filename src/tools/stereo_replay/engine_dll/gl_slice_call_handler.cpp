@@ -14,12 +14,13 @@ Stereo::Replay::EngineDLL::GLSliceCallHandler::GLSliceCallHandler()
     /* Stub */
 }
 
-Capture::APIDumpLoader::CallKeptFunc Stereo::Replay::EngineDLL::GLSliceCallHandler::create_call_kept_func(const FrameLiveFunc& in_is_live_func) const
+Capture::APIDumpLoader::CallKeptFunc Stereo::Replay::EngineDLL::GLSliceCallHandler::create_call_kept_func(const FrameLiveFunc&                            in_is_live_func,
+                                                                                                         const Capture::APIDumpLoader::SegmentStartState& in_start_state) const
 {
     /* Each function tracks only the lists and the attribute pushes of its own segment, because the threads that read segments work
-     * independently of each other.
+     * independently of each other. A list that is open at the first call of the segment (the index says so) is tracked from there.
      */
-    bool                  is_recording     = false;
+    bool                  is_recording     = in_start_state.is_display_list_open;
     uint64_t              last_frame_index = UINT64_MAX;
     std::vector<uint32_t> push_mask_vec; /* masks of the glPushAttrib calls of the frame that are not popped yet, the most recent last */
 
@@ -35,11 +36,11 @@ Capture::APIDumpLoader::CallKeptFunc Stereo::Replay::EngineDLL::GLSliceCallHandl
                                                     {
                                                         case APIInterceptor::APIFUNCTION_GL_GLENDLIST:
                                                         {
-                                                            /* A list that began in the previous segment has its first calls there. Calls left out of those are left out of the
-                                                             * list itself, so this case is not supported.
+                                                            /* The calls of a list that began in the previous segment are kept, as the list is open at the start of this one. A list that
+                                                             * ends here without being open means that the index and the workload do not match.
                                                              */
                                                             AI_ASSERT_ALWAYS(is_recording,
-                                                                             "A display list is made across two segments of the workload, so that the calls of its first part are not known when its last part is read. Seeking over it is not implemented.");
+                                                                             "A display list ends in a segment that was not said to start inside it: the index does not belong to the workload.");
 
                                                             is_recording = false;
 

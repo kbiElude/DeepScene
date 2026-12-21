@@ -24,6 +24,12 @@ namespace Analysis
             virtual CallClass describe(const Capture::APIDumpLoader::DumpedAPICall& in_call) = 0;
 
             virtual Capture::APIDumpLoader::APIGroup get_group() const = 0;
+
+            /* Whether the calls so far left a display list open: a segment of the workload can start inside one. */
+            virtual bool is_display_list_open() const
+            {
+                return false;
+            }
         };
     }
 }

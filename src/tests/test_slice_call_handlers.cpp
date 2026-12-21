@@ -126,7 +126,8 @@ TEST(SliceCallHandlers, TheContentHandlerLeavesOutContentInADeadFrameAndNothingE
         return false;
     };
 
-    EXPECT_FALSE(static_cast<bool>(handler.create_call_kept_func(always_live_func) ) );
+    EXPECT_FALSE(static_cast<bool>(handler.create_call_kept_func(always_live_func,
+                                                                 Capture::APIDumpLoader::SegmentStartState() ) ) );
 }
 
 TEST(SliceCallHandlers, TheOpenGLHandlerKeepsTheChunksOfEveryCallAndMakesAFunctionForTheReader)
@@ -142,7 +143,8 @@ TEST(SliceCallHandlers, TheOpenGLHandlerKeepsTheChunksOfEveryCallAndMakesAFuncti
               APIGroup::GL);
     EXPECT_TRUE(handler.is_chunk_wanted_in_dead_frame(make_call(APIInterceptor::APIFUNCTION_GL_GLVERTEX3FV) ) );
 
-    auto func = handler.create_call_kept_func(always_dead_func);
+    auto func = handler.create_call_kept_func(always_dead_func,
+                                              Capture::APIDumpLoader::SegmentStartState() );
 
     ASSERT_TRUE(static_cast<bool>(func) );
 

@@ -28,6 +28,9 @@ namespace Analysis
             /* The class of the function alone. */
             static CallClass get_function_class(const APIInterceptor::APIFunction& in_function);
 
+            /* Whether the calls so far left a display list open (of any API that has them). */
+            bool is_display_list_open() const;
+
         private:
             std::vector<std::unique_ptr<ICallDescriber> > m_describer_ptr_vec;
         };

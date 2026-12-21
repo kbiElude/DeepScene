@@ -20,6 +20,7 @@ namespace Analysis
 
             CallClass describe(const Capture::APIDumpLoader::DumpedAPICall& in_call) override;
             Capture::APIDumpLoader::APIGroup  get_group() const override;
+            bool                              is_display_list_open() const override;
 
             /* Whether a display list is being recorded: between glNewList and glEndList. */
             bool is_recording() const;

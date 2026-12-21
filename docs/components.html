@@ -303,7 +303,7 @@
 <p>The index of a workload, kept in a file next to it, with what is needed to make it. The loader of the interceptor reads segments from the places it is given; what says where they are, and which calls a dead frame still has to make, is here (see <a href="replay.html#seek-state">Replay</a>).</p>
 <table>
 <tr><th>Class</th><th>What it does</th></tr>
-<tr><td><code>WorkloadIndex</code></td><td>Builds, saves and loads the index: the segments, their calls and frames, and the state frames. It is of one workload only.</td></tr>
+<tr><td><code>WorkloadIndex</code></td><td>Builds, saves and loads the index: the segments, their calls and frames, whether each segment starts inside a display list, and the state frames. It is of one workload only.</td></tr>
 <tr><td><code>StateSegmentBuilder</code></td><td>Writes the state frame of a segment.</td></tr>
 <tr><td><code>StateCoalescer</code>, <code>StateCoalescerVerifier</code></td><td>Choose the calls of a state frame, and check the choice on a model of state.</td></tr>
 <tr><td><code>IStateEffectDescriber</code> and its describers</td><td>Say what the calls of one API do to state (OpenGL, the window system, Direct3D 7 and 8).</td></tr>

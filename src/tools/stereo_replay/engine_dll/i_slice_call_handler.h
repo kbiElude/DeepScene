@@ -23,8 +23,11 @@ namespace Stereo
             public:
                 virtual ~ISliceCallHandler() = default;
 
-                /* Makes the function that the reader asks for each call of one segment (see CallKeptFunc). Empty: every call of the API is kept. */
-                virtual Capture::APIDumpLoader::CallKeptFunc create_call_kept_func(const FrameLiveFunc& in_is_live_func) const = 0;
+                /* Makes the function that the reader asks for each call of one segment (see CallKeptFunc), which starts as in_start_state says (a segment can start
+                 * inside a display list). Empty: every call of the API is kept.
+                 */
+                virtual Capture::APIDumpLoader::CallKeptFunc create_call_kept_func(const FrameLiveFunc&                            in_is_live_func,
+                                                                                   const Capture::APIDumpLoader::SegmentStartState& in_start_state) const = 0;
 
                 virtual Capture::APIDumpLoader::APIGroup get_group() const = 0;
 

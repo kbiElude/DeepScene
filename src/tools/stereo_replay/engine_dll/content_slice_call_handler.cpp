@@ -11,9 +11,11 @@ Stereo::Replay::EngineDLL::ContentSliceCallHandler::ContentSliceCallHandler(cons
     /* Stub */
 }
 
-Capture::APIDumpLoader::CallKeptFunc Stereo::Replay::EngineDLL::ContentSliceCallHandler::create_call_kept_func(const FrameLiveFunc& in_is_live_func) const
+Capture::APIDumpLoader::CallKeptFunc Stereo::Replay::EngineDLL::ContentSliceCallHandler::create_call_kept_func(const FrameLiveFunc&                            in_is_live_func,
+                                                                                                               const Capture::APIDumpLoader::SegmentStartState& in_start_state) const
 {
     (void) in_is_live_func;
+    (void) in_start_state;
 
     return Capture::APIDumpLoader::CallKeptFunc();
 }

@@ -22,11 +22,12 @@ namespace Stereo
             public:
                 GLSliceCallHandler();
 
-                Capture::APIDumpLoader::CallKeptFunc create_call_kept_func        (const FrameLiveFunc&                        in_is_live_func) const override;
-                Capture::APIDumpLoader::APIGroup     get_group                    ()                                                            const override;
-                bool                                 is_chunk_wanted_in_dead_frame(const Capture::APIDumpLoader::DumpedAPICall& in_call)      const override;
-                bool                                 should_execute_call          (const Capture::APIDumpLoader::DumpedAPICall& in_call,
-                                                                                   const bool&                                  in_is_dead_frame) override;
+                Capture::APIDumpLoader::CallKeptFunc create_call_kept_func        (const FrameLiveFunc&                             in_is_live_func,
+                                                                                   const Capture::APIDumpLoader::SegmentStartState& in_start_state)   const override;
+                Capture::APIDumpLoader::APIGroup     get_group                    ()                                                                  const override;
+                bool                                 is_chunk_wanted_in_dead_frame(const Capture::APIDumpLoader::DumpedAPICall&     in_call)          const override;
+                bool                                 should_execute_call          (const Capture::APIDumpLoader::DumpedAPICall&     in_call,
+                                                                                   const bool&                                      in_is_dead_frame)       override;
 
             private:
                 /* Whether a call of a list in a dead frame is left out: it is if the list only draws. A list that depends on the location of

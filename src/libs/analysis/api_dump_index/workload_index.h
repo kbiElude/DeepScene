@@ -25,16 +25,17 @@ namespace Analysis
         /* One segment of the workload. */
         struct SegmentIndexEntry
         {
-            uint64_t file_offset_n_bytes = 0; /* of its frame in the file                      */
-            uint64_t first_call_index    = 0; /* in the whole workload                         */
-            uint64_t first_frame_index   = 0; /* frame of its first call: frames ended before it */
-            uint32_t first_data_chunk_id = 0; /* data chunks before it                         */
-            uint32_t n_calls             = 0;
-            uint64_t n_compressed_bytes  = 0;
-            uint32_t n_data_chunks       = 0;
-            uint32_t n_frames_ended      = 0; /* its calls that end a frame                     */
-            uint64_t state_n_bytes        = 0; /* of its state frame; 0: none                   */
-            uint64_t state_offset_n_bytes = 0; /* of its state frame, from the first state frame */
+            uint64_t file_offset_n_bytes  = 0;     /* of its frame in the file                           */
+            uint64_t first_call_index     = 0;     /* in the whole workload                              */
+            uint32_t first_data_chunk_id  = 0;     /* data chunks before it                              */
+            uint64_t first_frame_index    = 0;     /* frame of its first call: frames ended before it    */
+            bool     is_display_list_open = false; /* between glNewList and glEndList at its first call  */
+            uint32_t n_calls              = 0;
+            uint64_t n_compressed_bytes   = 0;
+            uint32_t n_data_chunks        = 0;
+            uint32_t n_frames_ended       = 0;     /* its calls that end a frame                         */
+            uint64_t state_n_bytes        = 0;     /* of its state frame; 0: none                        */
+            uint64_t state_offset_n_bytes = 0;     /* of its state frame, from the first state frame     */
         };
 
         class WorkloadIndex

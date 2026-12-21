@@ -62,7 +62,7 @@ Capture::APIDumpLoader::CallKeptFuncFactory Stereo::Replay::EngineDLL::SliceSkip
         }
 
         result = [slice_ptr,
-                  handler_ptr_vec]()
+                  handler_ptr_vec](const Capture::APIDumpLoader::SegmentStartState& in_start_state)
                  {
                      typedef std::pair<Capture::APIDumpLoader::APIGroup, Capture::APIDumpLoader::CallKeptFunc> GroupFunc;
 
@@ -77,7 +77,8 @@ Capture::APIDumpLoader::CallKeptFuncFactory Stereo::Replay::EngineDLL::SliceSkip
                      /* Each function of a segment keeps its own state, because the threads that read segments work independently of each other. */
                      for (const auto handler_ptr : handler_ptr_vec)
                      {
-                         auto func = handler_ptr->create_call_kept_func(is_live_func);
+                         auto func = handler_ptr->create_call_kept_func(is_live_func,
+                                                                        in_start_state);
 
                          if (func)
                          {
