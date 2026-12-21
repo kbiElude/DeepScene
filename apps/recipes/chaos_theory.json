@@ -10,6 +10,12 @@
     "overlay_parallax": 0.019361413,
     "push_by_default": true,
     "push_unaffected": true,
+    "scene_overrides": [
+      {
+        "max_separation": 0.0104,
+        "shape": "0x141bb0e03039dd0d"
+      }
+    ],
     "snap_at_cuts": true
   },
   "frame_pacing": {
@@ -903,7 +909,7 @@
       },
       {
         "shape": "0x141bb0e03039dd0d",
-        "separation": 0.0578007214
+        "separation": 0.0104
       },
       {
         "shape": "0xea291147a54e4c44",
