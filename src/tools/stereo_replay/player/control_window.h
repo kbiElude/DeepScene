@@ -7,9 +7,12 @@
 
 #include "tools/stereo_replay/engine_dll/i_playback_controller.h"
 #include "tools/stereo_replay/engine_dll/i_replay_observer.h"
+#include "types.h"
 #include "utils/ui/imgui_player_window_base.h"
+#include <functional>
 #include <mutex>
 #include <string>
+#include <vector>
 #include <Windows.h>
 
 namespace Stereo
@@ -25,6 +28,10 @@ namespace Stereo
                                   public Stereo::Replay::EngineDLL::IReplayObserver
             {
             public:
+                /* Called from the thread of the window when the user picks a view of the eyes. */
+                typedef std::function<void(const PreviewView& in_view)> ViewFunc;
+
+
                 ControlWindow(Stereo::Replay::EngineDLL::IPlaybackController* in_controller_ptr,
                               const std::string&                              in_title);
 
@@ -49,6 +56,12 @@ namespace Stereo
 
                 /* Adds the eye separation slider. Use it for a replay that has a recipe. */
                 void show_eye_separation();
+
+                /* Adds the list of the views of the two eyes (side by side, anaglyph, difference and so on). The function is called when the user picks
+                 * one; in_initial_view is the one that the preview starts with. Use it for a replay that renders both eyes. Call it before the window runs.
+                 */
+                void show_view_selector(const ViewFunc&    in_view_func,
+                                        const PreviewView& in_initial_view);
 
             protected:
                 void draw_contents        (Utils::UI::ContentExtent* inout_extent_ptr) override;
@@ -90,8 +103,11 @@ namespace Stereo
                 Stereo::Replay::EngineDLL::WindowPlacement      m_last_placement;
                 uint64_t                                        m_n_frames;
                 uint32_t                                        m_pending_seek_frame;
+                PreviewView                                     m_preview_view;
                 ReplayWindow                                    m_replay_window;
                 int                                             m_slider_frame;
+                ViewFunc                                        m_view_func;
+                std::vector<PreviewView>                        m_view_vec;
             };
         }
     }

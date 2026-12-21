@@ -345,7 +345,8 @@ int Stereo::Replay::Player::run(int   in_argc,
          */
         execution_options.restores_state = (options.eye_mode == EyeMode::BOTH);
 
-        preview_ptr.reset(new PreviewWindow(options.eye_mode) );
+        preview_ptr.reset(new PreviewWindow(options.eye_mode,
+                                              options.preview_view) );
 
         const auto request_quit_func = [quit_ptr]()
         {
@@ -430,6 +431,19 @@ int Stereo::Replay::Player::run(int   in_argc,
             else
             {
                 window.show_eye_separation();
+            }
+
+            /* The eyes are shown in one of several views only if both are rendered. */
+            if (options.eye_mode == EyeMode::BOTH)
+            {
+                PreviewWindow* const raw_preview_ptr = preview_ptr.get();
+                const auto           view_func       = [raw_preview_ptr](const PreviewView& in_view)
+                {
+                    raw_preview_ptr->set_view(in_view);
+                };
+
+                window.show_view_selector(view_func,
+                                          options.preview_view);
             }
         }
 

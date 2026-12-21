@@ -3,6 +3,7 @@
  * This code is licensed under MIT license (see LICENSE.txt for details)
  */
 #include "command_line.h"
+#include "preview_view_names.h"
 #include "utils/command_line/number_parser.h"
 
 std::vector<std::string> Stereo::Replay::Player::CommandLine::get_handover_argument_vec(const Options& in_options)
@@ -52,12 +53,18 @@ std::vector<std::string> Stereo::Replay::Player::CommandLine::get_handover_argum
         result_vec.push_back(std::to_string(in_options.first_frame) + "-" + std::to_string(in_options.last_frame) );
     }
 
+    if (in_options.has_preview_view)
+    {
+        result_vec.push_back("--view");
+        result_vec.push_back(PreviewViewNames::get_command_line_name_ptr(in_options.preview_view) );
+    }
+
     return result_vec;
 }
 
 const char* Stereo::Replay::Player::CommandLine::get_usage_ptr()
 {
-    return "Usage: StereoReplayPlayer [--console] [--recipe file.json [--eye left|right|both] [--eye-separation D | --depth-strength S]] [--frames A-B] [file.workload]\n"
+    return "Usage: StereoReplayPlayer [--console] [--recipe file.json [--eye left|right|both] [--eye-separation D | --depth-strength S] [--view side-by-side|anaglyph-gray|anaglyph|difference|blend|blink]] [--frames A-B] [file.workload]\n"
            "Without a file, a window asks for one. The window has the play / pause and reset buttons. With --console,\n"
            "the commands are typed instead:\n"
            "p = play / pause, r = reset, s = status, g <frame> = go to a frame (the frames before it are hurried through, and a frame back in time\n"
@@ -65,6 +72,11 @@ const char* Stereo::Replay::Player::CommandLine::get_usage_ptr()
            "\n"
            "With a recipe, the frames are rendered for the eyes it says (both, by default), and a window shows the images side\n"
            "by side. The recipe changes the matrices of the calls; frames it does not know are treated as it says.\n"
+           "\n"
+           "The window shows the eyes side by side, or as another view, to see the offset between them: an anaglyph from the brightness of the eyes\n"
+           "(grey where they agree, red and cyan fringes where they do not; with --view anaglyph-gray), a red-cyan anaglyph in colour (anaglyph),\n"
+           "the amplified difference (difference), the average (blend), or the eyes in turn (blink). The control window has a list of the views, and\n"
+           "--view says the one to start with. It needs both eyes.\n"
            "\n"
            "The distance between the eyes is D (0.1 if not given) in the units of the camera of the application; the window has a\n"
            "slider for it, and with --console the command e <D> changes it. The recipe says in which direction the eyes move apart.\n"
@@ -225,6 +237,24 @@ bool Stereo::Replay::Player::CommandLine::parse(const int&   in_argc,
             ++n_argument;
         }
         else
+        if (argument == "--view")
+        {
+            const std::string view_name = (has_next) ? in_argv[n_argument + 1]
+                                                     : "";
+
+            if (PreviewViewNames::parse_command_line_name(view_name,
+                                                         &out_options_ptr->preview_view) == false)
+            {
+                *out_error_ptr = "--view needs side-by-side, anaglyph-gray, anaglyph, difference, blend or blink";
+
+                goto end;
+            }
+
+            out_options_ptr->has_preview_view = true;
+
+            ++n_argument;
+        }
+        else
         if (argument.empty() == false &&
             argument.at(0)   == '-')
         {
@@ -257,6 +287,22 @@ bool Stereo::Replay::Player::CommandLine::parse(const int&   in_argc,
         out_options_ptr->recipe_filename.empty() )
     {
         *out_error_ptr = "--depth-strength needs a recipe";
+
+        goto end;
+    }
+
+    if (out_options_ptr->has_preview_view        &&
+        out_options_ptr->recipe_filename.empty() )
+    {
+        *out_error_ptr = "--view needs a recipe";
+
+        goto end;
+    }
+
+    if (out_options_ptr->has_preview_view          &&
+        out_options_ptr->eye_mode != EyeMode::BOTH)
+    {
+        *out_error_ptr = "--view needs both eyes";
 
         goto end;
     }

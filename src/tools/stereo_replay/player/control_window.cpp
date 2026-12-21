@@ -3,6 +3,7 @@
  * This code is licensed under MIT license (see LICENSE.txt for details)
  */
 #include "control_window.h"
+#include "preview_view_names.h"
 #include "state_names.h"
 #include "imgui.h"
 #include <algorithm>
@@ -13,7 +14,7 @@
 static constexpr UINT WM_PLACE_BELOW_REPLAY_WINDOW = WM_APP + 1;
 
 /* The maximum of the depth strength slider. Live playback offers up to 1.25. */
-static constexpr float DEPTH_STRENGTH_MAX = 2.0f;
+static constexpr float DEPTH_STRENGTH_MAX = 2.0f;
 
 /* The maximum of the eye separation slider. Human eyes are about 0.065 m apart, but scene units are rarely metres, so the range is
  * much wider.
@@ -36,7 +37,10 @@ Stereo::Replay::Player::ControlWindow::ControlWindow(Stereo::Replay::EngineDLL::
      m_last_placement      (),
      m_n_frames            (0),
      m_pending_seek_frame  (0),
-     m_slider_frame        (0)
+     m_preview_view        (PreviewView::SIDE_BY_SIDE),
+     m_slider_frame        (0),
+     m_view_func           (),
+     m_view_vec            ()
 {
     /* Stub */
 }
@@ -271,6 +275,43 @@ void Stereo::Replay::Player::ControlWindow::draw_contents(Utils::UI::ContentExte
         }
     }
 
+    /* How the preview shows the two eyes. The views that put the eyes on top of each other show how far apart the eyes are drawn. */
+    if (m_view_func != nullptr)
+    {
+        const char* current_label_ptr = PreviewViewNames::get_label_ptr(m_preview_view);
+
+        ImGui::Separator();
+
+        ImGui::SetNextItemWidth(2.0f * button_width + style.ItemSpacing.x);
+
+        if (ImGui::BeginCombo("View",
+                              current_label_ptr) )
+        {
+            for (const auto& view : m_view_vec)
+            {
+                const bool  is_selected = (view == m_preview_view);
+                const char* label_ptr   = PreviewViewNames::get_label_ptr(view);
+
+                if (ImGui::Selectable(label_ptr,
+                                      is_selected) )
+                {
+                    m_preview_view = view;
+
+                    m_view_func(view);
+                }
+
+                if (is_selected)
+                {
+                    ImGui::SetItemDefaultFocus();
+                }
+            }
+
+            ImGui::EndCombo();
+        }
+
+        extend_content(inout_extent_ptr);
+    }
+
     /* Wrap the message at the right edge of the content, so that it does not make the window wider than the buttons do. */
     if (status.state == Stereo::Replay::EngineDLL::PlaybackState::FAILED)
     {
@@ -480,4 +521,12 @@ void Stereo::Replay::Player::ControlWindow::show_depth_strength()
 void Stereo::Replay::Player::ControlWindow::show_eye_separation()
 {
     m_has_eye_separation = true;
+}
+
+void Stereo::Replay::Player::ControlWindow::show_view_selector(const ViewFunc&    in_view_func,
+                                                               const PreviewView& in_initial_view)
+{
+    m_preview_view = in_initial_view;
+    m_view_func    = in_view_func;
+    m_view_vec     = PreviewViewNames::get_view_vec();
 }

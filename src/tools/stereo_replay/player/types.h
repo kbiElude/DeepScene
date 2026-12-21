@@ -24,6 +24,17 @@ namespace Stereo
                 RIGHT
             };
 
+            /* How the window shows the images of the two eyes (the eyes are rendered for both, see EyeMode). */
+            enum class PreviewView
+            {
+                ABSOLUTE_DIFFERENCE, /* how much the eyes differ, grey and amplified */
+                ANAGLYPH_COLOR,      /* red-cyan, for glasses */
+                ANAGLYPH_GRAY,       /* red-cyan from the brightness of the eyes: grey where they agree */
+                BLEND,               /* the average of the eyes: an offset shows as a double edge */
+                BLINK,               /* the left eye and the right eye in turn: an offset shows as a jump */
+                SIDE_BY_SIDE         /* left | right */
+            };
+
             struct Options
             {
                 std::string deps_filename;                   /* the dependencies file that a seek uses to leave frames out; empty: the file named like the workload, if it exists */
@@ -35,8 +46,10 @@ namespace Stereo
                 bool        has_eye_mode        = false;
                 bool        has_eye_separation  = false;
                 bool        has_frame_range     = false;
+                bool        has_preview_view    = false;
                 bool        is_console          = false;
                 uint32_t    last_frame          = 0;
+                PreviewView preview_view        = PreviewView::SIDE_BY_SIDE; /* if has_preview_view */
                 std::string recipe_filename;
                 std::string workload_path;
             };

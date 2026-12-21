@@ -410,13 +410,14 @@
 </table>
 
 <h3 id="programs-player">The player</h3>
-<p>The player plays a workload (a window asks for one if the command line has none). With <code>--recipe</code> it renders for the eyes of the recipe and shows them side by side in a preview.</p>
+<p>The player plays a workload (a window asks for one if the command line has none). With <code>--recipe</code> it renders for the eyes of the recipe and shows them in a preview, side by side or in one of the <a href="#programs-player-views">views that lay the eyes on top of each other</a>.</p>
 <table>
 <tr><th>Option</th><th>Effect</th></tr>
 <tr><td><code>--recipe FILE</code></td><td>Renders for the eyes the recipe says. Frames it does not know are treated as <code>on_unknown_frame</code> says.</td></tr>
 <tr><td><code>--eye left|right|both</code></td><td>Needs a recipe. <code>both</code> (default) executes each frame twice; <code>left</code> or <code>right</code> once, for that eye.</td></tr>
 <tr><td><code>--eye-separation D</code></td><td>Needs a recipe. The distance between the eyes, in the units of the camera of the application (0.1 by default; not negative).</td></tr>
 <tr><td><code>--depth-strength S</code></td><td>Needs a recipe, and takes the place of <code>--eye-separation</code>. The eyes follow the scenes <a href="#replay-depth">as in live playback</a>; 1 is natural.</td></tr>
+<tr><td><code>--view NAME</code></td><td>Needs a recipe and both eyes. How the preview shows them at the start: <code>side-by-side</code> (default), <code>anaglyph-gray</code>, <code>anaglyph</code>, <code>difference</code>, <code>blend</code> or <code>blink</code>. The window has a <em>View</em> box to change it while playing.</td></tr>
 <tr><td><code>--frames A-B</code></td><td>Runs unpaced up to frame A, plays A to B at the recorded pace and pauses after B. Frames count from 0.</td></tr>
 <tr><td><code>--deps FILE</code></td><td>The dependencies, for quicker seeks. Without it the <code>.deps</code> file named like the workload is used if it is there.</td></tr>
 <tr><td><code>--console</code></td><td>Commands typed instead of a window (below).</td></tr>
@@ -438,6 +439,19 @@
 <tr><td>Frame slider, Step, Go to</td><td>Seek (<code>g &lt;frame&gt;</code> with <code>--console</code>). Step plays the next frame. A frame back in time asks first: <em>Go back</em> or <em>Stay</em>, with <em>Do not ask again</em>.</td></tr>
 <tr><td>Eye separation slider</td><td>With a recipe; 0 to 2. Applies from the next frame. With <em>Show the frame again on release</em> (on by default), letting go of the slider while paused plays the frame on show again.</td></tr>
 <tr><td>Depth strength slider</td><td>Takes the place of the other one with <code>--depth-strength</code>; 0 to 2.</td></tr>
+<tr><td>View box</td><td>With a recipe and both eyes: how the preview shows the eyes (<code>--view</code>). Applies at once, also while paused.</td></tr>
+</table>
+
+<h4 id="programs-player-views">The views of the preview</h4>
+<p>Side by side shows each eye on its own. The other views put the eyes on top of each other, so that what the converter did to the depth can be seen without a headset: where an object is drawn in the same place for both eyes it is at the distance of the screen, and the farther it is from that, the wider the gap between its two copies.</p>
+<table>
+<tr><th>View</th><th>Shows</th><th>Reading it</th></tr>
+<tr><td>Side by side</td><td>Left eye, right eye.</td><td>Compare the position of an object in the two halves.</td></tr>
+<tr><td>Anaglyph, grey</td><td>The brightness of the left eye in red, the brightness of the right eye in green and blue.</td><td>Grey where the eyes agree; a red edge on one side and a cyan edge on the other where they do not. The width of the edges is the offset. Needs no glasses.</td></tr>
+<tr><td>Anaglyph, colour</td><td>The red of the left eye and the green and blue of the right eye.</td><td>For red-cyan glasses. Saturated colours can show up in one eye only.</td></tr>
+<tr><td>Difference</td><td>How much the eyes differ, grey, amplified four times.</td><td>Black where the eyes agree, bright along edges that are offset: the brighter and wider the line, the larger the offset.</td></tr>
+<tr><td>Blend</td><td>The average of the two eyes.</td><td>An offset shows as a double edge.</td></tr>
+<tr><td>Blink</td><td>The left eye and the right eye in turn, a quarter of a second each.</td><td>An offset shows as a jump of the object.</td></tr>
 </table>
 <h3 id="programs-where">Where they are</h3>
 <p>In the release (see <a href="contributing.html#build">Building</a>) the engine and the two programs are in <code>tools\stereo_replay\</code>, each as <code>_x64</code> and <code>_x86</code>. A 64-bit player starts the 32-bit one for a 32-bit workload that has Direct3D 7, Direct3D 8 or OpenGL calls, which are the captures of 32-bit programs. In the source they are in <code>src/tools/stereo_replay</code>, in <code>engine_dll</code>, <code>player</code> and <code>inspector</code>.</p>
@@ -482,7 +496,7 @@
 <tr><td><code>--recipe FILE</code></td><td>Loads the recipe. The check then replays the frames twice with it, the first execution for the left eye and the second for the right. A recipe that cannot be read is exit code 1.</td></tr>
 <tr><td><code>--eye-separation D</code></td><td>The distance between the eyes for the recipe, in the units of the camera of the application (0 by default).</td></tr>
 <tr><td><code>--depth-strength S</code></td><td>Instead of a distance: the eyes follow the scenes <a href="#replay-depth">as in live playback</a>. The screenshots then replay every frame before the one asked for.</td></tr>
-<tr><td><code>--eye left|right|both|anaglyph</code></td><td>The view that a screenshot or a contact sheet shows (<code>both</code> by default; <code>anaglyph</code> is red-cyan). Needs <code>--recipe</code>.</td></tr>
+<tr><td><code>--eye left|right|both|anaglyph|anaglyph-gray|blend|difference</code></td><td>The view that a screenshot or a contact sheet shows (<code>both</code> by default). The last four put the two eyes on top of each other, as <a href="#programs-player-views">the views of the player</a> do. Needs <code>--recipe</code>.</td></tr>
 <tr><td><code>--out FILE.png</code></td><td>The PNG of a screenshot or a contact sheet. They need it, and only they take it.</td></tr>
 <tr><td><code>--deps FILE</code></td><td>The dependencies of the workload. Every way goes to the last frame as a seek does, leaving out what nothing after it reads. Take two screenshots, with and without, to check a seek.</td></tr>
 <tr><td><code>--history</code></td><td>A screenshot also plays the frames before it with the recipe, as the player does. Without it (and without <code>--deps</code>) they are played as the program made them, and what the eyes carry from frame to frame is not right.</td></tr>

@@ -195,3 +195,69 @@ TEST(CommandLineTest, EverythingButTheWorkloadIsHandedOver)
     EXPECT_EQ(Stereo::Replay::Player::CommandLine::get_handover_argument_vec(options),
               expected_vec);
 }
+
+TEST(CommandLineTest, TheViewOfTheEyesIsOneOfTheKnownNamesAndNeedsARecipeAndBothEyes)
+{
+    const std::vector<std::pair<std::string, Stereo::Replay::Player::PreviewView> > view_vec =
+    {
+        {"side-by-side",  Stereo::Replay::Player::PreviewView::SIDE_BY_SIDE},
+        {"anaglyph-gray", Stereo::Replay::Player::PreviewView::ANAGLYPH_GRAY},
+        {"anaglyph",      Stereo::Replay::Player::PreviewView::ANAGLYPH_COLOR},
+        {"difference",    Stereo::Replay::Player::PreviewView::ABSOLUTE_DIFFERENCE},
+        {"blend",         Stereo::Replay::Player::PreviewView::BLEND},
+        {"blink",         Stereo::Replay::Player::PreviewView::BLINK}
+    };
+
+    for (const auto& view : view_vec)
+    {
+        Stereo::Replay::Player::Options options;
+        std::string                     error;
+
+        ASSERT_TRUE(parse({"--recipe", "r.json", "--view", view.first.c_str()},
+                          &options,
+                          &error) ) << view.first << ": " << error;
+        EXPECT_TRUE(options.has_preview_view);
+        EXPECT_EQ(options.preview_view,
+                  view.second);
+    }
+
+    Stereo::Replay::Player::Options options;
+    std::string                     error;
+
+    EXPECT_FALSE(parse({"--recipe", "r.json", "--view", "purple"},
+                       &options,
+                       &error) );
+    EXPECT_FALSE(parse({"--recipe", "r.json", "--view"},
+                       &options,
+                       &error) );
+    EXPECT_FALSE(parse({"--view", "blend"},
+                       &options,
+                       &error) );
+    EXPECT_FALSE(parse({"--recipe", "r.json", "--eye", "left", "--view", "blend"},
+                       &options,
+                       &error) );
+    EXPECT_FALSE(error.empty() );
+
+    /* Without --view the preview shows the eyes side by side. */
+    ASSERT_TRUE(parse({"--recipe", "r.json"},
+                      &options,
+                      &error) );
+    EXPECT_FALSE(options.has_preview_view);
+    EXPECT_EQ(options.preview_view,
+              Stereo::Replay::Player::PreviewView::SIDE_BY_SIDE);
+}
+
+TEST(CommandLineTest, TheViewOfTheEyesIsHandedOver)
+{
+    Stereo::Replay::Player::Options options;
+    std::string                     error;
+
+    ASSERT_TRUE(parse({"--recipe", "r.json", "--view", "anaglyph-gray", "a.workload"},
+                      &options,
+                      &error) );
+
+    const std::vector<std::string> expected_vec = {"--recipe", "r.json", "--view", "anaglyph-gray"};
+
+    EXPECT_EQ(Stereo::Replay::Player::CommandLine::get_handover_argument_vec(options),
+              expected_vec);
+}

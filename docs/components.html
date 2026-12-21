@@ -153,7 +153,7 @@
 <tr><td><code>PngWriter</code></td><td>Images</td><td>Writes an image as a PNG, compressed by miniz.</td></tr>
 <tr><td><code>GifWriter</code></td><td>Images</td><td>Writes images as an animated GIF, with a palette for each frame.</td></tr>
 <tr><td><code>ImageComparer</code></td><td>Images</td><td>Says how many pixels of two images differ, where and by how much, and makes an image that shows it.</td></tr>
-<tr><td><code>ImageComposer</code></td><td>Images</td><td>Puts two images together as a red-cyan anaglyph, or many as a contact sheet.</td></tr>
+<tr><td><code>ImageComposer</code></td><td>Images</td><td>Puts two eye images on top of each other (colour or grey anaglyph, blend, difference), or many images together as a contact sheet.</td></tr>
 <tr><td><code>ImGuiPlayerWindowBase</code></td><td>UI (<code>Utils::UI</code>)</td><td>Owns the Direct3D 11 device, the swap chain, the message loop and the monitor scale; the derived class says what the window shows. A window can ask for a title bar of its own (<code>WindowOptions::has_custom_title_bar</code>): the system frame is dropped, the base class handles the edges (resize), the maximized size and the move by the bar, and the derived class draws the bar and its buttons.</td></tr>
 </table>
 
@@ -685,7 +685,8 @@
 <table>
 <tr><th>Class</th><th>What it does</th></tr>
 <tr><td><code>ControlWindow</code></td><td>The window with the play, pause and reset controls and the progress of the replay, apart from the replay windows. A <code>Utils::UI::ImGuiPlayerWindowBase</code>.</td></tr>
-<tr><td><code>PreviewWindow</code></td><td>The images of the eyes side by side, on a Direct3D 11 device of its own and a thread of its own.</td></tr>
+<tr><td><code>PreviewWindow</code></td><td>The images of the eyes side by side or on top of each other (the views of <code>PreviewView</code>, one pixel shader each), on a Direct3D 11 device of its own and a thread of its own.</td></tr>
+<tr><td><code>PreviewViewNames</code></td><td>The name of each view on the command line, in the <em>View</em> box and in the title of the preview window.</td></tr>
 <tr><td><code>EyeImageBuffer</code></td><td>Hands both eyes of a frame from the replay thread to the thread that shows them, never the left image of one frame with the right image of the previous.</td></tr>
 <tr><td><code>FrameRangePlayer</code></td><td>The observer behind <code>--frames</code>.</td></tr>
 <tr><td><code>QuitHandler</code></td><td>Ends the player when any thread asks for it.</td></tr>
