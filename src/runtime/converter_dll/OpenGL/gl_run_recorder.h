@@ -38,8 +38,6 @@ namespace Stereo
 
             uint32_t get_n_draws() const;
 
-            bool is_empty() const;
-
             /* Makes the items for the right eye, in the order they were kept, with the driver's functions. The framebuffer of the right eye is bound, and the state
              * is that of the start of the run. A draw loads its own matrices, so the matrix state when the run was played is not what the application had. A call that
              * changes the active unit ends a run, so in_active_unit is the active unit of every draw of the run.

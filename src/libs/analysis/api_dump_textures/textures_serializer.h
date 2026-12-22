@@ -36,11 +36,6 @@ namespace Analysis
             static std::vector<uint8_t> serialize_resources  (const TextureTimeline&      in_timeline);
 
         private:
-            /* True if the values read for a blob entry are consistent. */
-            static bool is_entry_valid(const uint8_t&   in_filter,
-                                       const uint8_t&   in_location,
-                                       const BlobEntry& in_entry);
-
             /* True if the values read for an event are consistent. */
             static bool is_event_valid(const TextureEvent&                                     in_event,
                                        const uint8_t&                                          in_kind,

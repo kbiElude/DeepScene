@@ -724,40 +724,6 @@ Analysis::RecipeBake::RecipeBaker::PerEyeTextureVector Analysis::RecipeBake::Rec
     return result_vec;
 }
 
-float Analysis::RecipeBake::RecipeBaker::get_projection_scale(const Analysis::APIDumpAnalysis::AnalysisResult& in_analysis,
-                                                              const uint32_t&                                  in_pass_id)
-{
-    float       result    = 0.0f;
-    const auto& model_ref = in_analysis.model;
-    const auto& structure = model_ref.pass_structure_interner.get_structure(in_pass_id);
-
-    for (uint32_t n_constant = 0;
-                  n_constant < structure.constant_signature_vec.size();
-                ++n_constant)
-    {
-        if (structure.constant_signature_vec.at(n_constant).semantic == Analysis::APIDumpAnalysis::ConstantSemantic::PROJECTION_MATRIX)
-        {
-            const auto series_iterator = model_ref.constant_series_map.find(Analysis::APIDumpAnalysis::ConstantSeriesKey(in_pass_id,
-                                                                                                                         n_constant) );
-
-            if (series_iterator != model_ref.constant_series_map.end() )
-            {
-                const auto& sample_vec = series_iterator->second.get_sample_vec();
-
-                if (sample_vec.empty()                     == false         &&
-                    sample_vec.front().value_u8_vec.size() >= sizeof(float) )
-                {
-                    ::memcpy(&result,
-                             sample_vec.front().value_u8_vec.data(),
-                             sizeof(float) );
-                }
-            }
-        }
-    }
-
-    return result;
-}
-
 std::vector<uint64_t> Analysis::RecipeBake::RecipeBaker::get_side_reaching_draw_key_vec(const Analysis::APIDumpAnalysis::AnalysisResult& in_analysis)
 {
     /* How close to an edge (-1 or 1) a vertex must be to count as reaching it. */
@@ -944,13 +910,6 @@ std::vector<Analysis::RecipeBake::SceneMeasure> Analysis::RecipeBake::RecipeBake
                     }
                 }
 
-                /* An analysis file that does not record the projection of each draw (an older file) gives the first projection that the pass was seen with. */
-                if (measure.projection_scale <= 0.0f)
-                {
-                    measure.projection_scale = get_projection_scale(in_analysis,
-                                                                    pass_id);
-                }
-
                 /* A pass whose vertices no matrix moves has no projection to read the angle of view from, so the angle of view comes from the recipe. */
                 if (measure.projection_scale             <= 0.0f &&
                     in_recipe.screen_parallax.is_enabled)
@@ -963,7 +922,7 @@ std::vector<Analysis::RecipeBake::SceneMeasure> Analysis::RecipeBake::RecipeBake
             }
         }
 
-        /* If the analysis records the projection of the draws, their weighted average replaces the first projection of the pass. */
+        /* The weighted average of the projections of the draws. */
         if (scale_weight > 0.0)
         {
             measure.projection_scale = static_cast<float>(scale_weighted_sum / scale_weight);

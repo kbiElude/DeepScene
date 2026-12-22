@@ -3,15 +3,13 @@
  * This code is licensed under MIT license (see LICENSE.txt for details)
  *
  * Collects what the front ends report about textures (see ITextureSink) for the timeline of a .textures file: the events in the order they
- * arrive, and for each upload that carries data, the place of its content in the table of the blob writer. The content is registered as one that
- * stays in the workload.
+ * arrive, and for each upload that carries data, the place of its content in the table of blobs.
  */
 #ifndef APIDUMPTEXTURES_TEXTURE_COLLECTOR_H
 #define APIDUMPTEXTURES_TEXTURE_COLLECTOR_H
 
 #include "analysis/api_dump_textures/i_texture_sink.h"
-#include "analysis/api_dump_textures/texture_blob_writer.h"
-#include <string>
+#include "analysis/api_dump_textures/texture_blob_table.h"
 #include <vector>
 
 namespace Analysis
@@ -21,11 +19,8 @@ namespace Analysis
         class TextureCollector : public ITextureSink
         {
         public:
-            /* The collector does not own the writer. The writer must outlive the collector. */
-            explicit TextureCollector(TextureBlobWriter* in_writer_ptr);
-
-            /* The first error that occurred, or an empty string if there was none. An event that causes an error is still kept, without its content. */
-            const std::string& get_error() const;
+            /* The collector does not own the table. The table must outlive the collector. */
+            explicit TextureCollector(TextureBlobTable* in_blob_table_ptr);
 
             /* The events so far, in call order. */
             const std::vector<TextureEvent>& get_event_vec() const;
@@ -36,9 +31,8 @@ namespace Analysis
                                   const uint32_t&     in_data_chunk_id) override;
 
         private:
-            std::string               m_error;
+            TextureBlobTable*         m_blob_table_ptr;
             std::vector<TextureEvent> m_event_vec;
-            TextureBlobWriter*        m_writer_ptr;
         };
     }
 }

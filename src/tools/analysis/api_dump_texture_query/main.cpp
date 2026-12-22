@@ -117,7 +117,7 @@ void Analysis::APIDumpTextureQuery::print_usage()
             "  resources                      Every texture that has events, with the events of each kind and the levels it has\n"
             "  resource <id>                  One texture: its levels (with their size and format), and its events in the order of the calls\n"
             "  at <frame> <resource> <level>  What a level holds at the end of a frame: the event that made each part of it, where the bytes are (a chunk of the\n"
-            "                                 workload, or the file of blobs; a part that rendering made has none), and the last snapshot point of the level\n"
+            "                                 workload; a part that rendering made has none), and the last snapshot point of the level\n"
             "\n"
             "Options:\n"
             "  --call N             at: count the events only up to call N of the frame (default: all of the frame)\n"

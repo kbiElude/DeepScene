@@ -29,14 +29,10 @@ namespace Analysis
                                                     Frontends::AnalysisSession* inout_session_ptr,
                                                     const ExtractorProgress&    in_progress)> AfterReadFunc;
 
-            /* Runs after the arguments are read and before the workload is read, for example to open additional output files. */
-            typedef std::function<ExtractorExitCode(const ExtractorOptions& in_options)> BeforeReadFunc;
-
             /* The steps specific to the program. A step the program does not need is left empty. */
             struct Steps
             {
                 AfterReadFunc                           after_read_func;
-                BeforeReadFunc                          before_read_func;
                 ExtractorProgress::ExtraTextFunc        extra_text_func;
                 std::function<void()>                   print_usage_func;
                 ExtractorProfile                        profile;

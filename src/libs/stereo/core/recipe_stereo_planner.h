@@ -51,9 +51,6 @@ namespace Stereo
                                                       const uint64_t& in_cover_key,
                                                       const bool&     in_is_sampling_copied_color = false);
 
-            /* Forgets the stored matrices. Call it when the device holds other matrices than the converter knows of (after a device reset). */
-            void forget_matrices();
-
             /* Accessors for the set values (see set_convergence_distance()). A convergence distance of 0 means the recipe's are in use. */
             float                        get_convergence_distance          () const;
             float                        get_depth_strength                () const;

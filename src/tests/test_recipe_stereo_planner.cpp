@@ -253,22 +253,6 @@ TEST_F(StereoCoreTest, ACallThatNoRuleIsAboutIsLeftToTheCaller)
                               Analysis::Recipe::Eye::LEFT).empty() );
 }
 
-TEST_F(StereoCoreTest, MatricesThatWereKeptCanBeForgotten)
-{
-    Stereo::Core::RecipeStereoPlanner core(make_recipe(get_baked_text(""),
-                                                       get_view_rule_text() ),
-                                           Stereo::Core::FailFunc() );
-
-    core.on_matrix_call(SET_TRANSFORM,
-                        make_set_transform_arguments(STATE_VIEW),
-                        make_translation(10.0f) );
-    core.forget_matrices();
-
-    EXPECT_TRUE(bind_matrices(&core,
-                              Analysis::Recipe::DrawClass::AFFECTED,
-                              Analysis::Recipe::Eye::LEFT).empty() );
-}
-
 TEST_F(StereoCoreTest, ADrawIsToldByItsSignatureAndTheViewMatrixTheApplicationHas)
 {
     Stereo::Core::RecipeStereoPlanner core(make_recipe(get_baked_text("{\"signature\": \"0x0000000000000001\", \"class\": \"unaffected\","

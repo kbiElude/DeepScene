@@ -114,10 +114,6 @@ namespace Analysis
             /* A key as it is written in a recipe. */
             static std::string get_key_text(const uint64_t& in_key);
 
-            /* X scale of a pass's projection, 1 / tan(half the angle of view), from the first camera value; 0 if no projection. */
-            static float get_projection_scale(const Analysis::APIDumpAnalysis::AnalysisResult& in_analysis,
-                                              const uint32_t&                                  in_pass_id);
-
             /* Keys of flat draws spanning edge to edge (see DrawFacts); a push widens their viewport. */
             static std::vector<uint64_t> get_side_reaching_draw_key_vec(const Analysis::APIDumpAnalysis::AnalysisResult& in_analysis);
 

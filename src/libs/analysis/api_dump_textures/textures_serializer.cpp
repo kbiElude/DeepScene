@@ -11,11 +11,10 @@ bool Analysis::APIDumpTextures::TexturesSerializer::deserialize_blobs(const std:
                                                                       TextureTimeline*            inout_timeline_ptr)
 {
     /* The minimum stored size in bytes of one entry of the table of blobs. It is used to reject impossible counts. */
-    constexpr size_t BLOB_ENTRY_N_BYTES = sizeof(uint64_t) * 5 + sizeof(uint8_t) * 2 + sizeof(uint32_t);
+    constexpr size_t BLOB_ENTRY_N_BYTES = sizeof(uint64_t) * 3 + sizeof(uint32_t);
 
     Utils::BinaryIO::ByteReader reader(in_byte_vec.data(),
                                        in_byte_vec.size());
-    bool                        is_valid = true;
 
     inout_timeline_ptr->blob_vec.clear();
 
@@ -27,28 +26,10 @@ bool Analysis::APIDumpTextures::TexturesSerializer::deserialize_blobs(const std:
     {
         BlobEntry entry;
 
-        entry.content_hash        = reader.read_u64();
-        entry.data_chunk_id       = reader.read_u32();
-        entry.file_offset_n_bytes = reader.read_u64();
-
-        const uint8_t filter   = reader.read_u8();
-        const uint8_t location = reader.read_u8();
-
-        entry.length_hash    = reader.read_u64();
-        entry.n_raw_bytes    = reader.read_u64();
-        entry.n_stored_bytes = reader.read_u64();
-
-        if (is_entry_valid(filter,
-                           location,
-                           entry) )
-        {
-            entry.filter   = static_cast<BlobFilter>(filter);
-            entry.location = static_cast<BlobLocation>(location);
-        }
-        else
-        {
-            is_valid = false;
-        }
+        entry.content_hash  = reader.read_u64();
+        entry.data_chunk_id = reader.read_u32();
+        entry.length_hash   = reader.read_u64();
+        entry.n_raw_bytes   = reader.read_u64();
 
         inout_timeline_ptr->blob_vec.push_back(entry);
     }
@@ -56,8 +37,7 @@ bool Analysis::APIDumpTextures::TexturesSerializer::deserialize_blobs(const std:
     const bool has_failed = reader.has_failed();
     const bool is_at_end  = reader.is_at_end();
 
-    return (is_valid           &&
-            has_failed == false &&
+    return (has_failed == false &&
             is_at_end);
 }
 
@@ -157,9 +137,6 @@ bool Analysis::APIDumpTextures::TexturesSerializer::deserialize_meta(const std::
     out_timeline_ptr->workload_reference.n_bytes     = reader.read_u64   ();
     out_timeline_ptr->workload_reference.tail_hash   = reader.read_u64   ();
 
-    out_timeline_ptr->includes_render_content = reader.read_bool();
-    out_timeline_ptr->blob_file_n_bytes       = reader.read_u64 ();
-
     const bool has_failed = reader.has_failed();
     const bool is_at_end  = reader.is_at_end();
 
@@ -177,26 +154,6 @@ bool Analysis::APIDumpTextures::TexturesSerializer::deserialize_resources(const 
     inout_timeline_ptr->resource_vec = std::move(model.resource_vec);
 
     return result;
-}
-
-/* Checks a blob entry that was read from a file. The filter and the location must be values that exist. A content that stays in the workload
- * has no stored bytes and no filter, because it has nothing in the file of blobs.
- */
-bool Analysis::APIDumpTextures::TexturesSerializer::is_entry_valid(const uint8_t&   in_filter,
-                                                                   const uint8_t&   in_location,
-                                                                   const BlobEntry& in_entry)
-{
-    const bool is_filter_known   = (in_filter   <= static_cast<uint8_t>(BlobFilter::BYTE_PLANES_OF_4) );
-    const bool is_location_known = (in_location <= static_cast<uint8_t>(BlobLocation::WORKLOAD_CHUNK) );
-    const bool is_in_workload    = (in_location == static_cast<uint8_t>(BlobLocation::WORKLOAD_CHUNK) );
-    const bool has_stored_values = (in_filter                      != static_cast<uint8_t>(BlobFilter::NONE) ||
-                                    in_entry.file_offset_n_bytes   != 0                                      ||
-                                    in_entry.n_stored_bytes        != 0);
-
-    return (is_filter_known   &&
-            is_location_known &&
-            (is_in_workload == false ||
-             has_stored_values == false) );
 }
 
 /* Checks an event that was read from a file. The enumeration values must exist. The resources must exist (resource numbers start at 1, and the
@@ -284,12 +241,8 @@ std::vector<uint8_t> Analysis::APIDumpTextures::TexturesSerializer::serialize_bl
     {
         writer.write_u64(entry.content_hash);
         writer.write_u32(entry.data_chunk_id);
-        writer.write_u64(entry.file_offset_n_bytes);
-        writer.write_u8 (static_cast<uint8_t>(entry.filter) );
-        writer.write_u8 (static_cast<uint8_t>(entry.location) );
         writer.write_u64(entry.length_hash);
         writer.write_u64(entry.n_raw_bytes);
-        writer.write_u64(entry.n_stored_bytes);
     }
 
     return writer.take_bytes();
@@ -346,9 +299,6 @@ std::vector<uint8_t> Analysis::APIDumpTextures::TexturesSerializer::serialize_me
     writer.write_u64   (in_timeline.workload_reference.middle_hash);
     writer.write_u64   (in_timeline.workload_reference.n_bytes);
     writer.write_u64   (in_timeline.workload_reference.tail_hash);
-
-    writer.write_bool(in_timeline.includes_render_content);
-    writer.write_u64 (in_timeline.blob_file_n_bytes);
 
     return writer.take_bytes();
 }

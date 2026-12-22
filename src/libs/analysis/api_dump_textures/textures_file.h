@@ -2,8 +2,7 @@
  *
  * This code is licensed under MIT license (see LICENSE.txt for details)
  *
- * Reads and writes .textures files (see textures_format.h). The file holds the timeline but not the bytes of the blobs, which are in the file
- * next to it (see TextureBlobWriter). The same timeline always gives the same bytes.
+ * Reads and writes .textures files (see textures_format.h). The same timeline always gives the same bytes.
  */
 #ifndef APIDUMPTEXTURES_TEXTURES_FILE_H
 #define APIDUMPTEXTURES_TEXTURES_FILE_H
@@ -21,9 +20,6 @@ namespace Analysis
         class TexturesFile
         {
         public:
-            /* Returns the name of the file of blobs that belongs to a .textures file. */
-            static std::string get_blob_filename(const std::string& in_textures_filename);
-
             /* The error is set when the function returns false. */
             static bool read(const std::string& in_filename,
                              TextureTimeline*   out_timeline_ptr,

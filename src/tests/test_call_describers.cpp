@@ -71,6 +71,60 @@ TEST(CallDescribers, ACallOfADisplayListIsConditionalAndACallOfSeveralIsState)
               CallClass::STATE);
 }
 
+TEST(CallDescribers, WhatADeadFrameOfASliceLeavesOutIsNotState)
+{
+    using Analysis::APIDumpIndex::CallClass;
+    using Analysis::APIDumpIndex::CallDescriberSet;
+
+    const APIInterceptor::APIFunction content_function_array[] =
+    {
+        APIInterceptor::APIFUNCTION_D3D7_IDIRECT3DDEVICE7_CLEAR,
+        APIInterceptor::APIFUNCTION_D3D7_IDIRECT3DDEVICE7_DRAWINDEXEDPRIMITIVE,
+        APIInterceptor::APIFUNCTION_D3D7_IDIRECTDRAWSURFACE7_BLT,
+        APIInterceptor::APIFUNCTION_D3D7_IDIRECTDRAWSURFACE7_LOCK,
+        APIInterceptor::APIFUNCTION_D3D8_IDIRECT3DDEVICE8_DRAWPRIMITIVE,
+        APIInterceptor::APIFUNCTION_D3D8_IDIRECT3DTEXTURE8_UNLOCKRECT,
+        APIInterceptor::APIFUNCTION_GL_GLBEGIN,
+        APIInterceptor::APIFUNCTION_GL_GLCALLLIST,
+        APIInterceptor::APIFUNCTION_GL_GLCLEAR,
+        APIInterceptor::APIFUNCTION_GL_GLCOPYTEXSUBIMAGE2D,
+        APIInterceptor::APIFUNCTION_GL_GLDRAWARRAYS,
+        APIInterceptor::APIFUNCTION_GL_GLDRAWELEMENTS,
+        APIInterceptor::APIFUNCTION_GL_GLEND,
+        APIInterceptor::APIFUNCTION_GL_GLREADPIXELS,
+        APIInterceptor::APIFUNCTION_GL_GLVERTEX3FV
+    };
+
+    /* The state and the objects stay: the frames after go on from them. The lists that glCallLists names in an array are not known without reading it. */
+    const APIInterceptor::APIFunction state_function_array[] =
+    {
+        APIInterceptor::APIFUNCTION_D3D7_IDIRECT3DDEVICE7_BEGINSCENE,
+        APIInterceptor::APIFUNCTION_D3D7_IDIRECT3DDEVICE7_SETRENDERSTATE,
+        APIInterceptor::APIFUNCTION_D3D7_IDIRECT3DDEVICE7_SETTEXTURE,
+        APIInterceptor::APIFUNCTION_D3D7_IDIRECTDRAW7_CREATESURFACE,
+        APIInterceptor::APIFUNCTION_D3D7_IDIRECTDRAWSURFACE7_FLIP,
+        APIInterceptor::APIFUNCTION_GL_GLBINDTEXTURE,
+        APIInterceptor::APIFUNCTION_GL_GLCALLLISTS,
+        APIInterceptor::APIFUNCTION_GL_GLENABLE,
+        APIInterceptor::APIFUNCTION_GL_GLENDLIST,
+        APIInterceptor::APIFUNCTION_GL_GLLOADIDENTITY,
+        APIInterceptor::APIFUNCTION_GL_GLNEWLIST,
+        APIInterceptor::APIFUNCTION_GL_GLTEXIMAGE2D
+    };
+
+    for (const auto& function : content_function_array)
+    {
+        EXPECT_NE(CallDescriberSet::get_function_class(function),
+                  CallClass::STATE) << static_cast<uint32_t>(function);
+    }
+
+    for (const auto& function : state_function_array)
+    {
+        EXPECT_EQ(CallDescriberSet::get_function_class(function),
+                  CallClass::STATE) << static_cast<uint32_t>(function);
+    }
+}
+
 TEST(CallDescribers, TheCallsOfAListThatIsBeingRecordedAreState)
 {
     using Analysis::APIDumpIndex::CallClass;

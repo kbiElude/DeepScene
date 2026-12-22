@@ -4,7 +4,7 @@
  */
 #include "analysis/api_dump_analysis/extractor_program_runner.h"
 #include "analysis/api_dump_analysis/frontends/analysis_session.h"
-#include "analysis/api_dump_textures/texture_blob_writer.h"
+#include "analysis/api_dump_textures/texture_blob_table.h"
 #include "analysis/api_dump_textures/texture_collector.h"
 #include "analysis/api_dump_textures/textures_file.h"
 #include "common/macros.h"
@@ -21,7 +21,6 @@ void Analysis::APIDumpTextureExtractor::print_stats(const Analysis::APIDumpTextu
     uint64_t n_snapshots        = 0;
     uint64_t n_uploads          = 0;
     uint64_t n_uploads_no_data  = 0;
-    uint64_t n_workload_chunks  = 0;
 
     for (const auto& event : in_timeline.event_vec)
     {
@@ -45,7 +44,7 @@ void Analysis::APIDumpTextureExtractor::print_stats(const Analysis::APIDumpTextu
             {
                 ++n_snapshots;
 
-                /* The size of all snapshots as they are: before compression and before identical content is stored once. */
+                /* The size of what rendering made at the snapshot points, which the file says nothing of. */
                 n_snapshot_bytes += Utils::Graphics::TextureFormats::get_n_bytes(event.level_format,
                                                                                  event.width,
                                                                                  event.height) * event.layer_count;
@@ -69,20 +68,13 @@ void Analysis::APIDumpTextureExtractor::print_stats(const Analysis::APIDumpTextu
         }
     }
 
-    for (const auto& blob : in_timeline.blob_vec)
-    {
-        n_workload_chunks += (blob.location == Analysis::APIDumpTextures::BlobLocation::WORKLOAD_CHUNK) ? 1 : 0;
-    }
-
     fprintf(stdout,
             "Events:                  %llu\n"
             "  uploads:               %llu (%llu with no data: the level is given a size only)\n"
             "  render writes:         %llu (copies from the window)\n"
             "  generated levels:      %llu (made by the driver)\n"
-            "  snapshot points:       %llu (where what rendering made is first read; no pixels are kept; %.1f MiB if all were kept, before compression and deduplication)\n"
-            "Contents:                %llu\n"
-            "  left in the workload:  %llu\n"
-            "  stored:                %llu\n"
+            "  snapshot points:       %llu (where what rendering made is first read; %.1f MiB of pixels, which are not in the workload)\n"
+            "Contents:                %llu (the pixels of the uploads, which stay in the workload)\n"
             "Resources:               %llu\n",
             static_cast<unsigned long long>(in_timeline.event_vec.size() ),
             static_cast<unsigned long long>(n_uploads),
@@ -92,8 +84,6 @@ void Analysis::APIDumpTextureExtractor::print_stats(const Analysis::APIDumpTextu
             static_cast<unsigned long long>(n_snapshots),
             static_cast<double>(n_snapshot_bytes) / (1024.0 * 1024.0),
             static_cast<unsigned long long>(in_timeline.blob_vec.size() ),
-            static_cast<unsigned long long>(n_workload_chunks),
-            static_cast<unsigned long long>(in_timeline.blob_vec.size() - n_workload_chunks),
             static_cast<unsigned long long>(in_timeline.resource_vec.size() ) );
 }
 
@@ -102,30 +92,28 @@ void Analysis::APIDumpTextureExtractor::print_usage()
     fprintf(stdout,
             "Usage:\n"
             "\n"
-            "APIDumpTextureExtractor drive:\\path\\to\\file.workload [-o file.textures] [--include-render-content] [--max-frames N]\n"
+            "APIDumpTextureExtractor drive:\\path\\to\\file.workload [-o file.textures] [--max-frames N]\n"
             "                        [--progress-interval SECONDS] [--stats] [--threads N]\n"
             "\n"
             "Finds what happens to the textures of a workload (the pixels that are given to a level, what is copied to one from the window, the levels that the driver\n"
-            "makes, and the points where what rendering made is first read), and stores it in a .textures file, with a file of blobs beside it (the same name with .data\n"
-            "after it). The pixels that the workload carries are left where they are in it: the file says where.\n"
+            "makes, and the points where what rendering made is first read), and stores it in a .textures file. The pixels that the workload\n"
+            "carries are left where they are in it: the file says where.\n"
             "\n"
             "  -o                         The file to write (default: the workload's name with .textures)\n"
-            "  --include-render-content   Also keep what rendering made, at each snapshot point (needs a replay of the workload that reads the textures back, which no program does: ends the process)\n"
             "  --max-frames N             Stop after the Nth frame (default: all of them)\n"
             "  --progress-interval        Seconds between progress lines (default: 5; 0: after every segment)\n"
             "  --stats                    Print what was found when done\n"
             "  --threads N                Threads that read the workload ahead of the analysis (default: the cores of the machine, up to 8; 0: none)\n"
             "\n"
-            "Exit codes: 0 done, 1 bad arguments, 2 workload cannot be read, 3 files cannot be written, 4 what the workload holds of the textures could not all be kept.\n");
+            "Exit codes: 0 done, 1 bad arguments, 2 workload cannot be read, 3 file cannot be written.\n");
 }
 
 int Analysis::APIDumpTextureExtractor::run(int   in_argc,
                                            char* in_argv[])
 {
-    bool                                         includes_render_content = false;
-    Analysis::APIDumpTextures::TextureBlobWriter writer;
-    Analysis::APIDumpTextures::TextureCollector  collector(&writer);
-    Analysis::APIDumpTextures::TextureTimeline   timeline;
+    Analysis::APIDumpTextures::TextureBlobTable blob_table;
+    Analysis::APIDumpTextures::TextureCollector collector(&blob_table);
+    Analysis::APIDumpTextures::TextureTimeline  timeline;
 
     /* Without history: the textures need only the frames that the model builder keeps anyway. */
     Analysis::APIDumpAnalysis::Frontends::AnalysisSession session(false);
@@ -134,26 +122,21 @@ int Analysis::APIDumpTextureExtractor::run(int   in_argc,
 
     session.set_texture_sink(&collector);
 
-    steps.program_option_func = [&includes_render_content](const std::string& in_argument,
-                                                           const bool&        in_has_next,
-                                                           const std::string& in_next_argument,
-                                                           bool*              out_is_known_ptr,
-                                                           bool*              out_uses_next_ptr,
-                                                           std::string*       out_error_ptr)
+    steps.program_option_func = [](const std::string& in_argument,
+                                   const bool&        in_has_next,
+                                   const std::string& in_next_argument,
+                                   bool*              out_is_known_ptr,
+                                   bool*              out_uses_next_ptr,
+                                   std::string*       out_error_ptr)
     {
         (void) in_has_next;
         (void) in_next_argument;
 
         bool result = true;
 
-        *out_is_known_ptr  = (in_argument == "--include-render-content");
+        *out_is_known_ptr  = false;
         *out_uses_next_ptr = false;
 
-        if (*out_is_known_ptr)
-        {
-            includes_render_content = true;
-        }
-        else
         if (in_argument == "--skip-chunks-above")
         {
             /* The pixels of an upload are in the data chunks. A skipped chunk is delivered as a chunk with no bytes, which looks the same as a chunk
@@ -167,77 +150,27 @@ int Analysis::APIDumpTextureExtractor::run(int   in_argc,
         return result;
     };
 
-    steps.before_read_func = [&](const Analysis::APIDumpAnalysis::ExtractorOptions& in_options)
-    {
-        std::string                                  error;
-        Analysis::APIDumpAnalysis::ExtractorExitCode exit_code = Analysis::APIDumpAnalysis::ExtractorExitCode::SUCCESS;
-
-        /* Rendered content is not in the workload. Keeping it would need a replay that reads the textures back at the snapshot points, and no
-         * program does that. A file written without it, from a run that asked for it, would look like a complete file, so the program stops instead.
-         */
-        AI_ASSERT_ALWAYS(includes_render_content == false,
-                         "--include-render-content needs a replay of the workload that reads the textures back at the snapshot points, which no program does.");
-
-        if (writer.open(Analysis::APIDumpTextures::TexturesFile::get_blob_filename(in_options.output_filename),
-                       &error) == false)
-        {
-            fprintf(stdout,
-                    "Error: %s\n",
-                    error.c_str() );
-
-            exit_code = Analysis::APIDumpAnalysis::ExtractorExitCode::CANNOT_WRITE_OUTPUT;
-        }
-
-        return exit_code;
-    };
-
     steps.after_read_func = [&](const Analysis::APIDumpAnalysis::ExtractorOptions&     in_options,
                                 Analysis::APIDumpAnalysis::Frontends::AnalysisSession* inout_session_ptr,
                                 const Analysis::APIDumpAnalysis::ExtractorProgress&    in_progress)
     {
-        const std::string                            blob_filename = Analysis::APIDumpTextures::TexturesFile::get_blob_filename(in_options.output_filename);
         std::string                                  error;
-        Analysis::APIDumpAnalysis::ExtractorExitCode exit_code     = Analysis::APIDumpAnalysis::ExtractorExitCode::SUCCESS;
+        Analysis::APIDumpAnalysis::ExtractorExitCode exit_code = Analysis::APIDumpAnalysis::ExtractorExitCode::SUCCESS;
 
         {
             auto model = inout_session_ptr->take_model();
 
-            timeline.event_vec               = collector.get_event_vec();
-            timeline.includes_render_content = false;
-            timeline.resource_vec            = std::move(model.resource_vec);
-            timeline.workload_reference      = inout_session_ptr->get_workload_reference();
+            timeline.blob_vec           = blob_table.get_blob_vec();
+            timeline.event_vec          = collector.get_event_vec();
+            timeline.resource_vec       = std::move(model.resource_vec);
+            timeline.workload_reference = inout_session_ptr->get_workload_reference();
         }
-
-        if (writer.close(&error) == false)
-        {
-            fprintf(stdout,
-                    "Error: %s\n",
-                    error.c_str() );
-
-            exit_code = Analysis::APIDumpAnalysis::ExtractorExitCode::CANNOT_WRITE_OUTPUT;
-
-            goto end;
-        }
-
-        timeline.blob_file_n_bytes = writer.get_n_bytes();
-        timeline.blob_vec          = writer.get_blob_vec();
 
         fprintf(stdout,
                 "Read %llu calls in %.1fs; %llu events of the textures\n",
                 static_cast<unsigned long long>(inout_session_ptr->get_summary().n_calls),
                 in_progress.get_elapsed_seconds(),
                 static_cast<unsigned long long>(timeline.event_vec.size() ) );
-
-        if (collector.get_error().empty() == false)
-        {
-            fprintf(stdout,
-                    "Error: %s\n",
-                    collector.get_error().c_str() );
-
-            exit_code = Analysis::APIDumpAnalysis::ExtractorExitCode::RESULT_IS_INCOMPLETE;
-
-            goto end;
-        }
 
         if (Analysis::APIDumpTextures::TexturesFile::write(in_options.output_filename,
                                                            timeline,
@@ -276,9 +209,8 @@ int Analysis::APIDumpTextureExtractor::run(int   in_argc,
         }
 
         fprintf(stdout,
-                "Wrote %s and %s\n",
-                in_options.output_filename.c_str(),
-                blob_filename.c_str() );
+                "Wrote %s\n",
+                in_options.output_filename.c_str() );
 
         if (in_options.print_stats)
         {

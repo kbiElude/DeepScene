@@ -129,11 +129,6 @@ void Stereo::Core::MatrixSlots::fill_slot_key(const APIInterceptor::APIFunction&
     }
 }
 
-void Stereo::Core::MatrixSlots::forget()
-{
-    m_slot_map.clear();
-}
-
 bool Stereo::Core::MatrixSlots::on_matrix_call(const Analysis::Recipe::RecipeApplier&                  in_applier,
                                                const APIInterceptor::APIFunction&                      in_function,
                                                const std::vector<APIInterceptor::APIFunctionArgument>& in_argument_vec,

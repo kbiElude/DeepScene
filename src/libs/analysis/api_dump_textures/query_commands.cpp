@@ -308,11 +308,8 @@ end:
 Analysis::APIDumpAnalysis::QueryStatus Analysis::APIDumpTextures::QueryCommands::run_info(const TextureTimeline&   in_timeline,
                                                                                           Utils::Json::JsonWriter* inout_writer_ptr)
 {
-    std::array<uint64_t, N_EVENT_KINDS> n_event_array     = {};
-    uint64_t                            n_stored_raw      = 0;
-    uint64_t                            n_stored_contents = 0;
-    uint64_t                            n_workload_raw    = 0;
-    uint64_t                            n_workload_chunks = 0;
+    std::array<uint64_t, N_EVENT_KINDS> n_event_array = {};
+    uint64_t                            n_raw_bytes   = 0;
 
     for (const auto& event : in_timeline.event_vec)
     {
@@ -321,18 +318,7 @@ Analysis::APIDumpAnalysis::QueryStatus Analysis::APIDumpTextures::QueryCommands:
 
     for (const auto& blob : in_timeline.blob_vec)
     {
-        if (blob.location == BlobLocation::WORKLOAD_CHUNK)
-        {
-            ++n_workload_chunks;
-
-            n_workload_raw += blob.n_raw_bytes;
-        }
-        else
-        {
-            ++n_stored_contents;
-
-            n_stored_raw += blob.n_raw_bytes;
-        }
+        n_raw_bytes += blob.n_raw_bytes;
     }
 
     inout_writer_ptr->begin_object();
@@ -340,8 +326,6 @@ Analysis::APIDumpAnalysis::QueryStatus Analysis::APIDumpTextures::QueryCommands:
     inout_writer_ptr->write_string(in_timeline.workload_reference.filename);
     inout_writer_ptr->write_key   ("workload_n_bytes");
     inout_writer_ptr->write_u64   (in_timeline.workload_reference.n_bytes);
-    inout_writer_ptr->write_key   ("includes_render_content");
-    inout_writer_ptr->write_bool  (in_timeline.includes_render_content);
     inout_writer_ptr->write_key   ("n_events");
     inout_writer_ptr->write_u64   (in_timeline.event_vec.size() );
 
@@ -355,15 +339,9 @@ Analysis::APIDumpAnalysis::QueryStatus Analysis::APIDumpTextures::QueryCommands:
     inout_writer_ptr->write_key   ("contents");
     inout_writer_ptr->begin_object();
     inout_writer_ptr->write_key   ("n_left_in_workload");
-    inout_writer_ptr->write_u64   (n_workload_chunks);
+    inout_writer_ptr->write_u64   (in_timeline.blob_vec.size() );
     inout_writer_ptr->write_key   ("n_raw_bytes_left_in_workload");
-    inout_writer_ptr->write_u64   (n_workload_raw);
-    inout_writer_ptr->write_key   ("n_stored");
-    inout_writer_ptr->write_u64   (n_stored_contents);
-    inout_writer_ptr->write_key   ("n_raw_bytes_stored");
-    inout_writer_ptr->write_u64   (n_stored_raw);
-    inout_writer_ptr->write_key   ("blob_file_n_bytes");
-    inout_writer_ptr->write_u64   (in_timeline.blob_file_n_bytes);
+    inout_writer_ptr->write_u64   (n_raw_bytes);
     inout_writer_ptr->end_object  ();
     inout_writer_ptr->end_object  ();
 
@@ -588,23 +566,8 @@ void Analysis::APIDumpTextures::QueryCommands::write_blob(const TextureTimeline&
         inout_writer_ptr->begin_object();
         inout_writer_ptr->write_key   ("index");
         inout_writer_ptr->write_u64   (in_blob_index);
-        inout_writer_ptr->write_key   ("location");
-        inout_writer_ptr->write_string((blob.location == BlobLocation::WORKLOAD_CHUNK) ? "workload_chunk"
-                                                                                       : "stored");
-
-        if (blob.location == BlobLocation::WORKLOAD_CHUNK)
-        {
-            inout_writer_ptr->write_key("data_chunk_id");
-            inout_writer_ptr->write_u64(blob.data_chunk_id);
-        }
-        else
-        {
-            inout_writer_ptr->write_key("file_offset_n_bytes");
-            inout_writer_ptr->write_u64(blob.file_offset_n_bytes);
-            inout_writer_ptr->write_key("n_stored_bytes");
-            inout_writer_ptr->write_u64(blob.n_stored_bytes);
-        }
-
+        inout_writer_ptr->write_key   ("data_chunk_id");
+        inout_writer_ptr->write_u64   (blob.data_chunk_id);
         inout_writer_ptr->write_key   ("n_raw_bytes");
         inout_writer_ptr->write_u64   (blob.n_raw_bytes);
         inout_writer_ptr->write_key   ("content_hash");

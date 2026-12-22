@@ -113,12 +113,3 @@ void Stereo::ConverterDLL::ResolutionHazardGate::require_unaffected_by_change(St
                                        reason);
     }
 }
-
-void Stereo::ConverterDLL::ResolutionHazardGate::require_unaffected_by_scale(Stereo::Core::RecipeStereoPlanner*                 in_core_ptr,
-                                                                             const Stereo::Core::ResolutionPolicy&              in_policy,
-                                                                             const Analysis::APIDumpAnalysis::ResolutionHazard& in_hazard)
-{
-    require_unaffected_by_change(in_core_ptr,
-                                 (in_policy.is_identity() == false),
-                                 in_hazard);
-}

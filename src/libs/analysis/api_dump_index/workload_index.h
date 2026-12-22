@@ -64,10 +64,6 @@ namespace Analysis
                              WorkloadIndex* out_index_ptr,
                              std::string*   out_error_ptr);
 
-            /* Segment holding the frame's first call (an earlier one if the frame started there); false if there is no such frame. */
-            bool find_segment_of_frame(const uint64_t& in_frame_index,
-                                       size_t*         out_n_segment_ptr) const;
-
             uint64_t get_n_calls() const;
 
             /* Ended frames, plus the open one if calls follow the last. */

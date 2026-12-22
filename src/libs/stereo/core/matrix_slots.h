@@ -42,9 +42,6 @@ namespace Stereo
                           const float&                       in_overlay_parallax,
                           std::vector<MatrixChange>*         inout_change_vec_ptr);
 
-            /* Forgets the stored matrices. Call it when the device holds other matrices than the slots know of (after a device reset). */
-            void forget();
-
             /* Handles an application call that sets a matrix. Returns true if a rule is about this matrix: the matrix is stored and the caller
              * must not execute the call. Otherwise returns false and forgets any matrix stored for the same call.
              */

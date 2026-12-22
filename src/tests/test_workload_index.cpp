@@ -101,43 +101,6 @@ TEST(WorkloadIndex, TheSegmentsAreWhereTheFileHasThemWithTheirCallsAndFrames)
               segment_vec.at(0).first_frame_index + segment_vec.at(0).n_frames_ended);
 }
 
-TEST(WorkloadIndex, TheSegmentOfAFrameIsTheFirstOneThatHasACallOfIt)
-{
-    IndexedFile                           file;
-    Analysis::APIDumpIndex::WorkloadIndex index;
-    size_t                                n_segment = 0;
-    std::string                           error;
-
-    ASSERT_TRUE(Analysis::APIDumpIndex::WorkloadIndex::build(Tests::WorkloadFileBuilder::get_filename_ptr(),
-                                                             0,
-                                                            &index,
-                                                            &error) ) << error;
-
-    /* Frame 0 is calls 0..4, frame 1 is calls 5..9: it starts in the first segment (calls 0..6) and ends in the second (calls 7..13). */
-    ASSERT_TRUE(index.find_segment_of_frame(0,
-                                           &n_segment) );
-    EXPECT_EQ(n_segment,
-              0u);
-    ASSERT_TRUE(index.find_segment_of_frame(1,
-                                           &n_segment) );
-    EXPECT_EQ(n_segment,
-              0u);
-
-    /* Frame 2 is calls 10..14: the second segment has calls 10..13. */
-    ASSERT_TRUE(index.find_segment_of_frame(2,
-                                           &n_segment) );
-    EXPECT_EQ(n_segment,
-              1u);
-
-    /* The frame that is still going on at the end of the file is the last one; there is none after it. */
-    ASSERT_TRUE(index.find_segment_of_frame(index.get_n_frames() - 1,
-                                           &n_segment) );
-    EXPECT_EQ(n_segment,
-              static_cast<size_t>(N_SEGMENTS - 1) );
-    EXPECT_FALSE(index.find_segment_of_frame(index.get_n_frames(),
-                                            &n_segment) );
-}
-
 TEST(WorkloadIndex, AReaderWhichStartsAtASegmentGetsWhatTheReaderWhichReadOnToItGets)
 {
     constexpr size_t N_SEGMENT_TO_START_AT = 3;

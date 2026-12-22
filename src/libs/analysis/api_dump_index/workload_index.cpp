@@ -225,33 +225,6 @@ end:
     return result;
 }
 
-bool Analysis::APIDumpIndex::WorkloadIndex::find_segment_of_frame(const uint64_t& in_frame_index,
-                                                                  size_t*         out_n_segment_ptr) const
-{
-    bool result = false;
-
-    if (in_frame_index < m_n_frames)
-    {
-        /* The first segment that has a call of the frame: the frames it holds, to the last one that it starts, are not before it. */
-        for (size_t n_segment = 0;
-                    n_segment < m_segment_vec.size();
-                  ++n_segment)
-        {
-            const auto& entry = m_segment_vec.at(n_segment);
-
-            if (entry.first_frame_index + entry.n_frames_ended >= in_frame_index)
-            {
-                *out_n_segment_ptr = n_segment;
-                result             = true;
-
-                break;
-            }
-        }
-    }
-
-    return result;
-}
-
 std::string Analysis::APIDumpIndex::WorkloadIndex::get_default_filename(const std::string& in_workload_filename)
 {
     return in_workload_filename + ".index";

@@ -56,12 +56,6 @@ void Utils::Hashing::StableHasher::add_f32(const float& in_value)
     add_u32(bits);
 }
 
-void Utils::Hashing::StableHasher::add_string(const std::string& in_value)
-{
-    add_bytes(in_value.data(),
-              in_value.size() );
-}
-
 void Utils::Hashing::StableHasher::add_u32(const uint32_t& in_value)
 {
     constexpr size_t N_BITS_PER_BYTE              = 8;

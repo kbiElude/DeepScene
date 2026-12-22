@@ -386,24 +386,6 @@ TEST(SliceSkipper, TheContentOfADeadFrameIsLeftOutAndTheStateIsNot)
                                             2) );
 }
 
-TEST(SliceSkipper, ADrawAClearACopyAndAnUploadAreContentAndAStateObjectOrASceneCallIsNot)
-{
-    using Stereo::Replay::EngineDLL::SliceSkipper;
-
-    EXPECT_TRUE (SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_D3D7_IDIRECT3DDEVICE7_CLEAR) );
-    EXPECT_TRUE (SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_D3D7_IDIRECT3DDEVICE7_DRAWINDEXEDPRIMITIVE) );
-    EXPECT_TRUE (SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_D3D7_IDIRECTDRAWSURFACE7_BLT) );
-    EXPECT_TRUE (SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_D3D7_IDIRECTDRAWSURFACE7_LOCK) );
-    EXPECT_TRUE (SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_D3D8_IDIRECT3DDEVICE8_DRAWPRIMITIVE) );
-    EXPECT_TRUE (SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_D3D8_IDIRECT3DTEXTURE8_UNLOCKRECT) );
-
-    EXPECT_FALSE(SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_D3D7_IDIRECT3DDEVICE7_SETRENDERSTATE) );
-    EXPECT_FALSE(SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_D3D7_IDIRECT3DDEVICE7_SETTEXTURE) );
-    EXPECT_FALSE(SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_D3D7_IDIRECT3DDEVICE7_BEGINSCENE) );
-    EXPECT_FALSE(SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_D3D7_IDIRECTDRAW7_CREATESURFACE) );
-    EXPECT_FALSE(SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_D3D7_IDIRECTDRAWSURFACE7_FLIP) );
-}
-
 TEST(SliceSkipper, TheChunksOfTheContentOfADeadFrameAreNotWantedAndItKeepsTheSliceItWasAskedFor)
 {
     Stereo::Replay::EngineDLL::SliceSkipper skipper;
@@ -470,32 +452,6 @@ namespace
     constexpr uint32_t DEAD_FRAME = 2;
     constexpr uint32_t LIVE_FRAME = 5;
     constexpr int      LIST       = 7;
-}
-
-TEST(SliceSkipper, TheDrawsAndTheClearsOfGLAreContentAndTheStateIsNot)
-{
-    using Stereo::Replay::EngineDLL::SliceSkipper;
-
-    EXPECT_TRUE (SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_GL_GLBEGIN) );
-    EXPECT_TRUE (SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_GL_GLEND) );
-    EXPECT_TRUE (SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_GL_GLVERTEX3FV) );
-    EXPECT_TRUE (SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_GL_GLCLEAR) );
-    EXPECT_TRUE (SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_GL_GLDRAWARRAYS) );
-    EXPECT_TRUE (SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_GL_GLDRAWELEMENTS) );
-    EXPECT_TRUE (SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_GL_GLREADPIXELS) );
-    EXPECT_TRUE (SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_GL_GLCOPYTEXSUBIMAGE2D) );
-    EXPECT_TRUE (SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_GL_GLCALLLIST) );
-
-    /* The state and the objects stay: the frames after go on from them. */
-    EXPECT_FALSE(SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_GL_GLENABLE) );
-    EXPECT_FALSE(SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_GL_GLBINDTEXTURE) );
-    EXPECT_FALSE(SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_GL_GLTEXIMAGE2D) );
-    EXPECT_FALSE(SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_GL_GLLOADIDENTITY) );
-    EXPECT_FALSE(SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_GL_GLNEWLIST) );
-    EXPECT_FALSE(SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_GL_GLENDLIST) );
-
-    /* The lists that a call names in an array are not known without reading it. */
-    EXPECT_FALSE(SliceSkipper::is_content_call(APIInterceptor::APIFUNCTION_GL_GLCALLLISTS) );
 }
 
 TEST(SliceSkipper, TheDrawsOfAGLBlockInADeadFrameAreLeftOutAndTheStateIsMade)

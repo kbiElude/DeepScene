@@ -325,7 +325,7 @@
 <tr><th>Class</th><th>What it does</th></tr>
 <tr><td><code>TextureCollector</code></td><td>The <code>ITextureSink</code> of the extractor: keeps the events in order.</td></tr>
 <tr><td><code>TexturesFile</code>, <code>TexturesSerializer</code></td><td>Read and write the timeline as a <code>.textures</code> file; the serializer converts the sections and checks them.</td></tr>
-<tr><td><code>TextureBlobWriter</code>, <code>TextureBlobReader</code>, <code>TextureBlobCodec</code></td><td>The contents that are not left in the workload go into a file of blobs beside it: the writer writes it (each content once), the reader reads it, the codec filters and compresses.</td></tr>
+<tr><td><code>TextureBlobTable</code></td><td>The contents of the uploads: which data chunk of the workload holds each, with its size and hashes. The pixels stay in the workload.</td></tr>
 <tr><td><code>TextureLevelContent</code></td><td>Lays the writes to one level over each other and says which pieces are still visible.</td></tr>
 </table>
 <p>The query commands answer about all of it.</p>
@@ -531,7 +531,7 @@
 <tr><td><a href="#t-deps-extractor">APIDumpDependencyExtractor</a></td><td>workload</td><td><code>.deps</code></td></tr>
 <tr><td><a href="#t-deps-query">APIDumpDependencyQuery</a></td><td><code>.deps</code></td><td>JSON answers</td></tr>
 <tr><td><a href="#t-slicer">APIDumpSlicer</a></td><td>workload</td><td>a workload of the first frames</td></tr>
-<tr><td><a href="#t-texture-extractor">APIDumpTextureExtractor</a></td><td>workload</td><td><code>.textures</code> and a file of blobs</td></tr>
+<tr><td><a href="#t-texture-extractor">APIDumpTextureExtractor</a></td><td>workload</td><td><code>.textures</code></td></tr>
 <tr><td><a href="#t-texture-query">APIDumpTextureQuery</a></td><td><code>.textures</code></td><td>JSON answers</td></tr>
 <tr><td><a href="#recipebake">RecipeBake</a></td><td><code>.passes</code>, <code>.deps</code>, rules</td><td>a recipe, or reports</td></tr>
 </table>
@@ -567,11 +567,10 @@
 </ul>
 
 <h3 id="t-texture-extractor">APIDumpTextureExtractor</h3>
-<p><em>Program.</em> Reads a workload and writes a <code>.textures</code> file, and the file of blobs beside it (<a href="analysis.html#textures">Analysis</a>).</p>
+<p><em>Program.</em> Reads a workload and writes a <code>.textures</code> file (<a href="analysis.html#textures">Analysis</a>).</p>
 <ul>
   <li>It reads every data chunk: the pixels of an upload are in them, so <code>--skip-chunks-above</code> is refused.</li>
   <li>It reads the file back after writing it and ends with an error if it is not what was made.</li>
-  <li><code>--include-render-content</code> ends the process with a message, since what rendering made is not in the workload and no program reads the textures back.</li>
 </ul>
 
 <h3 id="t-texture-query">APIDumpTextureQuery</h3>
@@ -580,7 +579,7 @@
 <tr><th>Command</th><th>What it prints</th></tr>
 <tr><td><code>info</code></td><td>The events of each kind and where the contents are.</td></tr>
 <tr><td><code>resources</code>, <code>resource &lt;id&gt;</code></td><td>The levels of a texture and its events in the order of the calls.</td></tr>
-<tr><td><code>at &lt;frame&gt; &lt;resource&gt; &lt;level&gt;</code></td><td>Lays the writes to a level over each other up to the end of that frame (or <code>--call</code>) and prints the pieces that no later write covered, each with the event that made it and where its bytes are (a chunk of the workload, or the file of blobs; none for what rendering made), and the last snapshot point of the level. A level that was given a size and no pixels has no piece.</td></tr>
+<tr><td><code>at &lt;frame&gt; &lt;resource&gt; &lt;level&gt;</code></td><td>Lays the writes to a level over each other up to the end of that frame (or <code>--call</code>) and prints the pieces that no later write covered, each with the event that made it and where its bytes are (a chunk of the workload; none for what rendering made), and the last snapshot point of the level. A level that was given a size and no pixels has no piece.</td></tr>
 </table>
 <p>The options that every query program has (<code>--compact</code>, <code>--limit</code>, <code>--offset</code>, <code>--no-verify</code>, <code>--workload</code>) are read by <code>QueryCommandLine</code>, which all three query programs use; the loop over the arguments is <code>ArgumentWalker</code> in <code>utils/command_line</code>, which the extractors use as well. The texture query adds <code>--call</code> to <code>at</code>.</p>
 

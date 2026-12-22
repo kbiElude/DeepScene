@@ -33,16 +33,6 @@ Analysis::APIDumpAnalysis::ExtractorExitCode Analysis::APIDumpAnalysis::Extracto
         goto end;
     }
 
-    if (in_steps.before_read_func)
-    {
-        exit_code = in_steps.before_read_func(options);
-
-        if (exit_code != ExtractorExitCode::SUCCESS)
-        {
-            goto end;
-        }
-    }
-
     {
         ExtractorProgress progress(options.progress_interval_seconds);
 

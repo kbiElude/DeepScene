@@ -25,11 +25,6 @@ const Analysis::APIDumpAnalysis::SectionInfo Analysis::APIDumpTextures::Textures
     {Analysis::APIDumpTextures::TexturesFormat::TAG_EVNT, 1}
 };
 
-std::string Analysis::APIDumpTextures::TexturesFile::get_blob_filename(const std::string& in_textures_filename)
-{
-    return in_textures_filename + ".data";
-}
-
 bool Analysis::APIDumpTextures::TexturesFile::read(const std::string& in_filename,
                                                    TextureTimeline*   out_timeline_ptr,
                                                    std::string*       out_error_ptr)

@@ -7,12 +7,10 @@
  */
 #include <gtest/gtest.h>
 #include "analysis/api_dump_textures/i_texture_sink.h"
-#include "analysis/api_dump_textures/texture_blob_codec.h"
-#include "analysis/api_dump_textures/texture_blob_writer.h"
+#include "analysis/api_dump_textures/texture_blob_table.h"
 #include "analysis/api_dump_textures/texture_collector.h"
 #include "common/macros.h"
 #include "gl_frontend_fixture.h"
-#include "temp_directory.h"
 #include <stdlib.h>
 
 namespace
@@ -510,15 +508,10 @@ TEST_F(GLFrontendTextureEvents, EachEventHasTheCallAndTheFrameItIsIn)
 
 TEST_F(GLFrontendTextureEvents, TheCollectorKeepsTheEventsAndLeavesTheBytesInTheWorkload)
 {
-    Tests::TempDirectory                              directory;
-    Analysis::APIDumpTextures::TextureBlobWriter      writer;
-    Analysis::APIDumpTextures::TextureCollector       collector(&writer);
-    std::string                                       error;
-    const auto                                        pixels = make_pixels(16,
-                                                                           3);
-
-    ASSERT_TRUE(writer.open(directory.get_path() + "\\blobs.data",
-                           &error) ) << error;
+    Analysis::APIDumpTextures::TextureBlobTable blob_table;
+    Analysis::APIDumpTextures::TextureCollector collector(&blob_table);
+    const auto                                  pixels = make_pixels(16,
+                                                                     3);
 
     m_harness.get_builder().set_texture_sink(&collector);
 
@@ -546,29 +539,30 @@ TEST_F(GLFrontendTextureEvents, TheCollectorKeepsTheEventsAndLeavesTheBytesInThe
     EXPECT_EQ(event_vec.at(1).blob_index,
               Analysis::APIDumpTextures::NO_BLOB);
 
-    const auto& entry = writer.get_blob_vec().at(event_vec.at(0).blob_index);
+    const auto& entry = blob_table.get_blob_vec().at(event_vec.at(0).blob_index);
 
     uint64_t content_hash = 0;
     uint64_t length_hash  = 0;
 
-    Analysis::APIDumpTextures::TextureBlobCodec::compute_hashes(pixels.data(),
+    Analysis::APIDumpTextures::TextureBlobTable::compute_hashes(pixels.data(),
                                                                 pixels.size(),
                                                                &content_hash,
                                                                &length_hash);
 
-    EXPECT_EQ(entry.location,
-              Analysis::APIDumpTextures::BlobLocation::WORKLOAD_CHUNK);
     EXPECT_EQ(entry.content_hash,
               content_hash);
     EXPECT_EQ(entry.length_hash,
               length_hash);
     EXPECT_EQ(entry.n_raw_bytes,
               pixels.size() );
-    EXPECT_TRUE(collector.get_error().empty() );
 
-    /* Nothing of the bytes is in the file of blobs. */
-    EXPECT_EQ(writer.get_n_bytes(),
-              16u);
+    /* The same chunk again has the same place in the table. */
+    EXPECT_EQ(blob_table.add(pixels.data(),
+                             pixels.size(),
+                             entry.data_chunk_id),
+              event_vec.at(0).blob_index);
+    EXPECT_EQ(blob_table.get_blob_vec().size(),
+              1u);
 }
 
 namespace

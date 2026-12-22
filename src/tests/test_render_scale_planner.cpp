@@ -108,7 +108,7 @@ TEST(ResolutionHazardGateTest, EveryKindOfHazardHasAReasonOfItsOwn)
     }
 }
 
-TEST(ResolutionHazardGateTest, NothingStopsAnApplicationThatIsNotRenderedLarger)
+TEST(ResolutionHazardGateTest, NothingStopsAnApplicationWhosePixelsAreNotChanged)
 {
     bool                     has_failed = false;
     std::string              message;
@@ -123,15 +123,15 @@ TEST(ResolutionHazardGateTest, NothingStopsAnApplicationThatIsNotRenderedLarger)
                                                message    = in_message;
                                            });
 
-    Stereo::ConverterDLL::ResolutionHazardGate::require_unaffected_by_scale(&core,
-                                                                            Stereo::Core::ResolutionPolicy(1.0f),
-                                                                            Analysis::APIDumpAnalysis::ResolutionHazard::SCISSOR_BOXES);
+    Stereo::ConverterDLL::ResolutionHazardGate::require_unaffected_by_change(&core,
+                                                                             false, /* in_is_changed */
+                                                                             Analysis::APIDumpAnalysis::ResolutionHazard::SCISSOR_BOXES);
 
     EXPECT_FALSE(has_failed);
 
-    Stereo::ConverterDLL::ResolutionHazardGate::require_unaffected_by_scale(&core,
-                                                                            Stereo::Core::ResolutionPolicy(2.0f),
-                                                                            Analysis::APIDumpAnalysis::ResolutionHazard::SCISSOR_BOXES);
+    Stereo::ConverterDLL::ResolutionHazardGate::require_unaffected_by_change(&core,
+                                                                             true, /* in_is_changed */
+                                                                             Analysis::APIDumpAnalysis::ResolutionHazard::SCISSOR_BOXES);
 
     EXPECT_TRUE(has_failed);
     EXPECT_NE(message.find("scissor box"),

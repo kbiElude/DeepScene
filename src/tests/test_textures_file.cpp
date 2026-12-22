@@ -63,38 +63,25 @@ namespace
             result.resource_vec.push_back(multisampled);
         }
 
-        for (uint64_t n_blob = 0; n_blob < 2; ++n_blob)
+        /* The contents of two uploads: their data chunks, with the size and the hashes of the bytes. */
+        for (uint32_t n_blob = 0; n_blob < 2; ++n_blob)
         {
             Analysis::APIDumpTextures::BlobEntry entry;
 
-            entry.content_hash        = 0x1000 + n_blob;
-            entry.file_offset_n_bytes = 16 + n_blob * 100;
-            entry.filter              = (n_blob == 0) ? Analysis::APIDumpTextures::BlobFilter::NONE
-                                                      : Analysis::APIDumpTextures::BlobFilter::BYTE_PLANES_OF_4;
-            entry.length_hash         = 0x2000 + n_blob;
-            entry.n_raw_bytes         = 256;
-            entry.n_stored_bytes      = 100;
+            entry.content_hash  = 0x1000 + n_blob;
+            entry.data_chunk_id = 77 + n_blob;
+            entry.length_hash   = 0x2000 + n_blob;
+            entry.n_raw_bytes   = 256;
 
             result.blob_vec.push_back(entry);
         }
-
-        /* An upload that is left in the workload: its data chunk, with the size and the hashes of the bytes. */
-        Analysis::APIDumpTextures::BlobEntry workload_entry;
-
-        workload_entry.content_hash  = 0x3000;
-        workload_entry.data_chunk_id = 77;
-        workload_entry.length_hash   = 0x4000;
-        workload_entry.location      = Analysis::APIDumpTextures::BlobLocation::WORKLOAD_CHUNK;
-        workload_entry.n_raw_bytes   = 512;
-
-        result.blob_vec.push_back(workload_entry);
 
         TextureEvent upload;
         TextureEvent render_write;
         TextureEvent generate;
         TextureEvent snapshot;
 
-        upload.blob_index               = 2;
+        upload.blob_index               = 0;
         upload.level_api_format          = 0x8058;
         upload.level_format              = Utils::Graphics::TextureFormat::R8G8B8A8_UNORM;
         upload.level_height              = 64;
@@ -124,8 +111,7 @@ namespace
         generate.generated_from_level = 0;
         generate.kind                 = TextureEventKind::GENERATE_MIPS;
 
-        /* The content that rendering made, as it was when it was first read: stored. */
-        snapshot.blob_index  = 1;
+        /* The first read of what rendering made. */
         snapshot.call_index  = 40;
         snapshot.destination = make_view(2, 1, 0);
         snapshot.frame_index = 1;
@@ -139,7 +125,7 @@ namespace
         TextureEvent layered_upload;
         TextureEvent multisampled_snapshot;
 
-        layered_upload.blob_index                 = 2;
+        layered_upload.blob_index                 = 1;
         layered_upload.call_index                 = 60;
         layered_upload.destination                = make_view(1, 0, 2);
         layered_upload.frame_index                = 2;
@@ -151,7 +137,6 @@ namespace
         layered_upload.level_width                = 128;
         layered_upload.width                      = 128;
 
-        multisampled_snapshot.blob_index                 = 1;
         multisampled_snapshot.call_index                 = 70;
         multisampled_snapshot.destination                = make_view(3, 0, 0);
         multisampled_snapshot.frame_index                = 2;
@@ -163,9 +148,6 @@ namespace
         multisampled_snapshot.width                      = 128;
 
         result.event_vec = {upload, render_write, generate, snapshot, layered_upload, multisampled_snapshot};
-
-        result.blob_file_n_bytes       = 216;
-        result.includes_render_content = true;
 
         result.workload_reference.filename    = "capture.workload";
         result.workload_reference.header_hash = 1;
@@ -193,7 +175,7 @@ TEST(TexturesFile, ATimelineComesBackAsItWasWritten)
     ASSERT_EQ(loaded.event_vec.size(),
               6u);
     ASSERT_EQ(loaded.blob_vec.size(),
-              3u);
+              2u);
 
     /* The layers of the upload, the level that has them, and the samples of the snapshot. */
     EXPECT_EQ(loaded.event_vec.at(4).destination.layer,
@@ -223,22 +205,19 @@ TEST(TexturesFile, ATimelineComesBackAsItWasWritten)
               TextureEventKind::RENDER_WRITE);
     EXPECT_EQ(loaded.event_vec.at(1).blob_index,
               Analysis::APIDumpTextures::NO_BLOB);
-    EXPECT_EQ(loaded.blob_vec.at(1).filter,
-              Analysis::APIDumpTextures::BlobFilter::BYTE_PLANES_OF_4);
-    EXPECT_EQ(loaded.blob_vec.at(2).location,
-              Analysis::APIDumpTextures::BlobLocation::WORKLOAD_CHUNK);
-    EXPECT_EQ(loaded.blob_vec.at(2).data_chunk_id,
-              77u);
+    EXPECT_EQ(loaded.event_vec.at(4).blob_index,
+              1u);
+    EXPECT_EQ(loaded.blob_vec.at(1).data_chunk_id,
+              78u);
+    EXPECT_EQ(loaded.blob_vec.at(1).n_raw_bytes,
+              256u);
     EXPECT_EQ(loaded.event_vec.at(3).kind,
               TextureEventKind::SNAPSHOT);
-    EXPECT_TRUE(loaded.includes_render_content);
-    EXPECT_EQ(loaded.blob_file_n_bytes,
-              216u);
     EXPECT_EQ(loaded.workload_reference.filename,
               "capture.workload");
 }
 
-TEST(TexturesFile, AFileThatIsWrittenToDiskIsReadBackAndHasTheNameOfItsBlobsBesideIt)
+TEST(TexturesFile, AFileThatIsWrittenToDiskIsReadBack)
 {
     Tests::TempDirectory directory;
     const auto           timeline = make_timeline();
@@ -255,8 +234,6 @@ TEST(TexturesFile, AFileThatIsWrittenToDiskIsReadBackAndHasTheNameOfItsBlobsBesi
 
     EXPECT_EQ(TexturesFile::write_bytes(loaded),
               TexturesFile::write_bytes(timeline) );
-    EXPECT_EQ(TexturesFile::get_blob_filename(filename),
-              filename + ".data");
 }
 
 TEST(TexturesFile, ABitThatIsFlippedAnywhereInTheFileIsNoticedOrChangesNothing)
@@ -347,43 +324,6 @@ TEST(TexturesFile, AnEventThatNamesWhatIsNotThereIsRefused)
         auto timeline = make_timeline();
 
         timeline.event_vec.at(2).call_index = 5;
-
-        EXPECT_FALSE(TexturesFile::read_bytes(TexturesFile::write_bytes(timeline),
-                                             &loaded,
-                                             &error) );
-    }
-}
-
-TEST(TexturesFile, AContentLeftInTheWorkloadThatHasStoredValuesIsRefused)
-{
-    TextureTimeline loaded;
-    std::string     error;
-
-    /* It has nothing of the file of blobs: no place in it, no stored bytes, and no filter. */
-    {
-        auto timeline = make_timeline();
-
-        timeline.blob_vec.at(2).n_stored_bytes = 10;
-
-        EXPECT_FALSE(TexturesFile::read_bytes(TexturesFile::write_bytes(timeline),
-                                             &loaded,
-                                             &error) );
-    }
-
-    {
-        auto timeline = make_timeline();
-
-        timeline.blob_vec.at(2).filter = Analysis::APIDumpTextures::BlobFilter::BYTE_PLANES_OF_4;
-
-        EXPECT_FALSE(TexturesFile::read_bytes(TexturesFile::write_bytes(timeline),
-                                             &loaded,
-                                             &error) );
-    }
-
-    {
-        auto timeline = make_timeline();
-
-        timeline.blob_vec.at(2).location = static_cast<Analysis::APIDumpTextures::BlobLocation>(5);
 
         EXPECT_FALSE(TexturesFile::read_bytes(TexturesFile::write_bytes(timeline),
                                              &loaded,

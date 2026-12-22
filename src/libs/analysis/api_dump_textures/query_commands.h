@@ -95,7 +95,7 @@ namespace Analysis
                                                                         const QueryArguments&    in_arguments,
                                                                         Utils::Json::JsonWriter* inout_writer_ptr);
 
-            /* Writes where a content is (workload chunk, or file of blobs offset and sizes); null for an event without content. */
+            /* Writes where a content is (the data chunk of the workload), its size and its hash; null for an event without content. */
             static void write_blob(const TextureTimeline&   in_timeline,
                                    const uint32_t&          in_blob_index,
                                    Utils::Json::JsonWriter* inout_writer_ptr);

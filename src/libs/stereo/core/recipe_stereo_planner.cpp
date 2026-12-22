@@ -105,11 +105,6 @@ void Stereo::Core::RecipeStereoPlanner::fail(const std::string& in_message) cons
     }
 }
 
-void Stereo::Core::RecipeStereoPlanner::forget_matrices()
-{
-    m_matrix_slots.forget();
-}
-
 bool Stereo::Core::RecipeStereoPlanner::get_caches_pixel_reads() const
 {
     return m_applier.get_caches_pixel_reads();

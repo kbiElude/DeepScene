@@ -61,20 +61,6 @@ TEST(StableHasher, TheOrderOfValuesMatters)
               b.get_digest() );
 }
 
-TEST(StableHasher, VariableSizedValuesCarryTheirSize)
-{
-    Utils::Hashing::StableHasher a;
-    Utils::Hashing::StableHasher b;
-
-    a.add_string("ab");
-    a.add_string("c");
-    b.add_string("a");
-    b.add_string("bc");
-
-    EXPECT_NE(a.get_digest(),
-              b.get_digest() );
-}
-
 TEST(StableHasher, NegativeZeroIsZero)
 {
     Utils::Hashing::StableHasher a;

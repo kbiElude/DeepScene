@@ -488,7 +488,7 @@
   <text class="title" x="10" y="22">One level of one texture, in the order of the calls</text>
   <path class="arrow" d="M10 100H885"/><text class="small" x="880" y="118" text-anchor="end">time</text>
   <rect class="box3" x="20" y="50" width="170" height="40" rx="6"/><text x="105" y="74" text-anchor="middle">Upload</text><text class="small" x="105" y="130" text-anchor="middle">pixels from a call:</text><text class="small" x="105" y="146" text-anchor="middle">already in the workload</text>
-  <rect class="box4" x="230" y="50" width="170" height="40" rx="6"/><text x="315" y="74" text-anchor="middle">Render write</text><text class="small" x="315" y="130" text-anchor="middle">a copy from the window</text><text class="small" x="315" y="146" text-anchor="middle">(never stored)</text>
+  <rect class="box4" x="230" y="50" width="170" height="40" rx="6"/><text x="315" y="74" text-anchor="middle">Render write</text><text class="small" x="315" y="130" text-anchor="middle">a copy from the window</text><text class="small" x="315" y="146" text-anchor="middle">(no pixels in the workload)</text>
   <rect class="box" x="440" y="50" width="170" height="40" rx="6"/><text x="525" y="74" text-anchor="middle">Generated levels</text><text class="small" x="525" y="130" text-anchor="middle">glGenerateMipmap makes</text><text class="small" x="525" y="146" text-anchor="middle">the levels below the first</text>
   <rect class="box2" x="650" y="50" width="170" height="40" rx="6"/><text x="735" y="74" text-anchor="middle">Snapshot point</text><text class="small" x="735" y="130" text-anchor="middle">first read of content the</text><text class="small" x="735" y="146" text-anchor="middle">workload does not hold</text>
   <text class="small" x="10" y="190">Every event says where it landed (region, layers, sample) and the size and format the level has after it.</text>
@@ -499,18 +499,18 @@
 <h3>The four kinds of event</h3>
 <ul class="tight">
   <li><strong>Upload.</strong> The pixels of a call are the content of a region. They are in the workload already, so the file keeps no copy: the table of contents has the data chunk, with the size and two hashes of the bytes, and a reader that takes the chunk from the workload can tell that it is the one. A null pointer gives the level a size and no content (see below).</li>
-  <li><strong>Render write.</strong> A copy from the window. The window (the swapchain) is never stored.</li>
+  <li><strong>Render write.</strong> A copy from the window. Its pixels are not in the workload, so the event has no content.</li>
   <li><strong>Generated levels.</strong> <code>glGenerateMipmap</code> and <code>GL_GENERATE_MIPMAP</code> make the levels below the first, each told as an event, and to the dependencies as a copy of the level above.</li>
-  <li><strong>Snapshot.</strong> The first time that something reads a level whose content is not in the workload (rendering made it, or the driver did) after it changed, its content at that call is to be kept: a snapshot point. A change of such a level, by a copy, a part laid over it or the making of levels, makes it be read again the next time it is read.</li>
+  <li><strong>Snapshot.</strong> The first time that something reads a level whose content is not in the workload (rendering made it, or the driver did) after it changed is a snapshot point: where a replay would have to read the level back to have its content. A change of such a level, by a copy, a part laid over it or the making of levels, makes it be read again the next time it is read.</li>
 </ul>
 <h3>Uploads without pixels, and snapshots</h3>
 <ul class="tight">
   <li><strong>A null pointer.</strong> An upload with a null pointer gives the level a size and no content. The dumper makes a data chunk of every pointer to pixels, and of a null pointer one that has no bytes, so a chunk with no bytes is that (a texture that is to be copied to, such as one of 1024 by 512 texels).</li>
   <li><strong>What a snapshot covers.</strong> The smallest rectangle that holds what rendering has made of the level since it was given (a level that is given a size and no pixels, then filled in a part by copies, is snapshot in that part, not whole), and the whole level for the levels that the driver makes.</li>
-  <li><strong>What is not kept.</strong> The analysis only says where the points are; the content of rendered levels is not kept. <code>APIDumpTextureExtractor --include-render-content</code> ends with a message instead of writing a file that lacks it (<code>APIDumpTextureQuery info</code> shows <code>includes_render_content</code>, which is false).</li>
+  <li><strong>What is not kept.</strong> The analysis only says where the points are; the content of rendered levels is not kept, since it is not in the workload.</li>
 </ul>
-<h3>Formats and blobs</h3>
-<p>The formats are named in the words of no API (<code>Utils::Graphics::TextureFormat</code>, with the block, the bytes and whether it is compressed, has depth or stencil, or is sRGB). The front end of each API turns its own values into them, and keeps the value of the API beside a format it does not know. What a stored content is made of is kept in the file of blobs, the name of the <code>.textures</code> file with <code>.data</code> after it: each content a Zstandard frame with a checksum, after a filter that loses nothing, once for each content.</p>
+<h3>Formats</h3>
+<p>The formats are named in the words of no API (<code>Utils::Graphics::TextureFormat</code>, with the block, the bytes and whether it is compressed, has depth or stencil, or is sRGB). The front end of each API turns its own values into them, and keeps the value of the API beside a format it does not know.</p>
 <h3>Who tells</h3>
 <p>Only the OpenGL front end tells the textures. The Direct3D ones send no texture events, so their <code>.textures</code> files are empty of events.</p>
 <ul class="tight">
@@ -532,7 +532,7 @@
   <rect class="box2" x="190" y="186" width="200" height="44" rx="6"/><text x="290" y="213" text-anchor="middle">APIDumpTextureExtractor</text>
   <rect class="box" x="450" y="30" width="110" height="44" rx="6"/><text x="505" y="57" text-anchor="middle">.passes</text>
   <rect class="box" x="450" y="108" width="110" height="44" rx="6"/><text x="505" y="135" text-anchor="middle">.deps</text>
-  <rect class="box" x="450" y="186" width="110" height="44" rx="6"/><text x="505" y="213" text-anchor="middle">.textures (+ .data)</text>
+  <rect class="box" x="450" y="186" width="110" height="44" rx="6"/><text x="505" y="213" text-anchor="middle">.textures</text>
   <rect class="box4" x="630" y="30" width="170" height="44" rx="6"/><text x="715" y="57" text-anchor="middle">APIDumpAnalysisQuery</text>
   <rect class="box4" x="630" y="108" width="170" height="44" rx="6"/><text x="715" y="135" text-anchor="middle">APIDumpDependencyQuery</text>
   <rect class="box4" x="630" y="186" width="170" height="44" rx="6"/><text x="715" y="213" text-anchor="middle">APIDumpTextureQuery</text>
@@ -566,7 +566,7 @@
 <tr><td><code>APIDumpDependencyExtractor</code></td><td>Workload to <code>.deps</code>. Data chunks above 64 KiB are not read by default (<code>--skip-chunks-above 0</code> reads all).</td></tr>
 <tr><td><code>APIDumpDependencyQuery</code></td><td>Asks a <code>.deps</code> file questions, as JSON: <code>info</code>, <code>resources</code>, <code>resource &lt;id&gt;</code>, <code>frame &lt;index&gt;</code>, <code>carries &lt;index&gt;</code>, <code>per-eye</code> (the resources each eye gets a copy of, as a recipe names them) and <code>slice &lt;index&gt;</code> (the frames a replay that goes to a frame has to make; the others are dead).</td></tr>
 <tr><td><code>APIDumpSlicer</code></td><td>The first frames of a workload as a workload of their own: <code>APIDumpSlicer in.workload slice.workload --frames B</code> writes frames 0 to B (<code>--strip-chunks-above</code> writes big data chunks empty, for analysing and not for a replay).</td></tr>
-<tr><td><code>APIDumpTextureExtractor</code></td><td>Workload to <code>.textures</code> and the file of blobs beside it (see <a href="#textures">The life of a texture</a>).</td></tr>
+<tr><td><code>APIDumpTextureExtractor</code></td><td>Workload to <code>.textures</code> (see <a href="#textures">The life of a texture</a>).</td></tr>
 <tr><td><code>APIDumpTextureQuery</code></td><td>Asks questions of a <code>.textures</code> file as JSON: <code>info</code>, <code>resources</code>, <code>resource &lt;id&gt;</code>, and <code>at &lt;frame&gt; &lt;resource&gt; &lt;level&gt;</code> (what a level holds at the end of a frame, which event made each part of it, and where the bytes are).</td></tr>
 <tr><td><code>RecipeBake</code></td><td>Hand-written rules plus <code>.passes</code> (and <code>.deps</code>) to a baked recipe (<a href="recipes.html">Recipes</a>). Four modes write nothing and report instead: <code>--check</code>, <code>--overlays</code>, <code>--scenes</code> and <code>--parity</code> (asks the recipe about every draw of the capture as the replay does and as the live converter does, and lists the draws where the answers differ).</td></tr>
 </table>

@@ -16,7 +16,6 @@
 
 #include <stddef.h>
 #include <stdint.h>
-#include <string>
 #include <vector>
 
 namespace Utils
@@ -29,15 +28,13 @@ namespace Utils
             StableHasher();
 
             /* Values are hashed in the order they are added. */
-            void add_bool(const bool& in_value);
-
-            void     add_bytes (const void*        in_data_ptr,
-                                const size_t&      in_n_bytes);
-            void     add_f32   (const float&       in_value);
-            void     add_string(const std::string& in_value);
-            void     add_u32   (const uint32_t&    in_value);
-            void     add_u64   (const uint64_t&    in_value);
-            void     add_u8    (const uint8_t&     in_value);
+            void     add_bool  (const bool&     in_value);
+            void     add_bytes (const void*     in_data_ptr,
+                                const size_t&   in_n_bytes);
+            void     add_f32   (const float&    in_value);
+            void     add_u32   (const uint32_t& in_value);
+            void     add_u64   (const uint64_t& in_value);
+            void     add_u8    (const uint8_t&  in_value);
             uint64_t get_digest() const;
 
             /* Hashes bytes that are not part of a key, such as the contents of a resource or the code of a shader. Fast for big data. */

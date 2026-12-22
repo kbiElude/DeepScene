@@ -72,11 +72,6 @@ uint32_t Stereo::ConverterDLL::GLRunRecorder::get_n_draws() const
     return static_cast<uint32_t>(m_draw_vec.size() );
 }
 
-bool Stereo::ConverterDLL::GLRunRecorder::is_empty() const
-{
-    return m_item_vec.empty();
-}
-
 void Stereo::ConverterDLL::GLRunRecorder::play(const GLExtensionFunctions& in_functions,
                                                const uint32_t&             in_active_unit) const
 {

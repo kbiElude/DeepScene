@@ -2,7 +2,7 @@
  *
  * This code is licensed under MIT license (see LICENSE.txt for details)
  *
- * Texture content events of a workload, in call order, plus the upload bytes and the snapshots of rendered content (stored once per content).
+ * Texture content events of a workload, in call order, and where in the workload the bytes of the uploads are.
  * Uses analysis vocabulary (resources, mip levels, layers), not API terms.
  */
 #ifndef APIDUMPTEXTURES_TYPES_H
@@ -17,40 +17,22 @@ namespace Analysis
 {
     namespace APIDumpTextures
     {
-        /* Lossless transform applied before compression. Values are stored in files. */
-        enum class BlobFilter : uint8_t
-        {
-            NONE            = 0,
-            BYTE_PLANES_OF_4 = 1  /* planes of bytes 0, 4, 8, ..., then 1, 5, 9, ...; a remainder under 4 bytes is kept as is */
-        };
-
         /* What an event does to a texture. Values are stored in files. */
         enum class TextureEventKind : uint8_t
         {
             UPLOAD        = 0, /* application bytes become the content of a level region (the blob)                    */
-            RENDER_WRITE  = 1, /* content comes from rendering (framebuffer or target copy); no bytes unless requested */
+            RENDER_WRITE  = 1, /* content comes from rendering (framebuffer or target copy); no bytes                       */
             GENERATE_MIPS = 2, /* levels below generated_from_level are generated from that level                      */
-            SNAPSHOT      = 3  /* first read of a rendered level since it changed; the blob is set after a replay      */
+            SNAPSHOT      = 3  /* first read of a rendered level since it changed; no bytes                            */
         };
 
-        /* Where the bytes of a content are stored. Values are stored in files. */
-        enum class BlobLocation : uint8_t
-        {
-            STORED         = 0, /* compressed in the file of blobs (content the workload does not hold) */
-            WORKLOAD_CHUNK = 1  /* in the workload data chunk of the upload; the entry holds its size and hashes */
-        };
-
-        /* The content of an upload, byte-exact wherever stored. Hashes and size describe the bytes, so a reader can verify them. */
+        /* The content of an upload, which stays in the workload. Hashes and size describe the bytes, so a reader can verify them. */
         struct BlobEntry
         {
-            uint64_t     content_hash        = 0;
-            uint32_t     data_chunk_id       = 0; /* WORKLOAD_CHUNK only: chunk number in the dump */
-            uint64_t     file_offset_n_bytes = 0; /* STORED only: offset in the file of blobs */
-            BlobFilter   filter              = BlobFilter::NONE; /* STORED only */
-            uint64_t     length_hash         = 0; /* hash of length and bytes: contents are equal only if both hashes and the length match */
-            BlobLocation location            = BlobLocation::STORED;
-            uint64_t     n_raw_bytes         = 0;
-            uint64_t     n_stored_bytes      = 0; /* STORED only */
+            uint64_t content_hash  = 0;
+            uint32_t data_chunk_id = 0; /* chunk number in the dump */
+            uint64_t length_hash   = 0; /* hash of length and bytes: contents are equal only if both hashes and the length match */
+            uint64_t n_raw_bytes   = 0;
         };
 
         /* Upload byte layout, as recorded by the front end. api_format and api_type are meaningful to that front end only.
@@ -142,13 +124,11 @@ namespace Analysis
             uint32_t                snapshot_event_index       = 0;     /* last SNAPSHOT of the level, at or before the cut */
         };
 
-        /* Everything in a .textures file except the bytes of the blobs. */
+        /* Everything in a .textures file. */
         struct TextureTimeline
         {
             std::vector<BlobEntry>                           blob_vec;
-            uint64_t                                         blob_file_n_bytes      = 0; /* size of the file of blobs, to tell it from another file */
             std::vector<TextureEvent>                        event_vec;
-            bool                                             includes_render_content = false;
             std::vector<Analysis::APIDumpAnalysis::Resource> resource_vec;
             Analysis::APIDumpAnalysis::WorkloadReference     workload_reference;
         };

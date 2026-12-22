@@ -55,11 +55,6 @@ namespace Stereo
                  */
                 Capture::APIDumpLoader::StateOnlyFunc get_state_only_func() const;
 
-                /* Whether the function produces content, or may (a call of a display list), which the dead frames of a slice leave out. False for
-                 * calls that set state or create or release an object.
-                 */
-                static bool is_content_call(const APIInterceptor::APIFunction& in_function);
-
                 /* The vertex calls of a frame that is not dead are all made. In a display list that is being made they matter, but there they are never made in runs
                  * (see VertexSpanReader).
                  */
