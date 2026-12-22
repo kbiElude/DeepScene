@@ -13,6 +13,7 @@
 #include "present_skipper.h"
 #include "slice_skipper.h"
 #include "stereo_frame_executor.h"
+#include <memory>
 
 namespace Stereo
 {
@@ -20,8 +21,11 @@ namespace Stereo
     {
         namespace EngineDLL
         {
+            class StereoD3D9CallExecutor;
+
             /* The stereo replay engine. It wraps the base replay engine (::Replay::ReplayEngineDLL::ReplayEngine). Frames are played
-             * for the eyes of a recipe at the pace of the dumped process, and Direct3D 7 and OpenGL calls are executed for two eyes.
+             * for the eyes of a recipe at the pace of the dumped process, Direct3D 7 and OpenGL calls are executed for two eyes, and the vertex shaders of Direct3D 9
+             * are changed as the recipe says.
              */
             class StereoReplayEngine : public IReplayEngine,
                                        public IPlaybackController
@@ -63,6 +67,7 @@ namespace Stereo
                 /* The members are declared so that m_engine is destroyed first. Its thread uses the other members, so it must stop
                  * before they are destroyed.
                  */
+                std::shared_ptr<StereoD3D9CallExecutor>              m_d3d9_executor_ptr;
                 Analysis::APIDumpDependencies::DependencyFileContent m_dependencies;
                 HurriedFrameSelector                                 m_hurry;
                 bool                                                 m_has_dependencies;

@@ -65,6 +65,7 @@ if (DEMOVRPLAYER_BUILD_TESTS)
                                      "${DemoVRPlayer_SOURCE_DIR}/src/tools/stereo_replay/engine_dll/present_skipper.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/tools/stereo_replay/engine_dll/replay_scene_depth.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/tools/stereo_replay/engine_dll/slice_skipper.cpp"
+                                     "${DemoVRPlayer_SOURCE_DIR}/src/tools/stereo_replay/engine_dll/stereo_d3d9_call_executor.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/tools/stereo_replay/engine_dll/vertex_span_reader.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/tools/stereo_replay/player/command_line.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/tools/stereo_replay/player/eye_image_buffer.cpp"

@@ -310,7 +310,7 @@
 <p>A program that computes its positions in vertex shaders has no matrix call to change. The <code>shader_edits</code> section says how the code of each shader is changed, so that the shader itself adds a shift to the position:</p>
 <div class="math">x + a + b * w
 <span class="why">in clip space, before the division by w. With a = b = 0 the shader does what it did before.</span></div>
-<p>The section has every vertex shader that the program draws with. The author works the edits out ahead of time; <code>RecipeLoader</code> reads and checks them, and <code>ShaderBytecodePatcher</code> applies them. The replay and the live converter do not use the section.</p>
+<p>The section has every vertex shader that the program draws with. The author works the edits out ahead of time; <code>RecipeLoader</code> reads and checks them, and <code>ShaderBytecodePatcher</code> applies them. The <a href="replay.html#two-eyes-shaders">replay</a> makes the shaders of the program from the changed code, with a and b at 0. The live converter does not use the section.</p>
 <pre><code>"shader_edits": {
   "format": "d3d9_bytecode",
   "eye_shift": { "binding": "vs_float_constant", "register": 255 },

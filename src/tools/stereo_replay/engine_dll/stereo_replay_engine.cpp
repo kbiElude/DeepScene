@@ -7,6 +7,7 @@
 #include "analysis/api_dump_dependencies/frame_slice_planner.h"
 #include "analysis/api_dump_index/workload_index.h"
 #include "stereo_d3d7_call_executor.h"
+#include "stereo_d3d9_call_executor.h"
 #include "stereo_gl_call_executor.h"
 #include "stereo_replay_engine.h"
 
@@ -38,6 +39,11 @@ Stereo::Replay::EngineDLL::StereoReplayEngine::StereoReplayEngine()
 
     m_engine.add_call_executor(Capture::APIDumpLoader::APIGroup::D3D7,
                                d3d7_executor_ptr);
+
+    m_d3d9_executor_ptr = std::make_shared<StereoD3D9CallExecutor>(m_engine.get_remapper_ptr() );
+
+    m_engine.add_call_executor(Capture::APIDumpLoader::APIGroup::D3D9,
+                               m_d3d9_executor_ptr);
 
     const auto gl_executor_ptr = std::make_shared<StereoGLCallExecutor>(m_engine.get_remapper_ptr() );
 
@@ -259,7 +265,8 @@ void Stereo::Replay::EngineDLL::StereoReplayEngine::set_frame_image_sink(IFrameI
 
 void Stereo::Replay::EngineDLL::StereoReplayEngine::set_recipe(const Analysis::Recipe::Recipe& in_recipe)
 {
-    m_stereo_executor.set_recipe(in_recipe);
+    m_d3d9_executor_ptr->set_shader_edit_set(in_recipe.shader_edit_set);
+    m_stereo_executor.set_recipe            (in_recipe);
 }
 
 void Stereo::Replay::EngineDLL::StereoReplayEngine::set_segment_starts_of_workload()

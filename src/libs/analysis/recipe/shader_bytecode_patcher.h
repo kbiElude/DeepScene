@@ -22,6 +22,10 @@ namespace Analysis
             /* The hash that names a shader in a recipe, made from the whole code as the application gives it to the API. */
             static uint64_t compute_code_hash(const std::vector<uint32_t>& in_code_word_vec);
 
+            /* The shader of the section that has the hash; nullptr if none does. */
+            static const EditedShader* find_shader_ptr(const ShaderEditSet& in_edit_set,
+                                                       const uint64_t&      in_code_hash);
+
             /* Applies the edits, which must be in the order that a recipe has them in (see EditedShader). Returns false, with the reason in the error, if the
              * code is not what the edits expect; the output is not valid then. The output must not be the input.
              */

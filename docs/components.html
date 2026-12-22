@@ -337,7 +337,7 @@
 <tr><td><code>types.h</code></td><td>The recipe as data: <code>MatrixRule</code>, <code>DrawSelector</code>, the convergence of scenes and draws, <code>ScreenParallaxSettings</code>, the policy for unknown frames, and <code>Comfort</code> (the parallax limits, <code>ease_by_time</code>, <code>snap_at_cuts</code>, <code>automatic_layers</code>).</td><td>everything below</td></tr>
 <tr><td><code>RecipeLoader</code></td><td>Reads a recipe and checks it.</td><td>everything that reads a recipe: the replay player and inspector, the launcher, the converter, <code>RecipeBake</code> and the catalog loader</td></tr>
 <tr><td><code>RecipeApplier</code></td><td>Applies a recipe (below).</td><td>the replay engine and the converter; neither needs to bake</td></tr>
-<tr><td><code>ShaderBytecodePatcher</code></td><td>Applies the shader edits of a recipe to the code of a shader (<a href="recipes.html#format-shaders">Positions computed in shaders</a>), and computes the hash that names a shader.</td><td>the tests</td></tr>
+<tr><td><code>ShaderBytecodePatcher</code></td><td>Applies the shader edits of a recipe to the code of a shader (<a href="recipes.html#format-shaders">Positions computed in shaders</a>), and computes the hash that names a shader.</td><td>the replay engine</td></tr>
 </table>
 <table>
 <tr><th>Question to <code>RecipeApplier</code></th><th>What it answers</th></tr>
@@ -666,8 +666,9 @@
 <tr><td>Play a frame twice</td><td><code>StereoFrameExecutor</code>, with <code>FrameRewriter</code> and <code>EyeMatrixBinder</code> to bind the matrix of each eye; <code>DrawStartList</code> says at which calls the draws begin, and <code>ModelviewKeeper</code> keeps the model-view matrix of OpenGL that was read from the device</td></tr>
 <tr><td>Pace the frames</td><td><code>PacedFrameExecutor</code>, with <code>FramePacer</code></td></tr>
 <tr><td>Keep a copy of some objects for each eye</td><td><code>IEyeExecutor</code> is the interface of such an executor; <code>StereoD3D7CallExecutor</code> (Direct3D 7) and <code>StereoGLCallExecutor</code> (OpenGL, for the textures) implement it</td></tr>
+<tr><td>Change the vertex shaders of Direct3D 9</td><td><code>StereoD3D9CallExecutor</code> replays <code>CreateVertexShader</code> with the code that <code>ShaderBytecodePatcher</code> makes from the <a href="recipes.html#format-shaders">shader edits</a> of the recipe (<a href="replay.html#two-eyes-shaders">Replay</a>)</td></tr>
 <tr><td>Seek</td><td><code>HurriedFrameSelector</code>, <code>SliceSkipper</code> (with a handler for each API) and <code>PresentSkipper</code>. The OpenGL helpers that a skipped frame needs (<code>GLDisplayListTracker</code>, <code>GLAttributeCoverage</code>, <code>GLTextureParameterCache</code>) are used by OpenGL calls only: an interceptor names the APIs it wants (<code>ICallInterceptor::get_api_groups()</code>), and the engine gives it those calls.</td></tr>
-<tr><td>Put chunks of its own over the workload's</td><td><code>OverlayChunkSource</code> holds chunks that hide the ones of the same ID in the chunk source under it, for a draw that is played with other vertices</td></tr>
+<tr><td>Put chunks of its own over the workload's</td><td><code>OverlayChunkSource</code> holds chunks that hide the ones of the same ID in the chunk source under it, for a draw that is played with other vertices, or a shader that is made from other code</td></tr>
 <tr><td>Hand out the images</td><td><code>IFrameImageSink</code> gets the back buffer after each execution of a frame, before it is presented</td></tr>
 <tr><td>Observe</td><td><code>NullReplayObserver</code> is an observer that does nothing, for a program to derive from and override what it cares about (the player's <code>FrameRangePlayer</code>, the inspector's <code>LastFramePauser</code>)</td></tr>
 <tr><td>Direct3D 7 only</td><td>The rewriting of the vertices of a draw for an eye, <code>D3D7DrawRewriter</code>, in <code>D3D7/</code></td></tr>

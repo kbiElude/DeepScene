@@ -15,6 +15,24 @@ uint64_t Analysis::Recipe::ShaderBytecodePatcher::compute_code_hash(const std::v
                                                     code_n_bytes);
 }
 
+const Analysis::Recipe::EditedShader* Analysis::Recipe::ShaderBytecodePatcher::find_shader_ptr(const ShaderEditSet& in_edit_set,
+                                                                                               const uint64_t&      in_code_hash)
+{
+    const EditedShader* result_ptr = nullptr;
+
+    for (const auto& shader : in_edit_set.shader_vec)
+    {
+        if (shader.code_hash == in_code_hash)
+        {
+            result_ptr = &shader;
+
+            break;
+        }
+    }
+
+    return result_ptr;
+}
+
 bool Analysis::Recipe::ShaderBytecodePatcher::patch(const std::vector<uint32_t>&   in_code_word_vec,
                                                     const std::vector<ShaderEdit>& in_edit_vec,
                                                     std::vector<uint32_t>*         out_code_word_vec_ptr,
