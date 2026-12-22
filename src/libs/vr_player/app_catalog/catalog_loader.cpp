@@ -270,6 +270,7 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_app(const Utils::Json::JsonValue
                                                                           "download",
                                                                           "executable",
                                                                           "eye_aspect",
+                                                                          "has_intense_motion",
                                                                           "id",
                                                                           "launch_button",
                                                                           "recipe",
@@ -418,6 +419,24 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_app(const Utils::Json::JsonValue
 
     out_app_ptr->executable_path   = resolve_path(in_base_directory,
                                                   executable);
+
+    /* Optional. Marks an application whose camera moves so abruptly that it can cause nausea in a headset. */
+    {
+        const auto* intense_motion_ptr = in_app.find_ptr("has_intense_motion");
+
+        if (intense_motion_ptr != nullptr)
+        {
+            if (intense_motion_ptr->type != Utils::Json::JsonValueType::BOOL)
+            {
+                *out_error_ptr = in_path                                        +
+                                 ".has_intense_motion: expected true or false";
+
+                goto end;
+            }
+
+            out_app_ptr->has_intense_motion = intense_motion_ptr->bool_value;
+        }
+    }
 
     {
         const auto* termination_ptr = in_app.find_ptr("terminate_when_stalled");

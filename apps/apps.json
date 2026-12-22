@@ -128,6 +128,7 @@
     {
       "id": "chaos_theory",
       "title": "Chaos Theory by Conspiracy (2006)",
+      "has_intense_motion": true,
       "launch_button": "GO!",
       "untick_checkboxes": ["Fullscreen", "V-sync"],
       "recipe": "recipes/chaos_theory.json",

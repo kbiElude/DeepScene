@@ -333,6 +333,13 @@ TEST_F(CatalogLoaderTest, TheCatalogWhichComesWithTheRepositoryListsTheAppsOfThe
               64u);
     EXPECT_EQ(m_catalog.app_vec.at(0).install_spec.n_archive_bytes,
               67787u);
+
+    /* It is the only one whose card warns of its camera. */
+    for (const auto& app : m_catalog.app_vec)
+    {
+        EXPECT_EQ(app.has_intense_motion,
+                  app.id == "chaos_theory") << app.id;
+    }
     EXPECT_NE(m_catalog.app_vec.at(0).install_spec.install_directory.find("\\apps\\chaos_theory"),
               std::string::npos);
 
@@ -622,6 +629,27 @@ TEST_F(CatalogLoaderTest, AShapeThatLacksARatioOrHasAWrongOneIsRefused)
     {
         EXPECT_FALSE(parse(get_text(std::string(", \"eye_aspect\": ") + value_ptr) ) ) << value_ptr;
         EXPECT_NE   (m_error.find("eye_aspect"),
+                     std::string::npos) << m_error;
+    }
+}
+
+TEST_F(CatalogLoaderTest, TheCatalogCanSayThatTheCameraOfAnApplicationMovesAbruptly)
+{
+    ASSERT_TRUE(parse(get_text(", \"has_intense_motion\": true") ) ) << m_error;
+    EXPECT_TRUE(m_catalog.app_vec.at(0).has_intense_motion);
+
+    ASSERT_TRUE (parse(get_text(", \"has_intense_motion\": false") ) ) << m_error;
+    EXPECT_FALSE(m_catalog.app_vec.at(0).has_intense_motion);
+
+    ASSERT_TRUE (parse(get_text("") ) ) << m_error;
+    EXPECT_FALSE(m_catalog.app_vec.at(0).has_intense_motion);
+
+    for (const char* value_ptr : {"1",
+                                  "\"true\"",
+                                  "null"})
+    {
+        EXPECT_FALSE(parse(get_text(std::string(", \"has_intense_motion\": ") + value_ptr) ) ) << value_ptr;
+        EXPECT_NE   (m_error.find("has_intense_motion"),
                      std::string::npos) << m_error;
     }
 }

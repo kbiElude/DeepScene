@@ -41,6 +41,7 @@ namespace VRPlayer
             std::string                         description;                /* from the target of the recipe                                                    */
             EyeAspect                           eye_aspect;                 /* see EyeAspect                                                                    */
             std::string                         executable_path;            /* absolute                                                                         */
+            bool                                has_intense_motion = false; /* the camera moves abruptly, which can cause nausea in a headset: the card says so  */
             std::string                         id;                         /* in the catalog; letters, digits, '-' and '_'                                     */
             VRPlayer::AppInstaller::InstallSpec install_spec;               /* where to download it, if the catalog says so; empty otherwise                    */
             bool                                is_download_needed = false; /* the executable is missing and the catalog says where to download it              */

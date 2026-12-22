@@ -14,6 +14,7 @@
  *         "arguments": "-windowed",                  (optional) command line arguments
  *         "working_directory": "example",            (optional) default: the executable's directory
  *         "title": "Example"                         (optional) default: the recipe target name
+ *         "has_intense_motion": true,                (optional) the camera can cause nausea in a headset; the card says so
  *         "launch_button": "Launch",                 (optional) button in the first dialog, pressed by the launcher
  *         "untick_checkboxes": ["Fullscreen"],       (optional) checkboxes in that dialog, unticked before the button is pressed
  *         "unavailable_reason": "...",               (optional) why the application cannot be started

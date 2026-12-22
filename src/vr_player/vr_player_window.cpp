@@ -80,6 +80,10 @@ static const ImVec4 TEXT_COLOR            (0.92f,
                                            0.93f,
                                            0.96f,
                                            1.00f);
+static const ImVec4 WARNING_COLOR         (1.00f,
+                                           0.74f,
+                                           0.30f,
+                                           1.00f);
 static const ImVec4 WINDOW_COLOR          (0.07f,
                                            0.075f,
                                            0.095f,
@@ -87,6 +91,11 @@ static const ImVec4 WINDOW_COLOR          (0.07f,
 
 /* Sizes at 100% scale; the monitor scale is applied on top. */
 static constexpr float ACCENT_LINE_HEIGHT    = 3.0f;
+static constexpr float BADGE_FILL_ALPHA      = 0.16f;
+static constexpr float BADGE_PADDING_X       = 8.0f;
+static constexpr float BADGE_PADDING_Y       = 2.0f;
+static constexpr float BADGE_ROUNDING        = 4.0f;
+static constexpr float BADGE_TOOLTIP_WIDTH   = 320.0f; /* a longer text wraps */
 static constexpr float CARD_ACCENT_BAR_WIDTH = 3.0f;
 static constexpr float CARD_HIGHLIGHT_HOVERED = 0.45f; /* how far the bar of a hovered card has grown: 1 is a selected card */
 static constexpr float CARD_HIGHLIGHT_SPEED   = 12.0f; /* per second: the share of the way to the target that is covered */
@@ -151,6 +160,9 @@ static constexpr float STATUS_N_LINES      = 3.0f;
 static constexpr float CARD_TITLE_SCALE    = 1.25f;
 static constexpr float DETAILS_TITLE_SCALE = 1.7f;
 static constexpr float PAGE_TITLE_SCALE    = 2.0f;
+
+static const char* const INTENSE_MOTION_TEXT    = "Intense motion";
+static const char* const INTENSE_MOTION_TOOLTIP = "This demo features very rapid camera movements, which could make some users feel sick.";
 
 VRPlayer::VrPlayerWindow::VrPlayerWindow(const WindowContent& in_content)
     :ImGuiPlayerWindowBase      (get_window_options() ),
@@ -236,6 +248,11 @@ bool VRPlayer::VrPlayerWindow::draw_app_card(const size_t& in_n_app)
     ImGui::PopFont();
 
     height += title_height;
+
+    if (app.has_intense_motion)
+    {
+        height += style.ItemSpacing.y + get_badge_size(INTENSE_MOTION_TEXT).y;
+    }
 
     if (app.description.empty() == false)
     {
@@ -421,6 +438,16 @@ bool VRPlayer::VrPlayerWindow::draw_app_card(const size_t& in_n_app)
         ImGui::PopStyleColor  ();
         ImGui::PopFont        ();
 
+        if (app.has_intense_motion)
+        {
+            ImGui::SetCursorScreenPos(ImVec2(min.x + pad + text_indent,
+                                             ImGui::GetCursorScreenPos().y) );
+
+            draw_badge(INTENSE_MOTION_TEXT,
+                       INTENSE_MOTION_TOOLTIP,
+                       WARNING_COLOR);
+        }
+
         ImGui::SetCursorScreenPos(ImVec2(min.x + pad + text_indent,
                                          ImGui::GetCursorScreenPos().y) );
         ImGui::PushTextWrapPos   (ImGui::GetCursorPosX() + wrap_width);
@@ -485,6 +512,46 @@ void VRPlayer::VrPlayerWindow::draw_app_list()
                 m_selected_app = static_cast<int>(n_app);
             }
         }
+    }
+}
+
+void VRPlayer::VrPlayerWindow::draw_badge(const std::string& in_text,
+                                          const std::string& in_tooltip,
+                                          const ImVec4&      in_color)
+{
+    const float  dpi_scale  = ImGui::GetStyle().FontScaleDpi;
+    ImDrawList*  draw_list  = ImGui::GetWindowDrawList();
+    const ImU32  fill_color = ImGui::GetColorU32(ImVec4(in_color.x,
+                                                        in_color.y,
+                                                        in_color.z,
+                                                        BADGE_FILL_ALPHA) );
+    const ImVec2 min        = ImGui::GetCursorScreenPos();
+    const float  rounding   = BADGE_ROUNDING * dpi_scale;
+    const ImVec2 size       = get_badge_size(in_text);
+    const ImU32  text_color = ImGui::GetColorU32(in_color);
+
+    const ImVec2 max        = ImVec2(min.x + size.x,
+                                     min.y + size.y);
+    const ImVec2 text_min   = ImVec2(min.x + BADGE_PADDING_X * dpi_scale,
+                                     min.y + BADGE_PADDING_Y * dpi_scale);
+
+    draw_list->AddRectFilled(min,
+                             max,
+                             fill_color,
+                             rounding);
+    draw_list->AddText      (text_min,
+                             text_color,
+                             in_text.c_str() );
+
+    ImGui::Dummy(size);
+
+    if (ImGui::BeginItemTooltip() )
+    {
+        ImGui::PushTextWrapPos(BADGE_TOOLTIP_WIDTH * dpi_scale);
+        ImGui::TextUnformatted(in_tooltip.c_str() );
+        ImGui::PopTextWrapPos ();
+
+        ImGui::EndTooltip();
     }
 }
 
@@ -1562,6 +1629,15 @@ void VRPlayer::VrPlayerWindow::fit_width_to_titles()
                        window_rect.bottom - window_rect.top,
                        SWP_NOACTIVATE | SWP_NOZORDER);
     }
+}
+
+ImVec2 VRPlayer::VrPlayerWindow::get_badge_size(const std::string& in_text)
+{
+    const float  dpi_scale = ImGui::GetStyle().FontScaleDpi;
+    const ImVec2 text_size = ImGui::CalcTextSize(in_text.c_str() );
+
+    return ImVec2(text_size.x + 2.0f * BADGE_PADDING_X * dpi_scale,
+                  text_size.y + 2.0f * BADGE_PADDING_Y * dpi_scale);
 }
 
 std::string VRPlayer::VrPlayerWindow::get_size_text(const uint64_t& in_n_bytes)

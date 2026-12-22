@@ -10,6 +10,7 @@
 #include "utils/files/http_downloader.h"
 #include "utils/ui/imgui_player_window_base.h"
 #include "app_session.h"
+#include "imgui.h"
 #include "thumbnail_textures.h"
 #include "types.h"
 #include <string>
@@ -32,6 +33,10 @@ namespace VRPlayer
     private:
         bool draw_app_card     (const size_t& in_n_app);
         void draw_app_list     ();
+        /* A label in a tinted box at the cursor, as big as get_badge_size() says. The tooltip is shown while the pointer is over it. */
+        void draw_badge        (const std::string& in_text,
+                                const std::string& in_tooltip,
+                                const ImVec4&      in_color);
         void draw_button_glow  (const float&  in_height,
                                 const float&  in_width);
         void draw_button_shine ();
@@ -57,6 +62,7 @@ namespace VRPlayer
         void update_thumbnails ();
         void update_transitions();
 
+        static ImVec2                   get_badge_size    (const std::string& in_text);
         static std::string              get_size_text     (const uint64_t& in_n_bytes);
         static Utils::UI::WindowOptions get_window_options();
 
