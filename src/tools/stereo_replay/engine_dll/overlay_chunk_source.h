@@ -7,6 +7,7 @@
 
 #include "i_chunk_source.h"
 #include <map>
+#include <memory>
 
 namespace Stereo
 {
@@ -30,8 +31,10 @@ namespace Stereo
                                const Capture::APIDumpLoader::DataChunk& in_chunk);
 
             private:
-                const ::Replay::ReplayEngineDLL::IChunkSource&        m_base;
-                std::map<uint32_t, Capture::APIDumpLoader::DataChunk> m_chunk_map;
+                typedef std::map<uint32_t, Capture::APIDumpLoader::DataChunk> ChunkMap;
+
+                const ::Replay::ReplayEngineDLL::IChunkSource& m_base;
+                std::unique_ptr<ChunkMap>                      m_chunk_map_ptr; /* null: no chunk was added. There is an overlay for every draw, and even an empty map allocates. */
             };
         }
     }

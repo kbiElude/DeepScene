@@ -8,10 +8,12 @@
 #include "i_frame_executor.h"
 #include "i_frame_image_sink.h"
 #include "replay_scene_depth.h"
+#include "draw_start_list.h"
 #include "types.h"
 #include "eye_matrix_binder.h"
 #include "frame_buffer.h"
 #include "hurried_frame_selector.h"
+#include "modelview_keeper.h"
 #include "frame_rewriter.h"
 #include "slice_skipper.h"
 #include "vertex_span_reader.h"
@@ -157,7 +159,7 @@ namespace Stereo
                  * takes the size of its window from the call that created it, which is not the size the window of the replay has.
                  */
                 Analysis::APIDumpAnalysis::Viewport find_base_viewport(const Analysis::APIDumpAnalysis::Viewport& in_pass_viewport) const;
-                /* Finds the calls that begin the draws that are played, keyed by that first call (see begin_draw()). */
+                /* Finds the calls that begin the draws that are played (see begin_draw()). */
                 void find_draw_starts(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame);
                 /* Finds the calls before a left-out draw's own call (glBegin, vertices) that are left out with it; a draw missing only its glEnd would still show. */
                 void find_skipped_call_ranges(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame);
@@ -186,6 +188,11 @@ namespace Stereo
                 Analysis::Recipe::DrawDecision decide_call_here(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
                                                                 const size_t&                                    in_n_first_draw,
                                                                 const size_t&                                    in_n_end_draw) const;
+
+                /* Makes the decision of every call that draws (m_call_decision_vec), because it is asked for many times in each execution. To be made again whenever the
+                 * variant or m_unflattened_draw_call_set changes.
+                 */
+                void decide_calls(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame);
 
                 /* RecipeApplier::decide_draw() adjusted for the variant (draws it leaves out are skipped). A draw sharing its camera with an
                  * affected draw cannot stay unshifted because of its cover key (see find_view_anchor_calls()).
@@ -216,8 +223,12 @@ namespace Stereo
                 bool read_next_call   (const Capture::APIDumpLoader::DumpedAPICall**    out_call_ptr_ptr);
                 /* What a call does to the pass whose depth is measured: a clear of the depth ends it, and a block begins. */
                 void read_pass_state  (const Capture::APIDumpLoader::DumpedAPICall&     in_call);
+                /* Reads the model-view matrix of the device, unless the one that was read last still holds (see ModelviewKeeper); false if no executor can. in_thread_id: of
+                 * the call that needs it.
+                 */
+                bool read_modelview   (const uint32_t&                                  in_thread_id,
+                                       std::array<float, 16>*                           out_modelview_f32mat_ptr);
                 /* Reads the projection of the device; false if no executor can. */
-                bool read_modelview   (std::array<float, 16>*                           out_modelview_f32mat_ptr)  const;
                 bool read_projection  (std::array<float, 16>*                           out_projection_f32mat_ptr) const;
                 /* For a draw held at a fixed depth whose camera begins with a call that loads the shift of the eye: takes the shift off the
                  * view matrix for this draw, and keeps the matrix to put back after it. Returns false if no executor can.
@@ -244,6 +255,7 @@ namespace Stereo
                 std::set<uint64_t>                                                     m_attached_draw_call_set; /* current execution: own calls of the draws that are attached to the camera */
                 std::array<float, 16>                                                  m_block_projection_f32mat; /* read at the glBegin of the current block */
                 uint64_t                                                               m_boundary_timestamp_qpc; /* of the call that ended the current frame; 0: it has not ended */
+                std::vector<Analysis::Recipe::DrawDecision>                            m_call_decision_vec; /* current execution: by the first draw of a call (the entries of its other draws are not used) */
                 DrawDepth                                                              m_current_anchor_depth; /* of the shift that the camera of the draws being played began with */
                 std::vector<float>                                                     m_depth_f32_vec;
                 std::atomic<float>                                                     m_depth_strength; /* any thread; read once per frame; 0: the eye separation counts */
@@ -261,7 +273,8 @@ namespace Stereo
                 IFrameImageSink*                                                       m_image_sink_ptr;
                 const SliceSkipper*                                                    m_slice_skipper_ptr;
                 std::unique_ptr<EyeMatrixBinder>                                       m_matrix_binder_ptr;
-                std::map<uint64_t, size_t>                                           m_draw_by_first_call_map; /* current frame: first call of a draw -> index of the last draw of its call */
+                DrawStartList                                                          m_draw_start_list; /* current execution: first call of a draw -> index of the last draw of its call */
+                ModelviewKeeper                                                        m_modelview_keeper;
                 std::unique_ptr<Analysis::Recipe::RecipeApplier>                       m_recipe_applier_ptr;
                 std::unique_ptr<FrameRewriter>                                         m_rewriter_ptr;
                 std::map<uint64_t, Analysis::APIDumpAnalysis::Viewport>                m_saved_viewport_by_draw_call_map; /* current frame: own call of a pushed draw -> the viewport put back after it */

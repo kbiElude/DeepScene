@@ -74,10 +74,9 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::begin_draw(const Capture::A
     /* The last draw of the call speaks for it, as in live playback. */
     const auto&           draw              = in_frame.draw_instance_vec.at(in_n_last_draw);
     const auto            api_group         = Capture::APIDumpLoader::get_api_group(in_call.func);
-    auto                  decision          = decide_call_here(in_frame,
-                                                               find_call_begin(in_frame,
-                                                                               in_n_last_draw),
-                                                               in_n_last_draw + 1);
+    const size_t          n_first_draw      = find_call_begin(in_frame,
+                                                              in_n_last_draw);
+    auto                  decision          = m_call_decision_vec.at(n_first_draw);
     bool                  is_attached       = false;
     bool                  is_part           = false;
     std::array<float, 16> modelview_f32mat  = {};
@@ -100,7 +99,8 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::begin_draw(const Capture::A
         if (is_part_cover ||
             is_of_scene)
         {
-            const bool is_modelview_read = read_modelview(&modelview_f32mat);
+            const bool is_modelview_read = read_modelview(in_call.thread_id,
+                                                          &modelview_f32mat);
 
             if (is_modelview_read)
             {
@@ -195,6 +195,9 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::begin_frame_execution(const
     constexpr uint32_t N_RIGHT_EXECUTION = 1;
 
     bool result = true;
+
+    /* The device is set back between the executions. */
+    m_modelview_keeper.forget();
 
     /* Tell the executors which eye this execution is for, so that objects with a copy per eye resolve to the right copy. */
     {
@@ -453,12 +456,15 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
 
     m_truncate_after_call = UINT64_MAX;
 
-    m_draw_by_first_call_map.clear();
+    m_draw_start_list.clear();
 
     m_view_anchor_call_index_set.clear();
 
     if (is_rewritten)
     {
+        m_unflattened_draw_call_set.clear();
+
+        decide_calls            (m_session_ptr->get_completed_frame() );
         find_skipped_call_ranges(m_session_ptr->get_completed_frame() );
         find_draw_starts        (m_session_ptr->get_completed_frame() );
 
@@ -841,14 +847,16 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
                                                 is_draw_before_call_func);
 
     /* What a draw needs before its first call (glBegin, for a block of vertices) is done there: nothing of it can be done inside the block. */
-    bool       is_draw_ready  = true;
-    const auto start_iterator = m_draw_by_first_call_map.find(call_index);
+    bool       is_draw_ready   = true;
+    size_t     n_starting_draw = 0;
+    const bool is_draw_start   = m_draw_start_list.find(call_index,
+                                                       &n_starting_draw);
 
-    if (start_iterator != m_draw_by_first_call_map.end() )
+    if (is_draw_start)
     {
         is_draw_ready = begin_draw(in_call,
                                    frame,
-                                   start_iterator->second,
+                                   n_starting_draw,
                                    eye);
     }
 
@@ -879,9 +887,7 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
                                                   n_first_draw);
         const auto&  last_draw    = frame.draw_instance_vec.at(n_end_draw - 1);
 
-        const auto decision = decide_call_here(frame,
-                                               n_first_draw,
-                                               n_end_draw);
+        const auto& decision = m_call_decision_vec.at(n_first_draw);
 
         /* A skipped draw needs nothing on the device, so nothing is executed. */
         if (decision.draw_class == Analysis::Recipe::DrawClass::SKIPPED)
@@ -985,6 +991,8 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
                                               in_chunk_source);
         }
     }
+
+    m_modelview_keeper.on_call_made(in_call.func);
 
     return result;
 }
@@ -1204,7 +1212,7 @@ void Stereo::Replay::EngineDLL::StereoFrameExecutor::find_draw_starts(const Anal
     size_t n_end_draw = 0;
 
     m_attached_draw_call_set.clear();
-    m_draw_by_first_call_map.clear();
+    m_draw_start_list.clear();
     m_saved_view_matrix_by_draw_call_map.clear();
     m_saved_viewport_by_draw_call_map.clear();
 
@@ -1215,9 +1223,7 @@ void Stereo::Replay::EngineDLL::StereoFrameExecutor::find_draw_starts(const Anal
         n_end_draw = find_call_end(in_frame,
                                    n_first_draw);
 
-        const auto decision = decide_call_here(in_frame,
-                                               n_first_draw,
-                                               n_end_draw);
+        const auto& decision = m_call_decision_vec.at(n_first_draw);
 
         if (decision.draw_class != Analysis::Recipe::DrawClass::SKIPPED)
         {
@@ -1227,7 +1233,8 @@ void Stereo::Replay::EngineDLL::StereoFrameExecutor::find_draw_starts(const Anal
             const uint64_t first_call = (first_draw.first_call_index < first_draw.call_index) ? first_draw.first_call_index
                                                                                               : first_draw.call_index;
 
-            m_draw_by_first_call_map[first_call] = n_end_draw - 1;
+            m_draw_start_list.add(first_call,
+                                  n_end_draw - 1);
         }
     }
 }
@@ -1246,9 +1253,7 @@ void Stereo::Replay::EngineDLL::StereoFrameExecutor::find_skipped_call_ranges(co
                                    n_first_draw);
 
         const auto& first_draw = in_frame.draw_instance_vec.at(n_first_draw);
-        const bool  is_skipped = (decide_call_here(in_frame,
-                                                   n_first_draw,
-                                                   n_end_draw).draw_class == Analysis::Recipe::DrawClass::SKIPPED);
+        const bool  is_skipped = (m_call_decision_vec.at(n_first_draw).draw_class == Analysis::Recipe::DrawClass::SKIPPED);
 
         if (first_draw.first_call_index < first_draw.call_index &&
             is_skipped)
@@ -1284,7 +1289,6 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::find_view_anchor_calls(cons
     std::set<uint64_t>                          unaffected_anchor_set;
     bool                                        result = true;
 
-    m_unflattened_draw_call_set.clear();
     m_view_anchor_call_index_set.clear();
 
     /* The eye shift is applied where a camera begins, so every draw sharing it is shifted: a draw held flat only by its cover key
@@ -1302,9 +1306,7 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::find_view_anchor_calls(cons
             n_end_draw = find_call_end(in_frame,
                                        n_first_draw);
 
-            const auto decision = decide_call_here(in_frame,
-                                                   n_first_draw,
-                                                   n_end_draw);
+            const auto& decision = m_call_decision_vec.at(n_first_draw);
 
             if (decision.draw_class == Analysis::Recipe::DrawClass::AFFECTED)
             {
@@ -1336,6 +1338,12 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::find_view_anchor_calls(cons
         }
     }
 
+    /* The decisions made so far do not know of these draws. */
+    if (m_unflattened_draw_call_set.empty() == false)
+    {
+        decide_calls(in_frame);
+    }
+
     {
         size_t n_end_draw = 0;
 
@@ -1346,9 +1354,7 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::find_view_anchor_calls(cons
             n_end_draw = find_call_end(in_frame,
                                        n_first_draw);
 
-            const auto decision = decide_call_here(in_frame,
-                                                   n_first_draw,
-                                                   n_end_draw);
+            const auto& decision = m_call_decision_vec.at(n_first_draw);
 
             /* A call that is left out needs no camera. */
             if (decision.draw_class == Analysis::Recipe::DrawClass::SKIPPED)
@@ -1639,6 +1645,26 @@ Analysis::Recipe::DrawDecision Stereo::Replay::EngineDLL::StereoFrameExecutor::d
     return result;
 }
 
+void Stereo::Replay::EngineDLL::StereoFrameExecutor::decide_calls(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame)
+{
+    size_t n_end_draw = 0;
+
+    m_call_decision_vec.assign(in_frame.draw_instance_vec.size(),
+                               Analysis::Recipe::DrawDecision() );
+
+    for (size_t n_first_draw = 0;
+                n_first_draw < in_frame.draw_instance_vec.size();
+                n_first_draw = n_end_draw)
+    {
+        n_end_draw = find_call_end(in_frame,
+                                   n_first_draw);
+
+        m_call_decision_vec.at(n_first_draw) = decide_call_here(in_frame,
+                                                                n_first_draw,
+                                                                n_end_draw);
+    }
+}
+
 Analysis::Recipe::DrawDecision Stereo::Replay::EngineDLL::StereoFrameExecutor::decide_draw_here(const uint64_t&                                in_pass_key,
                                                                                                 const Analysis::APIDumpAnalysis::DrawInstance& in_draw) const
 {
@@ -1782,6 +1808,9 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::prepare_variant(const Analy
 
     m_variant_ptr = in_variant_ptr;
 
+    m_unflattened_draw_call_set.clear();
+
+    decide_calls            (in_frame);
     find_skipped_call_ranges(in_frame);
     find_draw_starts        (in_frame);
 
@@ -1832,21 +1861,29 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::read_back_buffer(std::vecto
     return result;
 }
 
-bool Stereo::Replay::EngineDLL::StereoFrameExecutor::read_modelview(std::array<float, 16>* out_modelview_f32mat_ptr) const
+bool Stereo::Replay::EngineDLL::StereoFrameExecutor::read_modelview(const uint32_t&        in_thread_id,
+                                                                    std::array<float, 16>* out_modelview_f32mat_ptr)
 {
-    bool result = false;
+    bool result = m_modelview_keeper.get(in_thread_id,
+                                         out_modelview_f32mat_ptr);
 
     for (const auto executor_ptr : m_host_ptr->get_call_executor_ptr_vec() )
     {
+        if (result)
+        {
+            break;
+        }
+
         IEyeExecutor* const eye_executor_ptr = dynamic_cast<IEyeExecutor*>(executor_ptr);
 
         if (eye_executor_ptr != nullptr)
         {
-            if (eye_executor_ptr->read_modelview(out_modelview_f32mat_ptr) )
-            {
-                result = true;
+            result = eye_executor_ptr->read_modelview(out_modelview_f32mat_ptr);
 
-                break;
+            if (result)
+            {
+                m_modelview_keeper.keep(in_thread_id,
+                                       *out_modelview_f32mat_ptr);
             }
         }
     }
@@ -2010,6 +2047,8 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::remove_eye_shift(const Anal
 
         std::array<float, 16> previous_matrix = {};
 
+        m_modelview_keeper.forget();
+
         for (const auto executor_ptr : m_host_ptr->get_call_executor_ptr_vec() )
         {
             IEyeExecutor* const eye_executor_ptr = dynamic_cast<IEyeExecutor*>(executor_ptr);
@@ -2062,6 +2101,8 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::restore_view_matrix(const u
 
     if (result == false)
     {
+        m_modelview_keeper.forget();
+
         for (const auto executor_ptr : m_host_ptr->get_call_executor_ptr_vec() )
         {
             IEyeExecutor* const eye_executor_ptr = dynamic_cast<IEyeExecutor*>(executor_ptr);

@@ -184,6 +184,7 @@
 <tr><td>The analysis</td><td>Is told of each call and whether it is a vertex, not what it holds (<code>AnalysisSession::process_block_call()</code>). The calls keep their numbers.</td></tr>
 <tr><td>When none are made</td><td>Without a recipe; while a display list is made, which keeps its calls; and while an interceptor wants to see every call (<code>ICallInterceptor::needs_vertex_calls()</code>), such as the profiler of the inspector. The calls are then played one by one, with the same picture.</td></tr>
 </table>
+<p>Many of these blocks are tiny, so what is done for each block counts too. What the recipe says of each call that draws is decided before the frame is played, not in each execution. The model-view matrix, which tells whether a draw is attached to the camera, is read from the driver once and holds until a call other than <code>glBegin</code>, <code>glEnd</code> or a span is made (<code>ModelviewKeeper</code>).</p>
 
 <h3 id="two-eyes-anchor">OpenGL: the camera</h3>
 <p>A recipe with a <code>view_anchor_shift</code> (see <a href="recipes.html#format-opengl">Recipes</a>) gives the eyes parallax without a rule for a matrix: GL has none to rewrite, for the camera is built by calls on the model-view matrix.</p>

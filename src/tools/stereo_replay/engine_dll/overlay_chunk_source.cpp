@@ -12,10 +12,24 @@ Stereo::Replay::EngineDLL::OverlayChunkSource::OverlayChunkSource(const ::Replay
 
 const Capture::APIDumpLoader::DataChunk* Stereo::Replay::EngineDLL::OverlayChunkSource::get_data_chunk_ptr(const uint32_t& in_data_chunk_id) const
 {
-    const auto chunk_iterator = m_chunk_map.find(in_data_chunk_id);
+    const Capture::APIDumpLoader::DataChunk* result_ptr = nullptr;
 
-    return (chunk_iterator != m_chunk_map.end() ) ? &chunk_iterator->second
-                                                  : m_base.get_data_chunk_ptr(in_data_chunk_id);
+    if (m_chunk_map_ptr != nullptr)
+    {
+        const auto chunk_iterator = m_chunk_map_ptr->find(in_data_chunk_id);
+
+        if (chunk_iterator != m_chunk_map_ptr->end() )
+        {
+            result_ptr = &chunk_iterator->second;
+        }
+    }
+
+    if (result_ptr == nullptr)
+    {
+        result_ptr = m_base.get_data_chunk_ptr(in_data_chunk_id);
+    }
+
+    return result_ptr;
 }
 
 uint32_t Stereo::Replay::EngineDLL::OverlayChunkSource::get_pointer_n_bytes() const
@@ -26,5 +40,10 @@ uint32_t Stereo::Replay::EngineDLL::OverlayChunkSource::get_pointer_n_bytes() co
 void Stereo::Replay::EngineDLL::OverlayChunkSource::set_chunk(const uint32_t&                          in_data_chunk_id,
                                                               const Capture::APIDumpLoader::DataChunk& in_chunk)
 {
-    m_chunk_map[in_data_chunk_id] = in_chunk;
+    if (m_chunk_map_ptr == nullptr)
+    {
+        m_chunk_map_ptr.reset(new ChunkMap() );
+    }
+
+    (*m_chunk_map_ptr)[in_data_chunk_id] = in_chunk;
 }
