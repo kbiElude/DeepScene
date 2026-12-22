@@ -147,6 +147,27 @@
         "unpacked_size": 78752,
         "page": "https://files.scene.org/view/parties/2006/assembly06/in64/chaos_theory_by_conspiracy.zip"
       }
+    },
+    {
+      "id": "debris",
+      "title": "Debris by Farbrausch (2007)",
+      "launch_button": "Demo",
+      "untick_checkboxes": ["Full screen", "Wait for VSync"],
+      "recipe": "recipes/debris.json",
+      "thumbnail": "https://content.pouet.net/files/screenshots/00030/00030244.jpg",
+      "executable": "debris/fr-041_debris.exe",
+      "download": {
+        "urls": [
+          "https://archive.scene.org/pub/parties/2007/breakpoint07/demo/fr-041_debris.zip",
+          "https://mirror.netcologne.de/scene.org/parties/2007/breakpoint07/demo/fr-041_debris.zip",
+          "https://mirror.scenesat.com/scene.org/parties/2007/breakpoint07/demo/fr-041_debris.zip",
+          "https://http.jp.scene.org/parties/2007/breakpoint07/demo/fr-041_debris.zip"
+        ],
+        "sha256": "7cb0ffda6588166ed857bb18cba6329892563e55c63278848969751095cb7eed",
+        "size": 183462,
+        "unpacked_size": 186743,
+        "page": "https://files.scene.org/view/parties/2007/breakpoint07/demo/fr-041_debris.zip"
+      }
     }
   ]
 }
