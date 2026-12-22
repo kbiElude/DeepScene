@@ -18,6 +18,11 @@ std::vector<Capture::APIDumpLoader::APIGroup> Stereo::Replay::EngineDLL::Present
                                                           Capture::APIDumpLoader::APIGroup::GDI32});
 }
 
+bool Stereo::Replay::EngineDLL::PresentSkipper::needs_vertex_calls() const
+{
+    return false;
+}
+
 void Stereo::Replay::EngineDLL::PresentSkipper::on_call_replayed(const Capture::APIDumpLoader::DumpedAPICall& in_call,
                                                                  const uint32_t&                              in_n_frame,
                                                                  const bool&                                  in_was_executed)

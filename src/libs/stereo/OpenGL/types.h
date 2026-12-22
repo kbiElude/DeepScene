@@ -5,6 +5,7 @@
 #ifndef STEREO_OPENGL_TYPES_H
 #define STEREO_OPENGL_TYPES_H
 
+#include <array>
 #include <Windows.h>
 #include <GL/gl.h>
 #include <stdint.h>
@@ -63,6 +64,50 @@ namespace Stereo
             uint32_t color_renderbuffer = 0;
             uint32_t depth_renderbuffer = 0;
             uint32_t framebuffer        = 0;
+        };
+
+        /* The OpenGL functions that make a RecordedCall again. The caller says which they are, as for GLRenderTargetFunctions. */
+        struct GLVertexFunctions
+        {
+            typedef void (APIENTRY* Color3fFunc)   (GLfloat in_red, GLfloat in_green, GLfloat in_blue);
+            typedef void (APIENTRY* Color4fFunc)   (GLfloat in_red, GLfloat in_green, GLfloat in_blue, GLfloat in_alpha);
+            typedef void (APIENTRY* Normal3fFunc)  (GLfloat in_x, GLfloat in_y, GLfloat in_z);
+            typedef void (APIENTRY* TexCoord2fFunc)(GLfloat in_s, GLfloat in_t);
+            typedef void (APIENTRY* Vertex2fFunc)  (GLfloat in_x, GLfloat in_y);
+            typedef void (APIENTRY* Vertex3fFunc)  (GLfloat in_x, GLfloat in_y, GLfloat in_z);
+
+            Color3fFunc    color3f_func_ptr     = nullptr;
+            Color4fFunc    color4f_func_ptr     = nullptr;
+            Normal3fFunc   normal3f_func_ptr    = nullptr;
+            TexCoord2fFunc tex_coord2f_func_ptr = nullptr;
+            Vertex2fFunc   vertex2f_func_ptr    = nullptr;
+            Vertex3fFunc   vertex3f_func_ptr    = nullptr;
+        };
+
+        /* What a call that is recorded sets for the vertices of a block (see GLRecordedCallPlayer). */
+        enum class RecordedCallKind
+        {
+            COLOR3,
+            COLOR4,
+            NORMAL3,
+            TEXCOORD2,
+            VERTEX2,
+            VERTEX3
+        };
+
+        /* A call between glBegin and glEnd, kept to be made again for each eye. */
+        struct RecordedCall
+        {
+            RecordedCallKind     kind           = RecordedCallKind::COLOR3;
+            std::array<float, 4> value_fp32vec4 = {};
+        };
+
+        /* What a function that can be recorded sets: the kind, how many numbers, and whether it gives them in memory (the functions that end in v). */
+        struct RecordedCallLayout
+        {
+            bool             is_vector = false;
+            RecordedCallKind kind      = RecordedCallKind::COLOR3;
+            uint32_t         n_values  = 0;
         };
     }
 }

@@ -13,6 +13,7 @@
 #include "analysis/api_dump_analysis/frontends/OpenGL/gl_matrix_math.h"
 #include "own_call_scope.h"
 #include "stereo/core/push_shift_planner.h"
+#include "stereo/OpenGL/gl_recorded_call_player.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -1162,11 +1163,11 @@ bool Stereo::ConverterDLL::GLEyeRenderer::on_attribute(const APIInterceptor::API
                                                        const uint32_t&                            in_n_arguments,
                                                        const APIInterceptor::APIFunctionArgument* in_arguments_ptr)
 {
-    RecordedCallLayout layout;
-    bool               result    = true;
-    const bool         is_vertex = (GLBlockRecorder::find_layout(in_function,
-                                                                &layout)                   &&
-                                    GLBlockRecorder::is_vertex(layout.kind) );
+    Stereo::OpenGL::RecordedCallLayout layout;
+    bool                               result    = true;
+    const bool                         is_vertex = (Stereo::OpenGL::GLRecordedCallPlayer::find_layout(in_function,
+                                                                                                     &layout) &&
+                                                    Stereo::OpenGL::GLRecordedCallPlayer::is_vertex  (layout.kind) );
 
     /* The analysis is not given the vertex calls that are recorded here, nor the ones that follow a fall back to a display list: it needs how many there were when the
      * block ends (see take_unanalyzed_vertex_count()).
@@ -1202,8 +1203,8 @@ bool Stereo::ConverterDLL::GLEyeRenderer::on_attribute(const APIInterceptor::API
         m_targets.is_ready() )
     {
         /* A color, a normal or a texture coordinate that is set between blocks is what the next block starts with, for both eyes. */
-        RecordedCall       call;
-        RecordedCallLayout run_layout;
+        Stereo::OpenGL::RecordedCall       call;
+        Stereo::OpenGL::RecordedCallLayout run_layout;
 
         if (read_recorded_call(in_function,
                                in_n_arguments,
@@ -1964,13 +1965,13 @@ void Stereo::ConverterDLL::GLEyeRenderer::read_depth_at_once()
 bool Stereo::ConverterDLL::GLEyeRenderer::read_recorded_call(const APIInterceptor::APIFunction&         in_function,
                                                               const uint32_t&                            in_n_arguments,
                                                               const APIInterceptor::APIFunctionArgument* in_arguments_ptr,
-                                                              RecordedCallLayout*                        out_layout_ptr,
-                                                              RecordedCall*                              out_call_ptr)
+                                                              Stereo::OpenGL::RecordedCallLayout*        out_layout_ptr,
+                                                              Stereo::OpenGL::RecordedCall*              out_call_ptr)
 {
-    RecordedCallLayout   layout;
-    bool                 result            = GLBlockRecorder::find_layout(in_function,
-                                                                          &layout);
-    std::array<float, 4> value_fp32vec4    = {};
+    Stereo::OpenGL::RecordedCallLayout layout;
+    bool                               result         = Stereo::OpenGL::GLRecordedCallPlayer::find_layout(in_function,
+                                                                                                         &layout);
+    std::array<float, 4>               value_fp32vec4 = {};
 
     if (result)
     {
@@ -2126,13 +2127,13 @@ bool Stereo::ConverterDLL::GLEyeRenderer::record_call(const APIInterceptor::APIF
                                                       const uint32_t&                            in_n_arguments,
                                                       const APIInterceptor::APIFunctionArgument* in_arguments_ptr)
 {
-    RecordedCall       call;
-    RecordedCallLayout layout;
-    const bool         result = read_recorded_call(in_function,
-                                                   in_n_arguments,
-                                                   in_arguments_ptr,
-                                                  &layout,
-                                                  &call);
+    Stereo::OpenGL::RecordedCall       call;
+    Stereo::OpenGL::RecordedCallLayout layout;
+    const bool                         result = read_recorded_call(in_function,
+                                                                   in_n_arguments,
+                                                                   in_arguments_ptr,
+                                                                  &layout,
+                                                                  &call);
 
     if (result)
     {

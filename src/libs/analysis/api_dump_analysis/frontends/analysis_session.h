@@ -31,10 +31,12 @@ namespace Analysis
                 /* If in_keeps_history is false, no frames are kept. Use this to play calls back instead of analyzing them (see ModelBuilder). */
                 explicit AnalysisSession(const bool& in_keeps_history = true);
 
-
                 /* Counts vertices in the open OpenGL block of the thread that were not given as calls (see GLDrawHandler::add_block_vertices). */
                 void add_block_vertices(const uint32_t& in_thread_id,
                                         const uint32_t& in_n_vertices);
+
+                /* Whether the thread has an open OpenGL block whose calls can be given with process_block_call() (see OpenGLFrontend::can_count_block_vertices). */
+                bool can_count_block_vertices(const uint32_t& in_thread_id);
 
                 /* The keys of each draw that the last call made (see ModelBuilder::get_call_draw_key_vec). */
                 const std::vector<Analysis::APIDumpAnalysis::DrawKeys>& get_call_draw_key_vec() const;
@@ -72,6 +74,13 @@ namespace Analysis
 
                 /* True once the limit of set_max_frames() is reached. */
                 bool has_reached_frame_limit() const;
+
+                /* Counts a call between glBegin and glEnd that only gives a vertex, or an attribute of one. Has the same result as process_call(), which is slower. Only while
+                 * can_count_block_vertices() says so.
+                 */
+                void process_block_call(const uint32_t& in_thread_id,
+                                        const bool&     in_is_vertex,
+                                        const uint64_t& in_timestamp_qpc);
 
                 /* Analyzes one call, after the calls before it. The segment holds the data chunks of the call. Returns true if the call ended a
                  * frame.
@@ -113,6 +122,10 @@ namespace Analysis
 
             private:
                 static constexpr size_t N_API_GROUPS = static_cast<size_t>(Capture::APIDumpLoader::APIGroup::UNKNOWN) + 1;
+
+                /* Gives the call its number, and counts it. */
+                void begin_call(const Capture::APIDumpLoader::APIGroup& in_group,
+                                const uint64_t&                         in_timestamp_qpc);
 
                 /* The front end of the API, or nullptr if there is none. */
                 IAPIFrontend* get_frontend_ptr(const Capture::APIDumpLoader::APIGroup& in_group);

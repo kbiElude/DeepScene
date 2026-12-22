@@ -8,6 +8,7 @@
 #include "gl_texture_parameter_cache.h"
 #include "object_remapper.h"
 #include "stereo_gl_call_executor.h"
+#include "stereo/OpenGL/gl_recorded_call_player.h"
 #include "stereo/OpenGL/gl_render_target_operations.h"
 #include <algorithm>
 #include <string.h>
@@ -18,11 +19,12 @@ const unsigned int Stereo::Replay::EngineDLL::StereoGLCallExecutor::TEXTURE_2D  
 const unsigned int Stereo::Replay::EngineDLL::StereoGLCallExecutor::TEXTURE_BINDING_2D = 0x8069;
 
 Stereo::Replay::EngineDLL::StereoGLCallExecutor::StereoGLCallExecutor(::Replay::ReplayEngineDLL::ObjectRemapper* in_remapper_ptr)
-    :GLCallExecutor  (in_remapper_ptr),
-     m_eye           (Analysis::Recipe::Eye::LEFT),
-     m_is_replicating(false),
-     m_n_executions  (1),
-     m_remapper_ptr  (in_remapper_ptr)
+    :GLCallExecutor        (in_remapper_ptr),
+     m_eye                 (Analysis::Recipe::Eye::LEFT),
+     m_has_vertex_functions(false),
+     m_is_replicating      (false),
+     m_n_executions        (1),
+     m_remapper_ptr        (in_remapper_ptr)
 {
     /* Stub */
 }
@@ -300,6 +302,42 @@ end:
     return result;
 }
 
+bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::execute_vertex_span(const Stereo::OpenGL::RecordedCall* in_calls_ptr,
+                                                                          const size_t&                       in_n_calls,
+                                                                          std::string*                        out_error_ptr)
+{
+    bool result = false;
+
+    if (::wglGetCurrentContext() == nullptr)
+    {
+        *out_error_ptr = "Vertices are given while no GL context is current.";
+
+        goto end;
+    }
+
+    /* The driver is asked once, as for the other functions. */
+    if (m_has_vertex_functions == false)
+    {
+        m_has_vertex_functions = find_vertex_functions(&m_vertex_functions);
+    }
+
+    if (m_has_vertex_functions == false)
+    {
+        *out_error_ptr = "The driver does not have all of the functions that give vertices.";
+
+        goto end;
+    }
+
+    Stereo::OpenGL::GLRecordedCallPlayer::play(m_vertex_functions,
+                                               in_calls_ptr,
+                                               in_n_calls);
+
+    result = true;
+
+end:
+    return result;
+}
+
 bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::find_render_target_functions(Stereo::OpenGL::GLRenderTargetFunctions* out_functions_ptr)
 {
     typedef Stereo::OpenGL::GLRenderTargetFunctions Functions;
@@ -338,6 +376,27 @@ bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::find_render_target_functio
             result.pixel_storei_func_ptr             != nullptr &&
             result.read_pixels_func_ptr              != nullptr &&
             result.renderbuffer_storage_func_ptr     != nullptr);
+}
+
+bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::find_vertex_functions(Stereo::OpenGL::GLVertexFunctions* out_functions_ptr)
+{
+    typedef Stereo::OpenGL::GLVertexFunctions Functions;
+
+    auto& result = *out_functions_ptr;
+
+    result.color3f_func_ptr     = reinterpret_cast<Functions::Color3fFunc>   (get_proc_ptr("glColor3f") );
+    result.color4f_func_ptr     = reinterpret_cast<Functions::Color4fFunc>   (get_proc_ptr("glColor4f") );
+    result.normal3f_func_ptr    = reinterpret_cast<Functions::Normal3fFunc>  (get_proc_ptr("glNormal3f") );
+    result.tex_coord2f_func_ptr = reinterpret_cast<Functions::TexCoord2fFunc>(get_proc_ptr("glTexCoord2f") );
+    result.vertex2f_func_ptr    = reinterpret_cast<Functions::Vertex2fFunc>  (get_proc_ptr("glVertex2f") );
+    result.vertex3f_func_ptr    = reinterpret_cast<Functions::Vertex3fFunc>  (get_proc_ptr("glVertex3f") );
+
+    return (result.color3f_func_ptr     != nullptr &&
+            result.color4f_func_ptr     != nullptr &&
+            result.normal3f_func_ptr    != nullptr &&
+            result.tex_coord2f_func_ptr != nullptr &&
+            result.vertex2f_func_ptr    != nullptr &&
+            result.vertex3f_func_ptr    != nullptr);
 }
 
 bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::make_twin(const uint32_t& in_dumped_name,
@@ -656,6 +715,8 @@ void Stereo::Replay::EngineDLL::StereoGLCallExecutor::reset()
     GLCallExecutor::reset();
 
     m_twin_map.clear();
+
+    m_has_vertex_functions = false;
 
     /* Its target went with the context. */
     m_depth_sampler = Stereo::OpenGL::GLDepthSampler();

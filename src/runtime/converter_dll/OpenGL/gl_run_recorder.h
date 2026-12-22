@@ -25,11 +25,11 @@ namespace Stereo
             GLRunRecorder();
 
             /* Keeps the colors, normals and texture coordinates that the application sets outside a block (the current values that the next block starts with). */
-            void add_attribute(const RecordedCall& in_call);
+            void add_attribute(const Stereo::OpenGL::RecordedCall& in_call);
 
             /* Keeps a block to be drawn for the right eye; the calls of the block are copied. */
-            void add_draw(const RunDraw&      in_draw,
-                          const RecordedCall* in_calls_ptr);
+            void add_draw(const RunDraw&                      in_draw,
+                          const Stereo::OpenGL::RecordedCall* in_calls_ptr);
 
             void add_state(const RunStateCall& in_call);
 
@@ -50,10 +50,10 @@ namespace Stereo
         private:
             static void play_state(const RunStateCall& in_call);
 
-            std::vector<RecordedCall> m_call_vec;
-            std::vector<RunDraw>      m_draw_vec;
-            std::vector<RunItem>      m_item_vec;
-            std::vector<RunStateCall> m_state_vec;
+            std::vector<Stereo::OpenGL::RecordedCall> m_call_vec;
+            std::vector<RunDraw>                      m_draw_vec;
+            std::vector<RunItem>                      m_item_vec;
+            std::vector<RunStateCall>                 m_state_vec;
         };
     }
 }

@@ -66,44 +66,63 @@ protected:
     /* Runs the frame; the notes are what the runner did, in order. */
     bool run(const bool& in_is_complete)
     {
+        Stereo::Replay::EngineDLL::FrameRunner::Functions functions;
+
         m_executor.event_vec = &m_event_vec;
+
+        functions.begin_func = [this](const uint32_t& in_n_execution)
+        {
+            (void) in_n_execution;
+
+            return m_begin_succeeds;
+        };
+        functions.capture_func = [this](const uint32_t& in_n_execution)
+        {
+            m_event_vec.push_back("capture" + std::to_string(in_n_execution) );
+
+            return m_capture_succeeds;
+        };
+        functions.execute_func = [this](const Capture::APIDumpLoader::DumpedAPICall&   in_call,
+                                        const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source,
+                                        const size_t&                                  in_n_call,
+                                        const uint32_t&                                in_n_execution)
+        {
+            (void) in_chunk_source;
+
+            m_event_vec.push_back   (get_name(in_call.func) );
+            m_position_vec.push_back({in_n_call,
+                                      in_n_execution});
+
+            return (m_event_vec.size() != m_failing_event_count);
+        };
+        functions.execute_span_func = [this](const Stereo::OpenGL::RecordedCall* in_calls_ptr,
+                                             const size_t&                       in_n_calls,
+                                             const size_t&                       in_n_first_call,
+                                             const uint32_t&                     in_n_execution)
+        {
+            (void) in_calls_ptr;
+            (void) in_n_execution;
+
+            m_event_vec.push_back("span"                          +
+                                  std::to_string(in_n_first_call) +
+                                  "+"                             +
+                                  std::to_string(in_n_calls) );
+
+            return (m_event_vec.size() != m_failing_event_count);
+        };
+        functions.get_executor_func = [this](const Capture::APIDumpLoader::DumpedAPICall& in_call)
+        {
+            (void) in_call;
+
+            return &m_executor;
+        };
 
         return Stereo::Replay::EngineDLL::FrameRunner::run(m_buffer,
                                                            in_is_complete,
                                                            m_skips_repeated_calls,
                                                            m_options,
                                                            {&m_executor},
-                                                           [this](const uint32_t& in_n_execution)
-                                                           {
-                                                               (void) in_n_execution;
-
-                                                               return m_begin_succeeds;
-                                                           },
-                                                           [this](const Capture::APIDumpLoader::DumpedAPICall& in_call)
-                                                           {
-                                                               (void) in_call;
-
-                                                               return &m_executor;
-                                                           },
-                                                           [this](const Capture::APIDumpLoader::DumpedAPICall&     in_call,
-                                                                  const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source,
-                                                                  const size_t&                                in_n_call,
-                                                                  const uint32_t&                         in_n_execution)
-                                                           {
-                                                               (void) in_chunk_source;
-                                                               (void) in_n_call;
-                                                               (void) in_n_execution;
-
-                                                               m_event_vec.push_back(get_name(in_call.func) );
-
-                                                               return (m_event_vec.size() != m_failing_event_count);
-                                                           },
-                                                           [this](const uint32_t& in_n_execution)
-                                                           {
-                                                               m_event_vec.push_back("capture" + std::to_string(in_n_execution) );
-
-                                                               return m_capture_succeeds;
-                                                           });
+                                                           functions);
     }
 
     /* A frame of a call of each class, in the order of a real one: the present comes last. */
@@ -145,6 +164,7 @@ protected:
     size_t                                           m_failing_event_count  = 0;
     bool                                             m_skips_repeated_calls = false;
     Stereo::Replay::EngineDLL::FrameExecutionOptions m_options;
+    std::vector<std::pair<size_t, uint32_t> >        m_position_vec; /* of the ordinary calls: the position in the frame, and the execution */
     Tests::MapChunkSource                            m_source;
 };
 
@@ -314,50 +334,11 @@ TEST_F(FrameRunnerTest, AFrameThatSkipsTheRepeatedCallsIsExecutedOnceWithoutThem
 
 TEST_F(FrameRunnerTest, TheCallsAreToldTheirPositionAndTheExecution)
 {
-    std::vector<std::pair<size_t, uint32_t>> position_vec;
-
     m_options.mode = Stereo::Replay::EngineDLL::FrameExecution::TWICE;
 
     add_typical_frame();
 
-    m_executor.event_vec = &m_event_vec;
-
-    ASSERT_TRUE(Stereo::Replay::EngineDLL::FrameRunner::run(m_buffer,
-                                                            true,
-                                                            false,
-                                                            m_options,
-                                                            {&m_executor},
-                                                            [](const uint32_t& in_n_execution)
-                                                            {
-                                                                (void) in_n_execution;
-
-                                                                return true;
-                                                            },
-                                                            [this](const Capture::APIDumpLoader::DumpedAPICall& in_call)
-                                                            {
-                                                                (void) in_call;
-
-                                                                return &m_executor;
-                                                            },
-                                                            [&](const Capture::APIDumpLoader::DumpedAPICall&  in_call,
-                                                                const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source,
-                                                                const size_t&                                in_n_call,
-                                                                const uint32_t&                      in_n_execution)
-                                                            {
-                                                                (void) in_call;
-                                                                (void) in_chunk_source;
-
-                                                                position_vec.push_back({in_n_call,
-                                                                                        in_n_execution});
-
-                                                                return true;
-                                                            },
-                                                            [](const uint32_t& in_n_execution)
-                                                            {
-                                                                (void) in_n_execution;
-
-                                                                return true;
-                                                            }) );
+    ASSERT_TRUE(run(true) );
 
     /* every, first, every | every, every | after (the last execution) */
     const std::vector<std::pair<size_t, uint32_t>> expected_vec =
@@ -367,8 +348,54 @@ TEST_F(FrameRunnerTest, TheCallsAreToldTheirPositionAndTheExecution)
         {3, 1}
     };
 
-    EXPECT_EQ(position_vec,
+    EXPECT_EQ(m_position_vec,
               expected_vec);
+}
+
+TEST_F(FrameRunnerTest, AVertexSpanIsMadeInEveryExecutionAtItsPlace)
+{
+    m_options.mode = Stereo::Replay::EngineDLL::FrameExecution::TWICE;
+
+    add_call                (EVERY_TIME_FUNCTION);
+    m_buffer.add_vertex_call(Stereo::OpenGL::RecordedCall() );
+    m_buffer.add_vertex_call(Stereo::OpenGL::RecordedCall() );
+    add_call                (FIRST_TIME_FUNCTION);
+    m_buffer.add_vertex_call(Stereo::OpenGL::RecordedCall() );
+    add_call                (AFTER_ALL_FUNCTION);
+
+    ASSERT_TRUE(run(true) );
+
+    EXPECT_EQ(m_event_vec,
+              (std::vector<std::string>{"every", "span1+2", "first", "span4+1", "capture0",
+                                        "every", "span1+2",          "span4+1", "capture1", "after"}) );
+}
+
+TEST_F(FrameRunnerTest, AVertexSpanIsNotMadeWhenTheRepeatedCallsAreSkipped)
+{
+    m_options.mode         = Stereo::Replay::EngineDLL::FrameExecution::TWICE;
+    m_skips_repeated_calls = true;
+
+    add_call                (FIRST_TIME_FUNCTION);
+    m_buffer.add_vertex_call(Stereo::OpenGL::RecordedCall() );
+    add_call                (AFTER_ALL_FUNCTION);
+
+    ASSERT_TRUE(run(true) );
+
+    EXPECT_EQ(m_event_vec,
+              (std::vector<std::string>{"first", "capture0", "after"}) );
+}
+
+TEST_F(FrameRunnerTest, AFrameStopsWhenAVertexSpanFails)
+{
+    add_call                (EVERY_TIME_FUNCTION);
+    m_buffer.add_vertex_call(Stereo::OpenGL::RecordedCall() );
+    add_call                (EVERY_TIME_FUNCTION);
+
+    m_failing_event_count = 2;
+
+    EXPECT_FALSE(run(true) );
+    EXPECT_EQ   (m_event_vec,
+                 (std::vector<std::string>{"every", "span1+1"}) );
 }
 
 TEST_F(FrameRunnerTest, AFrameStopsWhenAnExecutionCannotBegin)

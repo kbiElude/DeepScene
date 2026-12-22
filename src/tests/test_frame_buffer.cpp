@@ -169,6 +169,73 @@ TEST(FrameBuffer, ThePointerSizeIsThatOfTheSource)
               8u);
 }
 
+TEST(FrameBuffer, VertexCallsThatFollowEachOtherAreOneItem)
+{
+    Stereo::Replay::EngineDLL::FrameBuffer buffer;
+    Tests::MapChunkSource                  source;
+    Stereo::OpenGL::RecordedCall           vertex_call;
+
+    vertex_call.kind = Stereo::OpenGL::RecordedCallKind::VERTEX3;
+
+    buffer.add_call(make_call({}),
+                    source);
+
+    for (uint32_t n_vertex = 0;
+                  n_vertex < 3;
+                ++n_vertex)
+    {
+        vertex_call.value_fp32vec4.at(0) = static_cast<float>(n_vertex);
+
+        buffer.add_vertex_call(vertex_call);
+    }
+
+    buffer.add_call(make_call({}),
+                    source);
+
+    vertex_call.value_fp32vec4.at(0) = 3.0f;
+
+    buffer.add_vertex_call(vertex_call);
+
+    const auto& item_vec = buffer.get_item_vec();
+
+    ASSERT_EQ(item_vec.size(),
+              4u);
+
+    const std::vector<bool>   expected_is_span_vec      = {false, true, false, true};
+    const std::vector<size_t> expected_index_vec        = {0, 0, 1, 3};
+    const std::vector<size_t> expected_n_calls_vec      = {1, 3, 1, 1};
+    const std::vector<size_t> expected_n_first_call_vec = {0, 1, 4, 5};
+
+    for (size_t n_item = 0;
+                n_item < item_vec.size();
+              ++n_item)
+    {
+        const auto& item = item_vec.at(n_item);
+
+        EXPECT_EQ(item.index,
+                  expected_index_vec.at(n_item) );
+        EXPECT_EQ(item.is_vertex_span,
+                  expected_is_span_vec.at(n_item) );
+        EXPECT_EQ(item.n_calls,
+                  expected_n_calls_vec.at(n_item) );
+        EXPECT_EQ(item.n_first_call,
+                  expected_n_first_call_vec.at(n_item) );
+    }
+
+    EXPECT_EQ(buffer.get_call_vec().size(),
+              2u);
+    ASSERT_EQ(buffer.get_recorded_call_vec().size(),
+              4u);
+
+    for (size_t n_call = 0;
+                n_call < 4;
+              ++n_call)
+    {
+        EXPECT_FLOAT_EQ(buffer.get_recorded_call_vec().at(n_call).value_fp32vec4.at(0),
+                        static_cast<float>(n_call) );
+    }
+}
+
 TEST(FrameBuffer, ClearingMakesItEmpty)
 {
     Stereo::Replay::EngineDLL::FrameBuffer buffer;
@@ -176,11 +243,21 @@ TEST(FrameBuffer, ClearingMakesItEmpty)
 
     source.chunk_map[1] = {1};
 
-    buffer.add_call(make_call({1}),
-                    source);
-    buffer.clear();
+    buffer.add_call       (make_call({1}),
+                           source);
+    buffer.add_vertex_call(Stereo::OpenGL::RecordedCall() );
+    buffer.clear          ();
 
     EXPECT_TRUE(buffer.get_call_vec().empty() );
+    EXPECT_TRUE(buffer.get_item_vec().empty() );
+    EXPECT_TRUE(buffer.get_recorded_call_vec().empty() );
     EXPECT_EQ  (buffer.get_data_chunk_ptr(1),
                 nullptr);
+
+    /* The positions start over. */
+    buffer.add_call(make_call({1}),
+                    source);
+
+    EXPECT_EQ(buffer.get_item_vec().at(0).n_first_call,
+              0u);
 }

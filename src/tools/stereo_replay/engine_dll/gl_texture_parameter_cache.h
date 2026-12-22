@@ -36,6 +36,9 @@ namespace Stereo
                 /* Calls left out so far. */
                 uint64_t get_n_skipped_calls() const;
 
+                /* A vertex call changes no texture. */
+                bool needs_vertex_calls() const override;
+
                 void on_call_replayed(const Capture::APIDumpLoader::DumpedAPICall& in_call,
                                       const uint32_t&                              in_n_frame,
                                       const bool&                                  in_was_executed) override;

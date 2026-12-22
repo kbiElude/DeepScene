@@ -211,8 +211,8 @@ namespace Stereo
             bool read_recorded_call(const APIInterceptor::APIFunction&         in_function,
                                     const uint32_t&                            in_n_arguments,
                                     const APIInterceptor::APIFunctionArgument* in_arguments_ptr,
-                                    RecordedCallLayout*                        out_layout_ptr,
-                                    RecordedCall*                              out_call_ptr);
+                                    Stereo::OpenGL::RecordedCallLayout*        out_layout_ptr,
+                                    Stereo::OpenGL::RecordedCall*              out_call_ptr);
 
             /* Copies the framebuffer into the bound texture with glCopyTexSubImage2D (in_is_sub) or glCopyTexImage2D; in_value_array holds the call's arguments after the target. */
             void copy_framebuffer(const bool&                   in_is_sub,

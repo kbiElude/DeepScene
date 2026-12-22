@@ -18,7 +18,7 @@ namespace Stereo
         namespace EngineDLL
         {
             /* Executes the calls of a buffered frame once or more (twice for the two eyes, or once per variant). The executor of a
-             * call chooses when it runs through its ExecutionClass. State changes, draws and uploads run in every execution, calls that
+             * call chooses when it runs through its ExecutionClass. State changes, draws, vertex spans and uploads run in every execution, calls that
              * create objects run in the first execution, and calls that destroy objects and the present run after the last one. The
              * begin function is called before each execution and the capture function after it, to hand out the back buffer.
              */
@@ -35,6 +35,22 @@ namespace Stereo
                                                                                 const uint32_t&                                in_n_execution)> ExecuteFunc;
                 typedef std::function<::Replay::ReplayEngineDLL::ICallExecutor*(const Capture::APIDumpLoader::DumpedAPICall&   in_call)>        GetExecutorFunc;
 
+                /* Makes the calls of a vertex span as part of the execution in_n_execution; the first of them is the in_n_first_call-th call of the frame. */
+                typedef std::function<bool(const Stereo::OpenGL::RecordedCall* in_calls_ptr,
+                                           const size_t&                       in_n_calls,
+                                           const size_t&                       in_n_first_call,
+                                           const uint32_t&                     in_n_execution)> ExecuteSpanFunc;
+
+                /* What run() calls; all of them must be set. */
+                struct Functions
+                {
+                    BeginFunc       begin_func;
+                    CaptureFunc     capture_func;
+                    ExecuteFunc     execute_func;
+                    ExecuteSpanFunc execute_span_func;
+                    GetExecutorFunc get_executor_func;
+                };
+
                 /* A frame is complete if it ends with the present. An incomplete frame (the workload ends in the middle of it) is
                  * executed once whatever the options say, and nothing is captured. If in_skips_repeated_calls is set, the frame is executed
                  * once without the calls that repeat. Calls that create or destroy objects still run, so that later frames find the
@@ -45,10 +61,7 @@ namespace Stereo
                                 const bool&                                                   in_skips_repeated_calls,
                                 const FrameExecutionOptions&                                  in_options,
                                 const std::vector<::Replay::ReplayEngineDLL::ICallExecutor*>& in_executor_ptr_vec,
-                                const BeginFunc&                                              in_begin_func,
-                                const GetExecutorFunc&                                        in_get_executor_func,
-                                const ExecuteFunc&                                            in_execute_func,
-                                const CaptureFunc&                                            in_capture_func);
+                                const Functions&                                              in_functions);
             };
         }
     }

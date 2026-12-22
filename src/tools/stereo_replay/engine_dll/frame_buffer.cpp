@@ -5,7 +5,8 @@
 #include "frame_buffer.h"
 
 Stereo::Replay::EngineDLL::FrameBuffer::FrameBuffer()
-    :m_pointer_n_bytes(0)
+    :m_n_calls        (0),
+     m_pointer_n_bytes(0)
 {
     /* Stub */
 }
@@ -14,6 +15,7 @@ void Stereo::Replay::EngineDLL::FrameBuffer::add_call(const Capture::APIDumpLoad
                                                       const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source)
 {
     Capture::APIDumpLoader::DumpedAPICall copy = copy_call(in_call);
+    FrameItem                             item;
 
     m_pointer_n_bytes = in_chunk_source.get_pointer_n_bytes();
 
@@ -43,13 +45,48 @@ void Stereo::Replay::EngineDLL::FrameBuffer::add_call(const Capture::APIDumpLoad
         }
     }
 
+    item.index        = m_call_vec.size();
+    item.n_first_call = m_n_calls;
+
     m_call_vec.push_back(std::move(copy) );
+    m_item_vec.push_back(item);
+
+    m_n_calls++;
+}
+
+void Stereo::Replay::EngineDLL::FrameBuffer::add_vertex_call(const Stereo::OpenGL::RecordedCall& in_call)
+{
+    const bool has_open_span = (m_item_vec.empty() == false     &&
+                                m_item_vec.back().is_vertex_span);
+
+    if (has_open_span)
+    {
+        m_item_vec.back().n_calls++;
+    }
+    else
+    {
+        FrameItem item;
+
+        item.index          = m_recorded_call_vec.size();
+        item.is_vertex_span = true;
+        item.n_first_call   = m_n_calls;
+
+        m_item_vec.push_back(item);
+    }
+
+    m_recorded_call_vec.push_back(in_call);
+
+    m_n_calls++;
 }
 
 void Stereo::Replay::EngineDLL::FrameBuffer::clear()
 {
-    m_call_vec.clear ();
-    m_chunk_map.clear();
+    m_call_vec.clear         ();
+    m_chunk_map.clear        ();
+    m_item_vec.clear         ();
+    m_recorded_call_vec.clear();
+
+    m_n_calls = 0;
 }
 
 Capture::APIDumpLoader::DumpedAPICall Stereo::Replay::EngineDLL::FrameBuffer::copy_call(const Capture::APIDumpLoader::DumpedAPICall& in_call)
@@ -83,7 +120,17 @@ const Capture::APIDumpLoader::DataChunk* Stereo::Replay::EngineDLL::FrameBuffer:
                                                   : nullptr;
 }
 
+const std::vector<Stereo::Replay::EngineDLL::FrameItem>& Stereo::Replay::EngineDLL::FrameBuffer::get_item_vec() const
+{
+    return m_item_vec;
+}
+
 uint32_t Stereo::Replay::EngineDLL::FrameBuffer::get_pointer_n_bytes() const
 {
     return m_pointer_n_bytes;
+}
+
+const std::vector<Stereo::OpenGL::RecordedCall>& Stereo::Replay::EngineDLL::FrameBuffer::get_recorded_call_vec() const
+{
+    return m_recorded_call_vec;
 }

@@ -50,6 +50,11 @@ namespace Stereo
                 void set_per_eye_predicate  (const PerEyePredicate&                         in_predicate)            override;
                 bool set_view_matrix        (const std::array<float, 16>&                   in_matrix)               override;
 
+                /* Makes the calls of a vertex span (see FrameItem). Returns false and sets the error if no context is current or the driver lacks one of the functions. */
+                bool execute_vertex_span(const Stereo::OpenGL::RecordedCall* in_calls_ptr,
+                                         const size_t&                       in_n_calls,
+                                         std::string*                        out_error_ptr);
+
             private:
                 typedef void         (APIENTRY* PFNACTIVETEXTUREPROC)  (unsigned int);
                 typedef void         (APIENTRY* PFNBINDTEXTUREPROC)    (unsigned int, unsigned int);
@@ -78,6 +83,9 @@ namespace Stereo
                 /* The functions that the render target code of the stereo library calls; false if one that it cannot do without is missing. */
                 bool find_render_target_functions(Stereo::OpenGL::GLRenderTargetFunctions* out_functions_ptr);
 
+                /* The functions that make the calls of a vertex span; false if one is missing. */
+                bool find_vertex_functions(Stereo::OpenGL::GLVertexFunctions* out_functions_ptr);
+
                 /* Creates the copy of a texture once the analysis knows the texture has a copy per eye. The copy is a new GL texture with
                  * the parameters of the bound texture, stored under the dumped name of the texture. Returns false if GL does not return
                  * a name.
@@ -99,11 +107,13 @@ namespace Stereo
 
                 Stereo::OpenGL::GLDepthSampler           m_depth_sampler;
                 Analysis::Recipe::Eye                    m_eye;
+                bool                                     m_has_vertex_functions; /* m_vertex_functions is set */
                 bool                                     m_is_replicating;   /* the call is being run again for the other eye */
                 uint32_t                                 m_n_executions;     /* executions of the frame being played: 1 or 2   */
                 PerEyePredicate                          m_per_eye_predicate;
                 ::Replay::ReplayEngineDLL::ObjectRemapper* m_remapper_ptr;   /* maps the names of the program to GL names */
                 std::map<uint32_t, TextureTwin>          m_twin_map;         /* by the dumped name of the texture */
+                Stereo::OpenGL::GLVertexFunctions        m_vertex_functions;
             };
         }
     }

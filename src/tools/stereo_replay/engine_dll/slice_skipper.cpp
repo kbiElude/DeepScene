@@ -210,6 +210,11 @@ bool Stereo::Replay::EngineDLL::SliceSkipper::is_dead_frame(const uint32_t& in_n
     return result;
 }
 
+bool Stereo::Replay::EngineDLL::SliceSkipper::needs_vertex_calls() const
+{
+    return false;
+}
+
 void Stereo::Replay::EngineDLL::SliceSkipper::on_call_replayed(const Capture::APIDumpLoader::DumpedAPICall& in_call,
                                                                const uint32_t&                              in_n_frame,
                                                                const bool&                                  in_was_executed)

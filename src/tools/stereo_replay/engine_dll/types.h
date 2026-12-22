@@ -8,6 +8,7 @@
 #include "analysis/recipe/types.h"
 #include "replay/replay_engine_dll/types.h"
 #include <functional>
+#include <stddef.h>
 #include <stdint.h>
 #include <string>
 #include <vector>
@@ -44,6 +45,17 @@ namespace Stereo
                 DIRECT,        /* each call is executed as it is read                       */
                 TWICE,         /* the calls are read up to the present, then executed twice */
                 VARIANTS       /* the frames before the last are executed as in TWICE; the last frame is executed once per variant, for the left eye */
+            };
+
+            /* A call of a buffered frame, or a vertex span: calls of a glBegin..glEnd block that follow each other and only give vertices and their attributes. A span is
+             * kept and made as one, because a block can have thousands of such calls (see FrameBuffer).
+             */
+            struct FrameItem
+            {
+                size_t index          = 0;     /* of the call in FrameBuffer::get_call_vec(), or of the first call of the span in FrameBuffer::get_recorded_call_vec() */
+                bool   is_vertex_span = false;
+                size_t n_calls        = 1;
+                size_t n_first_call   = 0;     /* the position in the frame of the first of the calls */
             };
 
             /* One way of playing the last frame in the VARIANTS mode: which draws are left out in addition to those the recipe leaves

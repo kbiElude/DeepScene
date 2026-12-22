@@ -44,6 +44,11 @@ namespace Analysis
                 void add_block_vertices(const uint32_t& in_thread_id,
                                         const uint32_t& in_n_vertices);
 
+                /* Whether a block is open in the thread's current context whose vertices can be counted with add_block_vertices() instead of being given as calls: their
+                 * positions are not kept, and no display list, which would keep the calls, is being made.
+                 */
+                bool can_count_block_vertices(const uint32_t& in_thread_id);
+
                 /* Finds how the display list depends on the per-eye state (matrices, viewport, scissor box); false if the list does not exist. */
                 bool find_list_eye_dependence(const uint32_t&      in_list,
                                               GLListEyeDependence* out_dependence_ptr) const;

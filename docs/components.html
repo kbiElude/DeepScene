@@ -390,6 +390,7 @@
 <tr><td><code>PassDepthMeasurer</code></td><td>Decides which passes are measured, measures the depths that an adapter reads for them and gathers the results by frame (with the two measurers and the ledger).</td></tr>
 <tr><td><code>GLDepthSampler</code></td><td>OpenGL (<code>libs/stereo/OpenGL</code>). Holds the small copy of a depth buffer that is measured, and makes and reads it.</td></tr>
 <tr><td><code>GLRenderTargetOperations</code></td><td>OpenGL. Makes, copies between, reads and releases render targets, with the functions that the caller gives.</td></tr>
+<tr><td>Calls of a <code>glBegin</code> to <code>glEnd</code> block</td><td><code>GLRecordedCallPlayer</code></td><td>OpenGL (<code>libs/stereo/OpenGL</code>). Says which calls of a block can be kept as numbers, and makes the kept calls again with the functions that the caller gives. The live converter and the replay use it.</td></tr>
 <tr><td>Reads of the picture</td><td><code>PictureReadbackCache</code></td><td>Answers the one-pixel reads that an application makes of its picture from one read of the whole picture.</td></tr>
 </table>
 
@@ -660,7 +661,7 @@
 <table>
 <tr><th>Job</th><th>Classes</th></tr>
 <tr><td>The engine</td><td><code>StereoReplayEngine</code> wraps the base engine: it plays the frames for the eyes of a recipe at the pace of the dumped process, and executes the Direct3D 7 and OpenGL calls for two eyes. It implements <code>IReplayEngine</code> and <code>IPlaybackController</code>.</td></tr>
-<tr><td>Hold and run a frame</td><td><code>FrameBuffer</code> keeps the calls of a frame and their data chunks, copied out of the segments they were read from; <code>FrameRunner</code> executes them once or more (twice for the two eyes, or once per variant)</td></tr>
+<tr><td>Hold and run a frame</td><td><code>FrameBuffer</code> keeps the calls of a frame and their data chunks, copied out of the segments they were read from; <code>VertexSpanReader</code> finds the vertex calls that are kept as <a href="replay.html#two-eyes-spans">spans</a>; <code>FrameRunner</code> executes them once or more (twice for the two eyes, or once per variant)</td></tr>
 <tr><td>Play a frame twice</td><td><code>StereoFrameExecutor</code>, with <code>FrameRewriter</code> and <code>EyeMatrixBinder</code> to bind the matrix of each eye</td></tr>
 <tr><td>Pace the frames</td><td><code>PacedFrameExecutor</code>, with <code>FramePacer</code></td></tr>
 <tr><td>Keep a copy of some objects for each eye</td><td><code>IEyeExecutor</code> is the interface of such an executor; <code>StereoD3D7CallExecutor</code> (Direct3D 7) and <code>StereoGLCallExecutor</code> (OpenGL, for the textures) implement it</td></tr>

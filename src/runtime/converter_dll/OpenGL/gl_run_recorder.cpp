@@ -19,7 +19,7 @@ Stereo::ConverterDLL::GLRunRecorder::GLRunRecorder()
     /* Stub */
 }
 
-void Stereo::ConverterDLL::GLRunRecorder::add_attribute(const RecordedCall& in_call)
+void Stereo::ConverterDLL::GLRunRecorder::add_attribute(const Stereo::OpenGL::RecordedCall& in_call)
 {
     RunItem item;
 
@@ -30,8 +30,8 @@ void Stereo::ConverterDLL::GLRunRecorder::add_attribute(const RecordedCall& in_c
     m_item_vec.push_back(item);
 }
 
-void Stereo::ConverterDLL::GLRunRecorder::add_draw(const RunDraw&      in_draw,
-                                                   const RecordedCall* in_calls_ptr)
+void Stereo::ConverterDLL::GLRunRecorder::add_draw(const RunDraw&                      in_draw,
+                                                   const Stereo::OpenGL::RecordedCall* in_calls_ptr)
 {
     RunDraw draw = in_draw;
     RunItem item;

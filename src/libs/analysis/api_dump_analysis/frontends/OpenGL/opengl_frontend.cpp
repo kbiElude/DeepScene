@@ -131,6 +131,16 @@ void Analysis::APIDumpAnalysis::Frontends::OpenGLFrontend::add_block_vertices(co
     }
 }
 
+bool Analysis::APIDumpAnalysis::Frontends::OpenGLFrontend::can_count_block_vertices(const uint32_t& in_thread_id)
+{
+    const GLContextState* state_ptr = find_current_context_ptr(in_thread_id);
+
+    return (state_ptr                                  != nullptr &&
+            state_ptr->immediate_block.is_open                    &&
+            state_ptr->immediate_block.wants_positions == false   &&
+            state_ptr->list_recording.list_ptr         == nullptr);
+}
+
 bool Analysis::APIDumpAnalysis::Frontends::OpenGLFrontend::find_list_eye_dependence(const uint32_t&      in_list,
                                                                                     GLListEyeDependence* out_dependence_ptr) const
 {

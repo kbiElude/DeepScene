@@ -6,6 +6,7 @@
  * coordinate): the analysis finds the same of a frame whether or not it sees what the vertex calls returned and the calls that set an attribute.
  */
 #include <gtest/gtest.h>
+#include "analysis/api_dump_analysis/frontends/analysis_session.h"
 #include "analysis/api_dump_analysis/frontends/OpenGL/gl_function_policy.h"
 #include "capture/api_dump_names/function_names.h"
 #include "common/callbacks.h"
@@ -236,6 +237,154 @@ TEST_F(GLCallsWithoutCallbacks, TheFrontEndFindsTheSameWhenTheVerticesOfABlockAr
 
     EXPECT_EQ(summarize(harness.get_model() ),
               with_vertex_calls);
+}
+
+TEST_F(GLCallsWithoutCallbacks, ASessionNumbersTheCallsTheSameWhenTheCallsOfABlockAreOnlyCounted)
+{
+    constexpr uint32_t COMPILE_AND_EXECUTE = 0x1301;
+    constexpr uint32_t LIST                = 1;
+    constexpr uint32_t TRIANGLES           = 0x4;
+
+    typedef Analysis::APIDumpAnalysis::Frontends::AnalysisSession AnalysisSession;
+
+    make_frame();
+
+    /* A block of a display list that is being made is given as calls: the list keeps them. */
+    m_builder.new_list(LIST,
+                       COMPILE_AND_EXECUTE);
+    m_builder.begin   (TRIANGLES);
+    m_builder.vertex3f(0.0f,
+                       0.0f,
+                       -2.0f);
+    m_builder.vertex3f(1.0f,
+                       0.0f,
+                       -2.0f);
+    m_builder.vertex3f(0.0f,
+                       1.0f,
+                       -2.0f);
+    m_builder.end      ();
+    m_builder.end_list ();
+    m_builder.call_list(LIST);
+    m_builder.swap_buffers(DEVICE_CONTEXT_ADDRESS);
+
+    const auto& workload     = m_builder.get_workload();
+    AnalysisSession session  (false); /* in_keeps_history */
+    AnalysisSession reference(false); /* in_keeps_history */
+    bool            is_block_counted = false;
+    uint32_t        n_counted_blocks = 0;
+    uint32_t        n_frames         = 0;
+
+    for (const auto& call : *workload.dumped_api_call_vec_ptr)
+    {
+        const bool is_vertex    = (call.func == APIInterceptor::APIFUNCTION_GL_GLVERTEX2F  ||
+                                   call.func == APIInterceptor::APIFUNCTION_GL_GLVERTEX3F  ||
+                                   call.func == APIInterceptor::APIFUNCTION_GL_GLVERTEX3FV);
+        const bool is_attribute = (call.func == APIInterceptor::APIFUNCTION_GL_GLCOLOR4F   ||
+                                   call.func == APIInterceptor::APIFUNCTION_GL_GLNORMAL3F  ||
+                                   call.func == APIInterceptor::APIFUNCTION_GL_GLTEXCOORD2F);
+        const bool is_frame_ended_in_reference = reference.process_call(call,
+                                                                        workload);
+        bool       is_frame_ended              = false;
+
+        if (is_block_counted           &&
+            (is_vertex || is_attribute) )
+        {
+            session.process_block_call(call.thread_id,
+                                       is_vertex,
+                                       call.timestamp_qpc);
+        }
+        else
+        {
+            is_frame_ended = session.process_call(call,
+                                                  workload);
+
+            if (call.func == APIInterceptor::APIFUNCTION_GL_GLBEGIN)
+            {
+                is_block_counted = session.can_count_block_vertices(call.thread_id);
+
+                if (is_block_counted)
+                {
+                    n_counted_blocks++;
+                }
+            }
+            else
+            {
+                is_block_counted = false;
+            }
+        }
+
+        ASSERT_EQ(is_frame_ended,
+                  is_frame_ended_in_reference);
+
+        if (is_frame_ended)
+        {
+            const auto& frame          = session.get_completed_frame  ();
+            const auto& expected_frame = reference.get_completed_frame();
+
+            n_frames++;
+
+            EXPECT_EQ(frame.first_call_index,
+                      expected_frame.first_call_index);
+            EXPECT_EQ(frame.shape_key,
+                      expected_frame.shape_key);
+            ASSERT_EQ(frame.draw_instance_vec.size(),
+                      expected_frame.draw_instance_vec.size() );
+
+            for (size_t n_draw = 0;
+                        n_draw < frame.draw_instance_vec.size();
+                      ++n_draw)
+            {
+                const auto& draw          = frame.draw_instance_vec.at         (n_draw);
+                const auto& expected_draw = expected_frame.draw_instance_vec.at(n_draw);
+
+                EXPECT_EQ(draw.call_index,
+                          expected_draw.call_index);
+                EXPECT_EQ(draw.cover_key,
+                          expected_draw.cover_key);
+                EXPECT_EQ(draw.first_call_index,
+                          expected_draw.first_call_index);
+                EXPECT_EQ(draw.structure_key,
+                          expected_draw.structure_key);
+            }
+        }
+    }
+
+    /* The two blocks of the first frame, and not the one of the list. */
+    EXPECT_EQ(n_counted_blocks,
+              2u);
+    EXPECT_EQ(n_frames,
+              2u);
+
+    const auto summary          = session.get_summary  ();
+    const auto expected_summary = reference.get_summary();
+
+    EXPECT_EQ(summary.first_timestamp_qpc,
+              expected_summary.first_timestamp_qpc);
+    EXPECT_EQ(summary.last_timestamp_qpc,
+              expected_summary.last_timestamp_qpc);
+    EXPECT_EQ(summary.n_calls,
+              expected_summary.n_calls);
+    EXPECT_EQ(summary.n_calls_by_group_map,
+              expected_summary.n_calls_by_group_map);
+}
+
+TEST_F(GLCallsWithoutCallbacks, TheVerticesOfABlockAreNotCountedWhenTheirPositionsAreKept)
+{
+    constexpr uint32_t TRIANGLES = 0x4;
+
+    Analysis::APIDumpAnalysis::Frontends::AnalysisSession session(true); /* in_keeps_history */
+
+    start          (640,
+                    480);
+    m_builder.begin(TRIANGLES);
+
+    for (const auto& call : *m_builder.get_workload().dumped_api_call_vec_ptr)
+    {
+        session.process_call(call,
+                             m_builder.get_workload() );
+
+        EXPECT_FALSE(session.can_count_block_vertices(call.thread_id) );
+    }
 }
 
 TEST(LiveCallAnalyzerPredicates, VertexCallsAreAnalysedBeforeTheyAreMadeAndNothingElseIs)

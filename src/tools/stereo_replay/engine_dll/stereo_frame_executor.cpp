@@ -14,9 +14,11 @@
 #include "frame_runner.h"
 #include "i_eye_executor.h"
 #include "stereo_frame_executor.h"
+#include "stereo_gl_call_executor.h"
 #include "common/argument_reader.h"
 #include "stereo/core/call_draw_class_combiner.h"
 #include "stereo/core/origin_depth_rules.h"
+#include "stereo/OpenGL/gl_recorded_call_player.h"
 #include <algorithm>
 
 Stereo::Replay::EngineDLL::StereoFrameExecutor::StereoFrameExecutor()
@@ -27,6 +29,7 @@ Stereo::Replay::EngineDLL::StereoFrameExecutor::StereoFrameExecutor()
      m_frame_depth_strength      (0.0f),
      m_frame_eye_separation      (0.0f),
      m_frame_mode                (FrameExecution::DIRECT),
+     m_gl_executor_ptr           (nullptr),
      m_has_block_projection      (false),
      m_host_ptr                  (nullptr),
      m_hurry_ptr                 (nullptr),
@@ -41,6 +44,23 @@ Stereo::Replay::EngineDLL::StereoFrameExecutor::StereoFrameExecutor()
 Stereo::Replay::EngineDLL::StereoFrameExecutor::~StereoFrameExecutor()
 {
     /* Stub */
+}
+
+void Stereo::Replay::EngineDLL::StereoFrameExecutor::analyze_call(const Capture::APIDumpLoader::DumpedAPICall& in_call)
+{
+    /* The analysis follows every call, whether or not the frame is rewritten, since what it tracks depends on all of them. */
+    if (m_session_ptr != nullptr)
+    {
+        m_session_ptr->process_call(in_call,
+                                    m_host_ptr->get_segment() );
+
+        const bool is_boundary = Capture::APIDumpLoader::is_frame_boundary(in_call);
+
+        if (is_boundary)
+        {
+            m_boundary_timestamp_qpc = in_call.timestamp_qpc;
+        }
+    }
 }
 
 bool Stereo::Replay::EngineDLL::StereoFrameExecutor::begin_draw(const Capture::APIDumpLoader::DumpedAPICall&     in_call,
@@ -325,15 +345,11 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::capture_execution(const uin
 bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(const uint32_t& in_n_frame,
                                                                             bool*           out_has_workload_ended_ptr)
 {
-    FrameBuffer& buffer       = m_frame_buffer;
     bool         has_boundary = false;
     bool         is_rewritten = false;
     bool         result       = true;
     bool         skips        = false;
     bool         uses_history = false;
-
-    /* Empty the buffer of the previous frame. */
-    buffer.clear();
 
     /* In the VARIANTS mode, the frames before the last one are played as in the TWICE mode, so that the back buffers the eyes carry
      * over are correct.
@@ -351,24 +367,8 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
      */
     m_frame_eye_separation = m_eye_separation;
 
-    *out_has_workload_ended_ptr = false;
-
-    while (has_boundary == false)
-    {
-        const Capture::APIDumpLoader::DumpedAPICall* call_ptr = nullptr;
-
-        if (read_next_call(&call_ptr) == false)
-        {
-            *out_has_workload_ended_ptr = true;
-
-            break;
-        }
-
-        buffer.add_call(*call_ptr,
-                        m_host_ptr->get_chunk_source() );
-
-        has_boundary = Capture::APIDumpLoader::is_frame_boundary(*call_ptr);
-    }
+    has_boundary                = read_frame();
+    *out_has_workload_ended_ptr = (has_boundary == false);
 
     /* Classify the frame by the shape the analysis found. */
     if (has_boundary                     &&
@@ -500,9 +500,9 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
 
     if (result)
     {
-        const auto& buffered_call_vec = buffer.get_call_vec();
+        const auto& item_vec = m_frame_buffer.get_item_vec();
 
-        has_buffered_calls = (buffered_call_vec.empty() == false);
+        has_buffered_calls = (item_vec.empty() == false);
     }
 
     if (has_buffered_calls)
@@ -565,6 +565,19 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
             return is_ok;
         };
 
+        const auto execute_span_func = [this, is_rewritten](const Stereo::OpenGL::RecordedCall* in_calls_ptr,
+                                                            const size_t&                       in_n_calls,
+                                                            const size_t&                       in_n_first_call,
+                                                            const uint32_t&                     in_n_execution)
+        {
+            (void) in_n_execution;
+
+            return execute_vertex_span(in_calls_ptr,
+                                       in_n_calls,
+                                       in_n_first_call,
+                                       is_rewritten);
+        };
+
         const auto capture_execution_func = [this, in_n_frame, is_rewritten, uses_history](const uint32_t& in_n_execution)
         {
             /* The depth of a frame is that of one of its executions, the first. */
@@ -579,15 +592,21 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
                                      uses_history);
         };
 
-        result = FrameRunner::run(buffer,
+        const auto&            executor_ptr_vec = m_host_ptr->get_call_executor_ptr_vec();
+        FrameRunner::Functions functions;
+
+        functions.begin_func        = begin_execution_func;
+        functions.capture_func      = capture_execution_func;
+        functions.execute_func      = execute_call_func;
+        functions.execute_span_func = execute_span_func;
+        functions.get_executor_func = get_call_executor_func;
+
+        result = FrameRunner::run(m_frame_buffer,
                                   has_boundary,
                                   skips,
                                   run_options,
-                                  m_host_ptr->get_call_executor_ptr_vec(),
-                                  begin_execution_func,
-                                  get_call_executor_func,
-                                  execute_call_func,
-                                  capture_execution_func);
+                                  executor_ptr_vec,
+                                  functions);
     }
 
     return result;
@@ -964,6 +983,48 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
         {
             result = m_host_ptr->execute_call(in_call,
                                               in_chunk_source);
+        }
+    }
+
+    return result;
+}
+
+bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_vertex_span(const Stereo::OpenGL::RecordedCall* in_calls_ptr,
+                                                                         const size_t&                       in_n_calls,
+                                                                         const size_t&                       in_n_first_call,
+                                                                         const bool&                         in_is_rewritten)
+{
+    bool is_skipped = false;
+    bool result     = true;
+
+    if (in_is_rewritten)
+    {
+        const uint64_t first_call_index = m_session_ptr->get_completed_frame().first_call_index + in_n_first_call;
+        const uint64_t last_call_index  = first_call_index + in_n_calls - 1;
+        const bool     is_last_skipped  = is_call_skipped(last_call_index);
+
+        is_skipped = is_call_skipped(first_call_index);
+
+        /* What is left out starts with the first call of a draw or after its last one, and the calls of a span are neither. */
+        AI_ASSERT_ALWAYS(is_skipped == is_last_skipped,
+                         "A part of a vertex span belongs to a draw that is left out");
+    }
+
+    if (is_skipped == false)
+    {
+        std::string error;
+
+        result = m_gl_executor_ptr->execute_vertex_span(in_calls_ptr,
+                                                        in_n_calls,
+                                                       &error);
+
+        if (result)
+        {
+            m_host_ptr->on_calls_executed(static_cast<uint32_t>(in_n_calls) );
+        }
+        else
+        {
+            m_host_ptr->fail(error);
         }
     }
 
@@ -1793,23 +1854,84 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::read_modelview(std::array<f
     return result;
 }
 
+bool Stereo::Replay::EngineDLL::StereoFrameExecutor::read_frame()
+{
+    bool has_boundary = false;
+    bool has_ended    = false;
+
+    m_gl_executor_ptr = nullptr;
+
+    if (m_session_ptr                         != nullptr &&
+        m_host_ptr->are_vertex_calls_needed() == false)
+    {
+        m_gl_executor_ptr = dynamic_cast<StereoGLCallExecutor*>(m_host_ptr->get_call_executor_ptr(Capture::APIDumpLoader::APIGroup::GL) );
+    }
+
+    m_frame_buffer.clear      ();
+    m_vertex_span_reader.close();
+
+    while (has_boundary == false &&
+           has_ended    == false)
+    {
+        const Capture::APIDumpLoader::DumpedAPICall* call_ptr = nullptr;
+
+        if (m_host_ptr->read_next_call(&call_ptr) == false)
+        {
+            has_ended = true;
+        }
+        else
+        {
+            const auto&                  chunk_source = m_host_ptr->get_chunk_source();
+            const auto&                  call         = *call_ptr;
+            Stereo::OpenGL::RecordedCall vertex_call;
+
+            /* The reader opens no block unless spans are read. */
+            const bool is_in_span = m_vertex_span_reader.read(call,
+                                                              chunk_source,
+                                                             &vertex_call);
+
+            if (is_in_span)
+            {
+                const bool is_vertex = Stereo::OpenGL::GLRecordedCallPlayer::is_vertex(vertex_call.kind);
+
+                m_session_ptr->process_block_call(call.thread_id,
+                                                  is_vertex,
+                                                  call.timestamp_qpc);
+                m_frame_buffer.add_vertex_call   (vertex_call);
+            }
+            else
+            {
+                bool opens_block = false;
+
+                analyze_call(call);
+
+                m_frame_buffer.add_call(call,
+                                        chunk_source);
+
+                if (m_gl_executor_ptr != nullptr                               &&
+                    call.func         == APIInterceptor::APIFUNCTION_GL_GLBEGIN)
+                {
+                    opens_block = m_session_ptr->can_count_block_vertices(call.thread_id);
+                }
+
+                m_vertex_span_reader.on_call(call,
+                                             opens_block);
+
+                has_boundary = Capture::APIDumpLoader::is_frame_boundary(call);
+            }
+        }
+    }
+
+    return has_boundary;
+}
+
 bool Stereo::Replay::EngineDLL::StereoFrameExecutor::read_next_call(const Capture::APIDumpLoader::DumpedAPICall** out_call_ptr_ptr)
 {
     const bool result = m_host_ptr->read_next_call(out_call_ptr_ptr);
 
-    /* The analysis follows every call, whether or not the frame is rewritten, since what it tracks depends on all of them. */
-    if (result                   &&
-        m_session_ptr != nullptr)
+    if (result)
     {
-        m_session_ptr->process_call(**out_call_ptr_ptr,
-                                    m_host_ptr->get_segment() );
-
-        const bool is_boundary = Capture::APIDumpLoader::is_frame_boundary(**out_call_ptr_ptr);
-
-        if (is_boundary)
-        {
-            m_boundary_timestamp_qpc = (*out_call_ptr_ptr)->timestamp_qpc;
-        }
+        analyze_call(**out_call_ptr_ptr);
     }
 
     return result;

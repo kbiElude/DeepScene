@@ -33,6 +33,7 @@
       <li><a href="#two-eyes-decision">Deciding a draw</a></li>
       <li><a href="#two-eyes-state">Putting the state back</a></li>
       <li><a href="#two-eyes-gl">OpenGL: what is made once, what twice</a></li>
+      <li><a href="#two-eyes-spans">OpenGL: vertex spans</a></li>
       <li><a href="#two-eyes-anchor">OpenGL: the camera</a></li>
       <li><a href="#two-eyes-textures">OpenGL: the textures</a></li>
       <li><a href="#two-eyes-other">Pushed draws and vertices in pixels</a></li>
@@ -173,6 +174,16 @@
   <li>the matrices, which the stacks do not hold: the model-view and the projection matrix, and the texture matrix of each unit, as numbers.</li>
 </ul>
 <p>What the objects hold is not put back. A frame executed twice comes out as the same frame executed once (<code>--ways</code> checks it).</p>
+
+<h3 id="two-eyes-spans">OpenGL: vertex spans</h3>
+<p>An application that draws with <code>glBegin</code> and <code>glEnd</code> can make tens of thousands of calls a frame that each give one vertex, or a color, a normal or a texture coordinate. Copying, looking up and deciding each of them costs far more than the driver needs to take it. The replay therefore keeps the calls of a block that follow each other as one <em>vertex span</em>: only the numbers, which <code>GLRecordedCallPlayer</code> gives to the driver in the same order for each eye.</p>
+<table>
+<tr><th>What</th><th>How</th></tr>
+<tr><td>In a span</td><td><code>glVertex2f</code>, <code>glVertex3f</code>, <code>glColor3f</code>, <code>glColor4f</code>, <code>glNormal3f</code>, <code>glTexCoord2f</code> and their <code>v</code> forms, between a <code>glBegin</code> and its <code>glEnd</code> on one thread (<code>VertexSpanReader</code>).</td></tr>
+<tr><td>Not in a span</td><td>Every other call, <code>glBegin</code> and <code>glEnd</code> included: what the eyes need is done at those two. Another call inside a block ends the span, and the next vertex starts a new one.</td></tr>
+<tr><td>The analysis</td><td>Is told of each call and whether it is a vertex, not what it holds (<code>AnalysisSession::process_block_call()</code>). The calls keep their numbers.</td></tr>
+<tr><td>When none are made</td><td>Without a recipe; while a display list is made, which keeps its calls; and while an interceptor wants to see every call (<code>ICallInterceptor::needs_vertex_calls()</code>), such as the profiler of the inspector. The calls are then played one by one, with the same picture.</td></tr>
+</table>
 
 <h3 id="two-eyes-anchor">OpenGL: the camera</h3>
 <p>A recipe with a <code>view_anchor_shift</code> (see <a href="recipes.html#format-opengl">Recipes</a>) gives the eyes parallax without a rule for a matrix: GL has none to rewrite, for the camera is built by calls on the model-view matrix.</p>

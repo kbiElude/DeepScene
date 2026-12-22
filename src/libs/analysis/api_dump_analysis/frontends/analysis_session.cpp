@@ -69,6 +69,30 @@ void Analysis::APIDumpAnalysis::Frontends::AnalysisSession::add_block_vertices(c
                                          in_n_vertices);
 }
 
+void Analysis::APIDumpAnalysis::Frontends::AnalysisSession::begin_call(const Capture::APIDumpLoader::APIGroup& in_group,
+                                                                       const uint64_t&                         in_timestamp_qpc)
+{
+    if (m_summary.n_calls == 0)
+    {
+        m_summary.first_timestamp_qpc = in_timestamp_qpc;
+    }
+
+    m_summary.last_timestamp_qpc = in_timestamp_qpc;
+
+    m_n_calls_by_group_array.at(static_cast<size_t>(in_group) )++;
+
+    m_builder.begin_call(m_summary.n_calls,
+                         in_timestamp_qpc);
+
+    m_n_calls_since_frame++;
+    m_summary.n_calls++;
+}
+
+bool Analysis::APIDumpAnalysis::Frontends::AnalysisSession::can_count_block_vertices(const uint32_t& in_thread_id)
+{
+    return m_opengl_frontend.can_count_block_vertices(in_thread_id);
+}
+
 const std::vector<Analysis::APIDumpAnalysis::DrawKeys>& Analysis::APIDumpAnalysis::Frontends::AnalysisSession::get_call_draw_key_vec() const
 {
     return m_builder.get_call_draw_key_vec();
@@ -209,6 +233,20 @@ bool Analysis::APIDumpAnalysis::Frontends::AnalysisSession::has_reached_frame_li
             n_frames     >= m_max_frames);
 }
 
+void Analysis::APIDumpAnalysis::Frontends::AnalysisSession::process_block_call(const uint32_t& in_thread_id,
+                                                                               const bool&     in_is_vertex,
+                                                                               const uint64_t& in_timestamp_qpc)
+{
+    begin_call(Capture::APIDumpLoader::APIGroup::GL,
+               in_timestamp_qpc);
+
+    if (in_is_vertex)
+    {
+        m_opengl_frontend.add_block_vertices(in_thread_id,
+                                             1); /* in_n_vertices */
+    }
+}
+
 bool Analysis::APIDumpAnalysis::Frontends::AnalysisSession::process_call(const Capture::APIDumpLoader::DumpedAPICall& in_call,
                                                                          const Capture::APIDumpLoader::Workload&      in_segment)
 {
@@ -217,17 +255,8 @@ bool Analysis::APIDumpAnalysis::Frontends::AnalysisSession::process_call(const C
     bool          is_frame_ended = false;
     const auto    n_frames       = m_builder.get_n_frames();
 
-    if (m_summary.n_calls == 0)
-    {
-        m_summary.first_timestamp_qpc = in_call.timestamp_qpc;
-    }
-
-    m_summary.last_timestamp_qpc = in_call.timestamp_qpc;
-
-    m_n_calls_by_group_array.at(static_cast<size_t>(group) )++;
-
-    m_builder.begin_call(m_summary.n_calls,
-                         in_call.timestamp_qpc);
+    begin_call(group,
+               in_call.timestamp_qpc);
 
     /* SwapBuffers belongs to GDI32 and ends a frame of an OpenGL application; the calls that make its window say how big the window is. */
     if (frontend_ptr == nullptr)
@@ -248,9 +277,6 @@ bool Analysis::APIDumpAnalysis::Frontends::AnalysisSession::process_call(const C
     {
         m_summary.n_calls_ignored++;
     }
-
-    m_summary.n_calls++;
-    m_n_calls_since_frame++;
 
     is_frame_ended = (m_builder.get_n_frames() != n_frames);
 

@@ -25,6 +25,9 @@ namespace Stereo
                 /* The APIs that have a call that presents (see is_frame_boundary()): Direct3D, and GDI32 for OpenGL. */
                 std::vector<Capture::APIDumpLoader::APIGroup> get_api_groups() const override;
 
+                /* Only a call that presents is left out. */
+                bool needs_vertex_calls() const override;
+
                 void on_call_replayed   (const Capture::APIDumpLoader::DumpedAPICall& in_call,
                                          const uint32_t&                              in_n_frame,
                                          const bool&                                  in_was_executed) override;

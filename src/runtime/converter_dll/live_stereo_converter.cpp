@@ -10,6 +10,7 @@
 #include "stereo/session/session_environment.h"
 #include "live_stereo_converter.h"
 #include "stereo/core/call_draw_class_combiner.h"
+#include "stereo/OpenGL/gl_recorded_call_player.h"
 #include "environment_variable_reader.h"
 #include "own_call_scope.h"
 #include "scoped_tick_adder.h"
@@ -86,14 +87,14 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
             /* A block that is recorded needs only the renderer to see its calls. The analysis is not given the vertex calls that the recorder holds: it is given how many
              * there were when the block ends (see on_pre()).
              */
-            RecordedCallLayout layout;
+            Stereo::OpenGL::RecordedCallLayout layout;
 
             const bool is_attribute = LiveCallAnalyzer::is_attribute_call(function);
-            const bool is_recorded  = (records_immediate_mode_blocks                      &&
-                                       (is_attribute                                       ||
-                                        (GLBlockRecorder::find_layout(function,
-                                                                     &layout)              &&
-                                         GLBlockRecorder::is_vertex(layout.kind) ) ) );
+            const bool is_recorded  = (records_immediate_mode_blocks                                               &&
+                                       (is_attribute                                                                ||
+                                        (Stereo::OpenGL::GLRecordedCallPlayer::find_layout(function,
+                                                                                          &layout)                  &&
+                                         Stereo::OpenGL::GLRecordedCallPlayer::is_vertex  (layout.kind) ) ) );
             const bool is_unneeded  = (is_picture_dropped_by_any_call == false &&
                                        is_attribute                            &&
                                        records_immediate_mode_blocks == false);

@@ -16,17 +16,6 @@ namespace Stereo
 {
     namespace ConverterDLL
     {
-        /* What a call that is recorded sets for the vertices of a block (see GLBlockRecorder). */
-        enum class RecordedCallKind
-        {
-            COLOR3,
-            COLOR4,
-            NORMAL3,
-            TEXCOORD2,
-            VERTEX2,
-            VERTEX3
-        };
-
         /* The channels of the color buffer of the window of an OpenGL application, as the pixel format of its device context reports them (see GLColorTargetFormats). */
         struct GLColorLayout
         {
@@ -76,21 +65,6 @@ namespace Stereo
         {
             bool     is_call = false; /* true: value is a list that is called; false: value is a texture that is bound */
             uint32_t value   = 0;
-        };
-
-        /* A call between glBegin and glEnd, kept to be made again for each eye. */
-        struct RecordedCall
-        {
-            RecordedCallKind     kind           = RecordedCallKind::COLOR3;
-            std::array<float, 4> value_fp32vec4 = {};
-        };
-
-        /* What a function that can be recorded sets: the kind, how many numbers, and whether it gives them in memory (the functions that end in v). */
-        struct RecordedCallLayout
-        {
-            bool             is_vector = false;
-            RecordedCallKind kind      = RecordedCallKind::COLOR3;
-            uint32_t         n_values  = 0;
         };
 
         /* A glReadPixels call of the application that reads one pixel of the colors, in bytes, into the application's own memory. It is the only read that the converter makes itself (see GLResolutionScaler). */

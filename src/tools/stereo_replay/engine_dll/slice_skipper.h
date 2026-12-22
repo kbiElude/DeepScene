@@ -60,6 +60,11 @@ namespace Stereo
                  */
                 static bool is_content_call(const APIInterceptor::APIFunction& in_function);
 
+                /* The vertex calls of a frame that is not dead are all made. In a display list that is being made they matter, but there they are never made in runs
+                 * (see VertexSpanReader).
+                 */
+                bool needs_vertex_calls() const override;
+
                 void on_call_replayed(const Capture::APIDumpLoader::DumpedAPICall& in_call,
                                       const uint32_t&                              in_n_frame,
                                       const bool&                                  in_was_executed) override;

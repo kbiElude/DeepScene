@@ -14,6 +14,7 @@
 #include "hurried_frame_selector.h"
 #include "frame_rewriter.h"
 #include "slice_skipper.h"
+#include "vertex_span_reader.h"
 #include <array>
 #include <atomic>
 #include <map>
@@ -41,6 +42,8 @@ namespace Stereo
     {
         namespace EngineDLL
         {
+            class StereoGLCallExecutor;
+
             /* Plays frames per eye as the recipe says: known frames are buffered and executed once or twice (matrix calls replaced,
              * screen-space draws shifted), others as read. The back buffer goes to the image sink and is kept per eye if frames carry it over.
              */
@@ -84,6 +87,9 @@ namespace Stereo
                     std::array<EyeSnapshot, 2> snapshot_array; /* left, right */
                 };
 
+                /* Gives a call that was read to the analysis. */
+                void analyze_call          (const Capture::APIDumpLoader::DumpedAPICall& in_call);
+
                 /* Does what the draws of a call need before its first call: the push, and for a draw that the eyes are not to move (attached to
                  * the camera, a protruding part, held at a fixed depth) the shift of the camera is taken off. in_n_last_draw is the last draw of the
                  * call. False if that cannot be done.
@@ -115,6 +121,14 @@ namespace Stereo
                                             const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source,
                                             const size_t&                                  in_n_call,
                                             const uint32_t&                                in_n_execution);
+
+                /* Makes the calls of a vertex span, unless the frame is rewritten and they belong to a draw that is left out. in_n_first_call: the position in the frame of
+                 * the first of them.
+                 */
+                bool execute_vertex_span   (const Stereo::OpenGL::RecordedCall* in_calls_ptr,
+                                            const size_t&                       in_n_calls,
+                                            const size_t&                       in_n_first_call,
+                                            const bool&                         in_is_rewritten);
 
                 /* Executes the call that begins the camera of the affected draws, loading it with the eye shift (see ViewAnchorShift). */
                 bool execute_view_anchor_call(const Capture::APIDumpLoader::DumpedAPICall&   in_call,
@@ -195,6 +209,10 @@ namespace Stereo
                                        std::string*                                     out_error_ptr);
                 bool read_back_buffer (std::vector<uint8_t>*                            out_pixel_u8_vec_ptr,
                                        FrameImage*                                      out_image_ptr);
+                /* Reads the calls of a frame into the buffer, and gives them to the analysis. The vertices of the OpenGL blocks are read as spans (see FrameItem) if there is an
+                 * analysis, which knows whether a display list is being made, and no interceptor needs to see them. False if the workload ends before the frame does.
+                 */
+                bool read_frame       ();
                 bool read_next_call   (const Capture::APIDumpLoader::DumpedAPICall**    out_call_ptr_ptr);
                 /* What a call does to the pass whose depth is measured: a clear of the depth ends it, and a block begins. */
                 void read_pass_state  (const Capture::APIDumpLoader::DumpedAPICall&     in_call);
@@ -236,6 +254,7 @@ namespace Stereo
                 float                                                                  m_frame_depth_strength; /* strength of the current frame */
                 float                                                                  m_frame_eye_separation; /* separation of the current frame */
                 FrameExecution                                                         m_frame_mode; /* current frame; with VARIANTS: VARIANTS for the last frame, TWICE before it */
+                StereoGLCallExecutor*                                                  m_gl_executor_ptr; /* current frame; null: the vertices are not read as spans */
                 bool                                                                   m_has_block_projection;
                 ::Replay::ReplayEngineDLL::IFrameHost*                                 m_host_ptr; /* current frame */
                 const HurriedFrameSelector*                                            m_hurry_ptr;
@@ -254,6 +273,7 @@ namespace Stereo
                 std::set<uint64_t>                                                     m_unflattened_draw_call_set; /* current frame: calls of cover-key-pushed draws that keep the rules (shared camera with affected draws) */
                 std::set<uint64_t>                                                     m_view_anchor_call_index_set; /* current frame: calls that begin the affected draws' camera */
                 const FrameVariant*                                                    m_variant_ptr; /* current execution in VARIANTS mode; null otherwise */
+                VertexSpanReader                                                       m_vertex_span_reader; /* current frame */
             };
         }
     }

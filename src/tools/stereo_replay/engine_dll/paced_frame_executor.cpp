@@ -29,6 +29,11 @@ namespace Stereo
                     /* Stub */
                 }
 
+                bool are_vertex_calls_needed() const override
+                {
+                    return m_host_ptr->are_vertex_calls_needed();
+                }
+
                 bool execute_call(const Capture::APIDumpLoader::DumpedAPICall&   in_call,
                                   const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source) override
                 {
@@ -64,6 +69,11 @@ namespace Stereo
                 const Capture::APIDumpLoader::Workload& get_segment() const override
                 {
                     return m_host_ptr->get_segment();
+                }
+
+                void on_calls_executed(const uint32_t& in_n_calls) override
+                {
+                    m_host_ptr->on_calls_executed(in_n_calls);
                 }
 
                 bool read_next_call(const Capture::APIDumpLoader::DumpedAPICall** out_call_ptr_ptr) override

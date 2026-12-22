@@ -11,10 +11,7 @@ bool Stereo::Replay::EngineDLL::FrameRunner::run(const FrameBuffer&             
                                                  const bool&                                                   in_skips_repeated_calls,
                                                  const FrameExecutionOptions&                                  in_options,
                                                  const std::vector<::Replay::ReplayEngineDLL::ICallExecutor*>& in_executor_ptr_vec,
-                                                 const BeginFunc&                                              in_begin_func,
-                                                 const GetExecutorFunc&                                        in_get_executor_func,
-                                                 const ExecuteFunc&                                            in_execute_func,
-                                                 const CaptureFunc&                                            in_capture_func)
+                                                 const Functions&                                              in_functions)
 {
     std::vector<::Replay::ReplayEngineDLL::ExecutionClass> class_vec;
 
@@ -23,19 +20,28 @@ bool Stereo::Replay::EngineDLL::FrameRunner::run(const FrameBuffer&             
                                    in_skips_repeated_calls == false                  &&
                                    (in_options.mode        == FrameExecution::TWICE  ||
                                     in_options.mode        == FrameExecution::VARIANTS) );
-    const size_t   n_calls      = in_buffer.get_call_vec().size();
+    const size_t   n_items      = in_buffer.get_item_vec().size();
     const uint32_t n_executions = (is_repeated) ? ( (in_options.mode == FrameExecution::TWICE) ? 2
                                                                                                 : std::max<uint32_t>(1,
                                                                                                                      static_cast<uint32_t>(in_options.variant_vec.size() ) ) )
                                                 : 1;
     bool           result       = false;
 
-    /* The execution class of a call is the same in every execution, so it is looked up once. */
-    class_vec.reserve(n_calls);
+    /* The execution class of a call is the same in every execution, so it is looked up once. The calls of a vertex span draw. */
+    class_vec.reserve(n_items);
 
-    for (const auto& call : in_buffer.get_call_vec() )
+    for (const auto& item : in_buffer.get_item_vec() )
     {
-        class_vec.push_back(in_get_executor_func(call)->get_execution_class(call) );
+        auto execution_class = ::Replay::ReplayEngineDLL::ExecutionClass::EVERY_TIME;
+
+        if (item.is_vertex_span == false)
+        {
+            const auto& call = in_buffer.get_call_vec().at(item.index);
+
+            execution_class = in_functions.get_executor_func(call)->get_execution_class(call);
+        }
+
+        class_vec.push_back(execution_class);
     }
 
     if (is_repeated                &&
@@ -51,7 +57,7 @@ bool Stereo::Replay::EngineDLL::FrameRunner::run(const FrameBuffer&             
                   n_execution < n_executions;
                 ++n_execution)
     {
-        if (in_begin_func(n_execution) == false)
+        if (in_functions.begin_func(n_execution) == false)
         {
             goto end;
         }
@@ -76,14 +82,14 @@ bool Stereo::Replay::EngineDLL::FrameRunner::run(const FrameBuffer&             
             }
         }
 
-        for (size_t n_call = 0;
-                    n_call < n_calls;
-                  ++n_call)
+        for (size_t n_item = 0;
+                    n_item < n_items;
+                  ++n_item)
         {
-            const auto& call           = in_buffer.get_call_vec().at(n_call);
-            bool        should_execute = false;
+            const FrameItem& item           = in_buffer.get_item_vec().at(n_item);
+            bool             should_execute = false;
 
-            switch (class_vec.at(n_call) )
+            switch (class_vec.at(n_item) )
             {
                 case ::Replay::ReplayEngineDLL::ExecutionClass::EVERY_TIME:
                 {
@@ -111,7 +117,7 @@ bool Stereo::Replay::EngineDLL::FrameRunner::run(const FrameBuffer&             
 
                 default:
                 {
-                    AI_FAIL_UNSUPPORTED(class_vec.at(n_call) );
+                    AI_FAIL_UNSUPPORTED(class_vec.at(n_item) );
 
                     break;
                 }
@@ -119,10 +125,28 @@ bool Stereo::Replay::EngineDLL::FrameRunner::run(const FrameBuffer&             
 
             if (should_execute)
             {
-                if (in_execute_func(call,
-                                    in_buffer,
-                                    n_call,
-                                    n_execution) == false)
+                bool is_executed = false;
+
+                if (item.is_vertex_span)
+                {
+                    const auto& first_call = in_buffer.get_recorded_call_vec().at(item.index);
+
+                    is_executed = in_functions.execute_span_func(&first_call,
+                                                                 item.n_calls,
+                                                                 item.n_first_call,
+                                                                 n_execution);
+                }
+                else
+                {
+                    const auto& call = in_buffer.get_call_vec().at(item.index);
+
+                    is_executed = in_functions.execute_func(call,
+                                                            in_buffer,
+                                                            item.n_first_call,
+                                                            n_execution);
+                }
+
+                if (is_executed == false)
                 {
                     goto end;
                 }
@@ -131,7 +155,7 @@ bool Stereo::Replay::EngineDLL::FrameRunner::run(const FrameBuffer&             
 
         if (in_is_complete)
         {
-            if (in_capture_func(n_execution) == false)
+            if (in_functions.capture_func(n_execution) == false)
             {
                 goto end;
             }
@@ -140,18 +164,19 @@ bool Stereo::Replay::EngineDLL::FrameRunner::run(const FrameBuffer&             
 
     if (in_is_complete)
     {
-        for (size_t n_call = 0;
-                    n_call < n_calls;
-                  ++n_call)
+        for (size_t n_item = 0;
+                    n_item < n_items;
+                  ++n_item)
         {
-            const auto& call = in_buffer.get_call_vec().at(n_call);
-
-            if (class_vec.at(n_call) == ::Replay::ReplayEngineDLL::ExecutionClass::AFTER_ALL)
+            if (class_vec.at(n_item) == ::Replay::ReplayEngineDLL::ExecutionClass::AFTER_ALL)
             {
-                if (in_execute_func(call,
-                                    in_buffer,
-                                    n_call,
-                                    n_executions - 1) == false)
+                const FrameItem& item = in_buffer.get_item_vec().at(n_item);
+                const auto&      call = in_buffer.get_call_vec().at(item.index);
+
+                if (in_functions.execute_func(call,
+                                              in_buffer,
+                                              item.n_first_call,
+                                              n_executions - 1) == false)
                 {
                     goto end;
                 }

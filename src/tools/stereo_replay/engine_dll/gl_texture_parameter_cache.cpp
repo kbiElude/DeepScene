@@ -30,6 +30,11 @@ uint64_t Stereo::Replay::EngineDLL::GLTextureParameterCache::get_n_skipped_calls
     return m_n_skipped_calls;
 }
 
+bool Stereo::Replay::EngineDLL::GLTextureParameterCache::needs_vertex_calls() const
+{
+    return false;
+}
+
 void Stereo::Replay::EngineDLL::GLTextureParameterCache::on_call_replayed(const Capture::APIDumpLoader::DumpedAPICall& in_call,
                                                                           const uint32_t&                              in_n_frame,
                                                                           const bool&                                  in_was_executed)
