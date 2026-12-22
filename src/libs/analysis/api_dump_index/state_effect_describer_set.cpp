@@ -13,6 +13,7 @@ Analysis::APIDumpIndex::StateEffectDescriberSet::StateEffectDescriberSet()
 {
     m_describer_ptr_vec.emplace_back(new VerbatimStateEffectDescriber(Capture::APIDumpLoader::APIGroup::D3D7) );
     m_describer_ptr_vec.emplace_back(new VerbatimStateEffectDescriber(Capture::APIDumpLoader::APIGroup::D3D8) );
+    m_describer_ptr_vec.emplace_back(new VerbatimStateEffectDescriber(Capture::APIDumpLoader::APIGroup::D3D9) );
     m_describer_ptr_vec.emplace_back(new WindowSystemStateEffectDescriber(Capture::APIDumpLoader::APIGroup::GDI32) );
     m_describer_ptr_vec.emplace_back(new GLStateEffectDescriber() );
     m_describer_ptr_vec.emplace_back(new WindowSystemStateEffectDescriber(Capture::APIDumpLoader::APIGroup::USER32) );

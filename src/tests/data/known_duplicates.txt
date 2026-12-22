@@ -4,6 +4,8 @@
 1 deps/APIInterceptor/src/interception/core/D3D7Utils/argument_info.cpp|deps/APIInterceptor/src/interception/core/D3D8Utils/argument_info.cpp
 2 deps/APIInterceptor/src/replay/replay_engine_dll/d3d7_call_executor.h|deps/APIInterceptor/src/replay/replay_engine_dll/d3d_call_executor.h|deps/APIInterceptor/src/replay/replay_engine_dll/gl_call_executor.h
 4 deps/APIInterceptor/src/replay/replay_engine_dll/d3d7_call_executor.h|deps/APIInterceptor/src/replay/replay_engine_dll/gl_call_executor.h
+5 deps/APIInterceptor/src/replay/replay_engine_dll/d3d8_call_executor.h|deps/APIInterceptor/src/replay/replay_engine_dll/d3d9_call_executor.h
+10 deps/APIInterceptor/src/replay/replay_engine_dll/d3d8_replay_api.h|deps/APIInterceptor/src/replay/replay_engine_dll/d3d9_replay_api.h
 3 deps/APIInterceptor/src/replay/replay_engine_dll/d3d_replay_invoker.h|deps/APIInterceptor/src/replay/replay_engine_dll/gl_replay_invoker.h
 22 deps/APIInterceptor/src/replay/replay_player/control_window.cpp|src/libs/utils/ui/imgui_player_window_base.cpp
 14 deps/APIInterceptor/src/replay/replay_player/control_window.cpp|src/tools/stereo_replay/player/control_window.cpp

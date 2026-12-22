@@ -10,8 +10,9 @@ Analysis::APIDumpIndex::VerbatimStateEffectDescriber::VerbatimStateEffectDescrib
     :m_group(in_group)
 {
     AI_ASSERT_ALWAYS(in_group == Capture::APIDumpLoader::APIGroup::D3D7 ||
-                     in_group == Capture::APIDumpLoader::APIGroup::D3D8,
-                     "A verbatim describer is made for Direct3D 7 or 8 only.");
+                     in_group == Capture::APIDumpLoader::APIGroup::D3D8 ||
+                     in_group == Capture::APIDumpLoader::APIGroup::D3D9,
+                     "A verbatim describer is made for Direct3D 7, 8 or 9 only.");
 }
 
 Analysis::APIDumpIndex::StateEffect Analysis::APIDumpIndex::VerbatimStateEffectDescriber::describe(const Capture::APIDumpLoader::DumpedAPICall& in_call)

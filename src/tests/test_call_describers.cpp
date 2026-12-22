@@ -2,7 +2,7 @@
  *
  * This code is licensed under MIT license (see LICENSE.txt for details)
  *
- * Checks of the describers of the calls of OpenGL, Direct3D 7 and Direct3D 8.
+ * Checks of the describers of the calls of OpenGL and of Direct3D 7, 8 and 9.
  */
 #include <gtest/gtest.h>
 #include "analysis/api_dump_index/call_describer_set.h"
@@ -38,6 +38,12 @@ TEST(CallDescribers, DrawsAndClearsAreContentInEveryApi)
               CallClass::CONTENT);
     EXPECT_EQ(CallDescriberSet::get_function_class(APIInterceptor::APIFUNCTION_D3D8_IDIRECT3DTEXTURE8_UNLOCKRECT),
               CallClass::CONTENT);
+    EXPECT_EQ(CallDescriberSet::get_function_class(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_DRAWINDEXEDPRIMITIVE),
+              CallClass::CONTENT);
+    EXPECT_EQ(CallDescriberSet::get_function_class(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_STRETCHRECT),
+              CallClass::CONTENT);
+    EXPECT_EQ(CallDescriberSet::get_function_class(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DVERTEXBUFFER9_UNLOCK),
+              CallClass::CONTENT);
 }
 
 TEST(CallDescribers, StateAndObjectCallsAreStateInEveryApi)
@@ -55,6 +61,10 @@ TEST(CallDescribers, StateAndObjectCallsAreStateInEveryApi)
               CallClass::STATE);
     /* It copies the pixels, but it also creates the surface that later calls use: a dead frame must run it. */
     EXPECT_EQ(CallDescriberSet::get_function_class(APIInterceptor::APIFUNCTION_D3D7_IDIRECTDRAW7_DUPLICATESURFACE),
+              CallClass::STATE);
+    EXPECT_EQ(CallDescriberSet::get_function_class(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_CREATETEXTURE),
+              CallClass::STATE);
+    EXPECT_EQ(CallDescriberSet::get_function_class(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF),
               CallClass::STATE);
     EXPECT_EQ(CallDescriberSet::get_function_class(APIInterceptor::APIFUNCTION_GDI32_SWAPBUFFERS),
               CallClass::STATE);

@@ -5,6 +5,7 @@
 #include "analysis/api_dump_index/call_describer_set.h"
 #include "analysis/api_dump_index/d3d7_call_describer.h"
 #include "analysis/api_dump_index/d3d8_call_describer.h"
+#include "analysis/api_dump_index/d3d9_call_describer.h"
 #include "analysis/api_dump_index/gl_call_describer.h"
 #include "capture/api_dump_loader/api_info.h"
 
@@ -12,6 +13,7 @@ Analysis::APIDumpIndex::CallDescriberSet::CallDescriberSet()
 {
     m_describer_ptr_vec.emplace_back(new D3D7CallDescriber() );
     m_describer_ptr_vec.emplace_back(new D3D8CallDescriber() );
+    m_describer_ptr_vec.emplace_back(new D3D9CallDescriber() );
     m_describer_ptr_vec.emplace_back(new GLCallDescriber() );
 }
 
@@ -50,6 +52,13 @@ Analysis::APIDumpIndex::CallClass Analysis::APIDumpIndex::CallDescriberSet::get_
         case Capture::APIDumpLoader::APIGroup::D3D8:
         {
             result = D3D8CallDescriber::get_function_class(in_function);
+
+            break;
+        }
+
+        case Capture::APIDumpLoader::APIGroup::D3D9:
+        {
+            result = D3D9CallDescriber::get_function_class(in_function);
 
             break;
         }

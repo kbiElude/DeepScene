@@ -15,6 +15,7 @@ std::vector<Capture::APIDumpLoader::APIGroup> Stereo::Replay::EngineDLL::Present
 {
     return std::vector<Capture::APIDumpLoader::APIGroup>({Capture::APIDumpLoader::APIGroup::D3D7,
                                                           Capture::APIDumpLoader::APIGroup::D3D8,
+                                                          Capture::APIDumpLoader::APIGroup::D3D9,
                                                           Capture::APIDumpLoader::APIGroup::GDI32});
 }
 
