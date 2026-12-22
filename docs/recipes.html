@@ -38,6 +38,7 @@
       <li><a href="#format-comfort">Comfort</a></li>
       <li><a href="#format-pixels">Vertices already in pixels</a></li>
       <li><a href="#format-opengl">The camera of an OpenGL program</a></li>
+      <li><a href="#format-shaders">Positions computed in shaders</a></li>
       <li><a href="#format-rules">Rules for matrices</a></li>
       <li><a href="#format-baked">The baked section</a></li>
     </ul>
@@ -173,6 +174,7 @@
 <tr><td><code>fixed_depth_draws</code></td><td>Optional. OpenGL: draws held at one depth in some scenes (<a href="#format-fixed-depth">Draws at a fixed depth</a>).</td></tr>
 <tr><td><code>comfort</code></td><td>Optional. <a href="#format-comfort">Comfort</a>.</td></tr>
 <tr><td><code>screen_parallax</code>, <code>view_anchor_shift</code></td><td>Optional. The eyes of a program without matrices: <a href="#format-pixels">vertices in pixels</a> and <a href="#format-opengl">the camera of an OpenGL program</a>.</td></tr>
+<tr><td><code>shader_edits</code></td><td>Optional. Direct3D 9: how the vertex shaders are changed (<a href="#format-shaders">Positions computed in shaders</a>).</td></tr>
 <tr><td><code>baked</code></td><td>Written by <code>RecipeBake</code> (<a href="#format-baked">below</a>).</td></tr>
 </table>
 
@@ -303,6 +305,47 @@
 <tr><td><code>draws_without_anchor</code></td><td>What to do with a draw that the recipe affects and whose camera no call begins (an interface drawn with an identity projection). <code>"fail"</code> (default) stops the replay and says the keys of the draws, so that the recipe can leave them alone; <code>"leave"</code> plays them as they are.</td></tr>
 </table>
 <p>The section may be empty (<code>{}</code>): it still turns the shift on. The separation is cut to the limit of the scene (<code>scene_max_separation</code>), and the distance of a scene wins over <code>convergence_distance</code>. When a frame has a shape the recipe does not know, the live converter keeps the previous scene's limit and distance, except that a distance above <code>convergence_distance</code> comes down to it, with the natural separation for it: a near scene is not given the separation of a far one. A distance below it is never raised.</p>
+
+<h3 id="format-shaders">Positions computed in shaders</h3>
+<p>A program that computes its positions in vertex shaders has no matrix call to change. The <code>shader_edits</code> section says how the code of each shader is changed, so that the shader itself adds a shift to the position:</p>
+<div class="math">x + a + b * w
+<span class="why">in clip space, before the division by w. With a = b = 0 the shader does what it did before.</span></div>
+<p>The section has every vertex shader that the program draws with. The author works the edits out ahead of time; <code>RecipeLoader</code> reads and checks them, and <code>ShaderBytecodePatcher</code> applies them. The replay and the live converter do not use the section.</p>
+<pre><code>"shader_edits": {
+  "format": "d3d9_bytecode",
+  "eye_shift": { "binding": "vs_float_constant", "register": 255 },
+  "shaders": [
+    { "hash": "0x...", "shift": "always", "note": "the sky",
+      "edits": [
+        { "op": "replace", "at_word": 8, "expect": ["C00F0000"], "words": ["800F000B"],
+          "note": "oPos -&gt; r11" },
+        { "op": "insert", "at_word": 14, "words": ["04000004", "8001000B", "..."],
+          "note": "mad r11.x, r11.w, c255.y, r11.x; ..." }
+      ] }
+  ]
+}</code></pre>
+<table>
+<tr><th>Field</th><th>Meaning</th></tr>
+<tr><td><code>format</code></td><td>The form of the code. <code>d3d9_bytecode</code>: the tokens that <code>IDirect3DDevice9::CreateVertexShader</code> takes.</td></tr>
+<tr><td><code>eye_shift</code></td><td>Where the edited shaders read a (x) and b (y). <code>vs_float_constant</code>: the float constant <code>register</code> (0 to 255), one that no shader of the program uses.</td></tr>
+<tr><td><code>shaders</code></td><td>At least one. A shader can be in the list once.</td></tr>
+</table>
+<p>A shader has these fields:</p>
+<table>
+<tr><th>Field</th><th>Meaning</th></tr>
+<tr><td><code>hash</code></td><td>Names the shader: the hash of its whole code (<code>ShaderBytecodePatcher::compute_code_hash</code>).</td></tr>
+<tr><td><code>shift</code></td><td><code>always</code>: every draw is shifted. <code>by_pass</code>: some are, because the program uses the shader for scenes and for full-screen effects. <code>never</code>: none; such a shader has no edits, and the others have at least one.</td></tr>
+<tr><td><code>edits</code></td><td>The changes, in ascending order of position. Two edits cannot change the same word.</td></tr>
+<tr><td><code>note</code></td><td>Optional text for people.</td></tr>
+</table>
+<p>Code is a list of 32-bit words, written as eight hexadecimal digits each. An edit has these fields:</p>
+<table>
+<tr><th>Field</th><th>Meaning</th></tr>
+<tr><td><code>op</code></td><td><code>insert</code> puts <code>words</code> in front of the word at the position. <code>replace</code> puts them in place of the words in <code>expect</code>; an empty <code>words</code> removes those.</td></tr>
+<tr><td><code>at_word</code></td><td>The position, counted from 0 in the code as the program made it. Other edits do not change it.</td></tr>
+<tr><td><code>expect</code></td><td>Only for <code>replace</code>: the words that must be there. If they are not, the shader is refused.</td></tr>
+<tr><td><code>note</code></td><td>Required: what the words do, because nobody can read that from the numbers.</td></tr>
+</table>
 
 <h3 id="format-rules">Rules for matrices</h3>
 <p>A rule changes a matrix that the program sets. It names the call in the terms of its API: <code>IDirect3DDevice8::SetTransform</code> or <code>IDirect3DDevice7::SetTransform</code> (the table is in <code>recipe_loader.cpp</code>). The example is Direct3D 8; a recipe for another API names that API's calls.</p>

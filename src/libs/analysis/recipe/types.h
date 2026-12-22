@@ -81,6 +81,32 @@ namespace Analysis
             D3D8
         };
 
+        /* Where a shader reads a value that the replay or the converter gives it. Each shader format has its own kinds. */
+        enum class ShaderBindingKind
+        {
+            VS_FLOAT_CONSTANT /* D3D9_BYTECODE: a float constant register of the vertex shader (c0 and up) */
+        };
+
+        enum class ShaderEditKind
+        {
+            INSERT, /* puts words in front of a word */
+            REPLACE /* puts words in place of others */
+        };
+
+        /* The form in which the application gives its shaders to the API. */
+        enum class ShaderFormat
+        {
+            D3D9_BYTECODE /* the tokens that IDirect3DDevice9::CreateVertexShader takes */
+        };
+
+        /* Which draws of an edited shader the eyes see from different places. */
+        enum class ShaderShiftMode
+        {
+            ALWAYS,  /* every draw                             */
+            BY_PASS, /* the recipe says it pass by pass        */
+            NEVER    /* none: the shader is used as it is made */
+        };
+
         /* What to do with a frame whose shape the recipe does not know. */
         enum class UnknownFramePolicy
         {
@@ -321,6 +347,42 @@ namespace Analysis
             uint64_t shape_key      = 0;
         };
 
+        /* See ShaderBindingKind. */
+        struct ShaderBinding
+        {
+            uint32_t          index = 0; /* of the register */
+            ShaderBindingKind kind  = ShaderBindingKind::VS_FLOAT_CONSTANT;
+        };
+
+        /* One change to the code of a shader. Code is a list of 32-bit words, and positions are always those of the code as the application made it. */
+        struct ShaderEdit
+        {
+            std::vector<uint32_t> expected_word_vec;                /* REPLACE only: the words that are replaced; the code must have them there */
+            ShaderEditKind        kind     = ShaderEditKind::INSERT;
+            uint32_t              position = 0;                     /* index of a word                                                          */
+            std::vector<uint32_t> word_vec;                         /* what is put there                                                        */
+        };
+
+        /* A shader of the application, and how it is changed. Uses ShaderEdit. */
+        struct EditedShader
+        {
+            uint64_t                code_hash  = 0;                       /* names the shader (see ShaderBytecodePatcher::compute_code_hash) */
+            std::vector<ShaderEdit> edit_vec;                             /* in ascending order of position, none inside another             */
+            ShaderShiftMode         shift_mode = ShaderShiftMode::ALWAYS;
+        };
+
+        /* The shaders of an application that computes positions in shaders, where no matrix call can be changed. The edits make a shader add a shift to the position
+         * it computes; the shift is given to it through a binding, for each eye. The list has every shader the application draws with.
+         * Uses EditedShader and ShaderBinding.
+         */
+        struct ShaderEditSet
+        {
+            ShaderBinding             eye_shift_binding;
+            ShaderFormat              format     = ShaderFormat::D3D9_BYTECODE;
+            bool                      is_enabled = false;                       /* whether the recipe has the section */
+            std::vector<EditedShader> shader_vec;
+        };
+
         /* Where the eyes converge and how far apart they are in the shift that a camera starts with (see ViewAnchorShift). */
         struct ViewAnchorDepth
         {
@@ -384,6 +446,7 @@ namespace Analysis
             std::vector<SceneConvergence> scene_convergence_vec;
             ScreenParallaxSettings        screen_parallax;                 /* see ScreenParallaxSettings; not enabled unless the recipe has it */
             std::vector<SceneSeparation>  scene_separation_vec;            /* from "baked"; see SceneSeparation           */
+            ShaderEditSet                 shader_edit_set;                 /* see ShaderEditSet; not enabled unless the recipe has it */
             std::vector<uint64_t>         side_reaching_draw_key_vec;      /* from "baked": flat draws that span from the left edge to the right edge: a push widens their viewport */
             DrawSelector                  skipped;                         /* draws which are not played                 */
             std::string                   target_description;              /* of the application; for people             */

@@ -97,6 +97,10 @@ namespace Analysis
                                                  const std::string&            in_path,
                                                  DrawSelector*                 out_selector_ptr,
                                                  std::string*                  out_error_ptr);
+            static bool parse_edited_shader     (const Utils::Json::JsonValue& in_value,
+                                                 const std::string&            in_path,
+                                                 EditedShader*                 out_shader_ptr,
+                                                 std::string*                  out_error_ptr);
             static bool parse_hex_key           (const Utils::Json::JsonValue& in_value,
                                                  const std::string&            in_path,
                                                  uint64_t*                     out_key_ptr,
@@ -126,6 +130,22 @@ namespace Analysis
             static bool parse_screen_parallax   (const Utils::Json::JsonValue& in_value,
                                                  const std::string&            in_path,
                                                  ScreenParallaxSettings*       out_screen_parallax_ptr,
+                                                 std::string*                  out_error_ptr);
+            static bool parse_shader_binding    (const Utils::Json::JsonValue& in_value,
+                                                 const std::string&            in_path,
+                                                 ShaderBinding*                out_binding_ptr,
+                                                 std::string*                  out_error_ptr);
+            static bool parse_shader_edit       (const Utils::Json::JsonValue& in_value,
+                                                 const std::string&            in_path,
+                                                 ShaderEdit*                   out_edit_ptr,
+                                                 std::string*                  out_error_ptr);
+            static bool parse_shader_edit_set   (const Utils::Json::JsonValue& in_value,
+                                                 const std::string&            in_path,
+                                                 ShaderEditSet*                out_edit_set_ptr,
+                                                 std::string*                  out_error_ptr);
+            static bool parse_shader_words      (const Utils::Json::JsonValue& in_array,
+                                                 const std::string&            in_path,
+                                                 std::vector<uint32_t>*        out_word_vec_ptr,
                                                  std::string*                  out_error_ptr);
             static bool parse_state             (const Utils::Json::JsonValue& in_value,
                                                  const std::string&            in_path,

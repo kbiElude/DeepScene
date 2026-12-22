@@ -2090,3 +2090,124 @@ TEST_F(RecipeLoaderTest, TheWeCellRecipeOfTheRepositoryHoldsTheLayersAtFixedDept
                     draw.parallax == -recipe.comfort.max_far_parallax);
     }
 }
+
+TEST_F(RecipeLoaderTest, TheShaderEditsAreRead)
+{
+    const std::string        text = get_recipe_text("\"shader_edits\": {\"format\": \"d3d9_bytecode\", \"eye_shift\": {\"binding\": \"vs_float_constant\", \"register\": 255}, \"shaders\": ["
+                                                    "{\"hash\": \"0x0123456789abcdef\", \"shift\": \"by_pass\", \"note\": \"lit objects\", \"edits\": ["
+                                                    "{\"op\": \"replace\", \"at_word\": 8, \"expect\": [\"C00F0000\"], \"words\": [\"800F000B\"], \"note\": \"oPos -> r11\"},"
+                                                    "{\"op\": \"insert\", \"at_word\": 14, \"words\": [\"02000001\", \"c00f0000\"], \"note\": \"a move\"}]},"
+                                                    "{\"hash\": \"0x0123456789abcdee\", \"shift\": \"never\", \"edits\": []}]},",
+                                                    "");
+    std::string              error;
+    Analysis::Recipe::Recipe recipe;
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(text,
+                                                     &recipe,
+                                                     &error) ) << error;
+
+    const auto& edit_set = recipe.shader_edit_set;
+
+    EXPECT_TRUE(edit_set.is_enabled);
+    EXPECT_EQ  (edit_set.format,
+                Analysis::Recipe::ShaderFormat::D3D9_BYTECODE);
+    EXPECT_EQ  (edit_set.eye_shift_binding.kind,
+                Analysis::Recipe::ShaderBindingKind::VS_FLOAT_CONSTANT);
+    EXPECT_EQ  (edit_set.eye_shift_binding.index,
+                255u);
+    ASSERT_EQ  (edit_set.shader_vec.size(),
+                2u);
+
+    const auto& shader = edit_set.shader_vec.at(0);
+
+    EXPECT_EQ(shader.code_hash,
+              0x0123456789abcdefull);
+    EXPECT_EQ(shader.shift_mode,
+              Analysis::Recipe::ShaderShiftMode::BY_PASS);
+    ASSERT_EQ(shader.edit_vec.size(),
+              2u);
+    EXPECT_EQ(shader.edit_vec.at(0).kind,
+              Analysis::Recipe::ShaderEditKind::REPLACE);
+    EXPECT_EQ(shader.edit_vec.at(0).position,
+              8u);
+    EXPECT_EQ(shader.edit_vec.at(0).expected_word_vec,
+              (std::vector<uint32_t>{0xC00F0000u}) );
+    EXPECT_EQ(shader.edit_vec.at(0).word_vec,
+              (std::vector<uint32_t>{0x800F000Bu}) );
+    EXPECT_EQ(shader.edit_vec.at(1).kind,
+              Analysis::Recipe::ShaderEditKind::INSERT);
+    EXPECT_EQ(shader.edit_vec.at(1).position,
+              14u);
+    EXPECT_EQ(shader.edit_vec.at(1).word_vec,
+              (std::vector<uint32_t>{0x02000001u, 0xC00F0000u}) );
+    EXPECT_EQ(edit_set.shader_vec.at(1).shift_mode,
+              Analysis::Recipe::ShaderShiftMode::NEVER);
+}
+
+TEST_F(RecipeLoaderTest, ARecipeWithoutShaderEditsHasNone)
+{
+    std::string              error;
+    Analysis::Recipe::Recipe recipe;
+    const std::string        text = get_recipe_text("",
+                                                    "");
+
+    ASSERT_TRUE (Analysis::Recipe::RecipeLoader::parse(text,
+                                                      &recipe,
+                                                      &error) ) << error;
+    EXPECT_FALSE(recipe.shader_edit_set.is_enabled);
+}
+
+TEST_F(RecipeLoaderTest, ShaderEditsThatCannotBeUsedAreRefused)
+{
+    const std::string good_binding = "{\"binding\": \"vs_float_constant\", \"register\": 255}";
+    const std::string good_edit    = "{\"op\": \"insert\", \"at_word\": 4, \"words\": [\"00000001\"], \"note\": \"n\"}";
+    const std::string good_replace = "{\"op\": \"replace\", \"at_word\": 4, \"expect\": [\"00000001\", \"00000002\"], \"words\": [], \"note\": \"n\"}";
+
+    const auto expect_set_refused_func = [&](const std::string& in_format,
+                                             const std::string& in_binding,
+                                             const std::string& in_shaders,
+                                             const std::string& in_message_part)
+    {
+        const std::string section = "\"shader_edits\": {\"format\": " + in_format + ", \"eye_shift\": " + in_binding + ", \"shaders\": [" + in_shaders + "]},";
+        const std::string text    = get_recipe_text(section,
+                                                    "");
+
+        expect_refused(text,
+                       in_message_part);
+    };
+    const auto expect_edits_refused_func = [&](const std::string& in_shift,
+                                               const std::string& in_edits,
+                                               const std::string& in_message_part)
+    {
+        const std::string shader = "{\"hash\": \"0x0123456789abcdef\", \"shift\": \"" + in_shift + "\", \"edits\": [" + in_edits + "]}";
+
+        expect_set_refused_func("\"d3d9_bytecode\"",
+                                good_binding,
+                                shader,
+                                in_message_part);
+    };
+
+    const std::string good_shader = "{\"hash\": \"0x0123456789abcdef\", \"shift\": \"always\", \"edits\": [" + good_edit + "]}";
+
+    expect_set_refused_func("\"glsl\"",          good_binding,                                                    good_shader,                    "shader_edits.format: expected");
+    expect_set_refused_func("\"d3d9_bytecode\"", "{\"binding\": \"push_constant\", \"register\": 1}",               good_shader,                    "eye_shift.binding: expected");
+    expect_set_refused_func("\"d3d9_bytecode\"", "{\"binding\": \"vs_float_constant\", \"register\": 256}",         good_shader,                    "eye_shift.register: a vertex shader has");
+    expect_set_refused_func("\"d3d9_bytecode\"", "{\"binding\": \"vs_float_constant\"}",                          good_shader,                    "binding and register are both needed");
+    expect_set_refused_func("\"d3d9_bytecode\"", good_binding,                                                    "",                             "at least one shader");
+    expect_set_refused_func("\"d3d9_bytecode\"", good_binding,                                                    good_shader + "," + good_shader, "shaders[1].hash: the shader is in the list already");
+
+    expect_edits_refused_func("sometimes", good_edit,                                                                                   "shaders[0].shift: expected");
+    expect_edits_refused_func("always",    "",                                                                                          "edits: the list is empty");
+    expect_edits_refused_func("never",     good_edit,                                                                                   "never shifted has no edits");
+    expect_edits_refused_func("always",    "{\"op\": \"move\", \"at_word\": 4, \"words\": [], \"note\": \"n\"}",                            "edits[0].op: expected");
+    expect_edits_refused_func("always",    "{\"op\": \"insert\", \"at_word\": 4, \"words\": [\"00000001\"], \"note\": \"\"}",                 "edits[0].note: expected");
+    expect_edits_refused_func("always",    "{\"op\": \"insert\", \"at_word\": 4, \"words\": [\"00000001\"]}",                               "at_word, note, op and words are all needed");
+    expect_edits_refused_func("always",    "{\"op\": \"insert\", \"at_word\": 4, \"words\": [], \"note\": \"n\"}",                          "nothing would be inserted");
+    expect_edits_refused_func("always",    "{\"op\": \"insert\", \"at_word\": 4, \"expect\": [], \"words\": [\"00000001\"], \"note\": \"n\"}", "only replace has it");
+    expect_edits_refused_func("always",    "{\"op\": \"replace\", \"at_word\": 4, \"words\": [], \"note\": \"n\"}",                         "expect is missing");
+    expect_edits_refused_func("always",    "{\"op\": \"replace\", \"at_word\": 4, \"expect\": [], \"words\": [], \"note\": \"n\"}",         "nothing would be replaced");
+    expect_edits_refused_func("always",    "{\"op\": \"insert\", \"at_word\": 4, \"words\": [\"0x000001\"], \"note\": \"n\"}",                "words[0]: expected a word");
+    expect_edits_refused_func("always",    "{\"op\": \"insert\", \"at_word\": 4, \"words\": [\"1\"], \"note\": \"n\"}",                       "words[0]: expected a word");
+    expect_edits_refused_func("always",    good_edit + "," + good_edit,                                                                 "edits[1].at_word: the edits must be in ascending order");
+    expect_edits_refused_func("always",    good_replace + ",{\"op\": \"insert\", \"at_word\": 5, \"words\": [\"00000001\"], \"note\": \"n\"}", "edits[1].at_word: the edits must be in ascending order");
+}

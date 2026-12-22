@@ -190,7 +190,7 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
     }
 
     if (check_keys(root,
-                   {"affected", "baked", "cache_pixel_reads", "comfort", "fixed_depth_draws", "frame_pacing","key_scheme_version", "known_shape_keys", "on_unknown_frame", "pushed", "recipe_version", "record_immediate_mode_blocks", "render_left_then_right_eye", "rules", "screen_parallax", "skipped", "target", "unaffected", "view_anchor_shift"},
+                   {"affected", "baked", "cache_pixel_reads", "comfort", "fixed_depth_draws", "frame_pacing","key_scheme_version", "known_shape_keys", "on_unknown_frame", "pushed", "recipe_version", "record_immediate_mode_blocks", "render_left_then_right_eye", "rules", "screen_parallax", "shader_edits", "skipped", "target", "unaffected", "view_anchor_shift"},
                    "",
                    out_error_ptr) == false)
     {
@@ -213,6 +213,7 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
         const auto* render_left_then_right_eye_ptr   = root.find_ptr("render_left_then_right_eye");
         const auto* rule_array_ptr                   = root.find_ptr("rules");
         const auto* screen_parallax_ptr              = root.find_ptr("screen_parallax");
+        const auto* shader_edits_ptr                 = root.find_ptr("shader_edits");
         const auto* skipped_ptr                      = root.find_ptr("skipped");
         const auto* target_ptr                       = root.find_ptr("target");
         const auto* unaffected_ptr                   = root.find_ptr("unaffected");
@@ -428,6 +429,17 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
                                         "fixed_depth_draws",
                                        &out_recipe_ptr->fixed_depth_draw_vec,
                                         out_error_ptr) == false)
+            {
+                goto end;
+            }
+        }
+
+        if (shader_edits_ptr != nullptr)
+        {
+            if (parse_shader_edit_set(*shader_edits_ptr,
+                                      "shader_edits",
+                                     &out_recipe_ptr->shader_edit_set,
+                                      out_error_ptr) == false)
             {
                 goto end;
             }
@@ -1755,6 +1767,152 @@ end:
     return result;
 }
 
+bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::JsonValue& in_value,
+                                                         const std::string&            in_path,
+                                                         EditedShader*                 out_shader_ptr,
+                                                         std::string*                  out_error_ptr)
+{
+    const auto*       edits_ptr  = in_value.find_ptr("edits");
+    const std::string edits_path = in_path +
+                                   ".edits";
+    const auto*       hash_ptr   = in_value.find_ptr("hash");
+    const std::string hash_path  = in_path +
+                                   ".hash";
+    const auto*       note_ptr   = in_value.find_ptr("note");
+    bool              result     = false;
+    const auto*       shift_ptr  = in_value.find_ptr("shift");
+
+    *out_shader_ptr = EditedShader();
+
+    if (in_value.type != Utils::Json::JsonValueType::OBJECT)
+    {
+        *out_error_ptr = in_path +
+                         ": expected an object";
+
+        goto end;
+    }
+
+    if (check_keys(in_value,
+                   {"edits", "hash", "note", "shift"},
+                   in_path,
+                   out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (edits_ptr == nullptr ||
+        hash_ptr  == nullptr ||
+        shift_ptr == nullptr)
+    {
+        *out_error_ptr = in_path +
+                         ": edits, hash and shift are all needed";
+
+        goto end;
+    }
+
+    if (note_ptr != nullptr)
+    {
+        if (note_ptr->type != Utils::Json::JsonValueType::STRING)
+        {
+            *out_error_ptr = in_path +
+                             ".note: expected a string";
+
+            goto end;
+        }
+    }
+
+    if (parse_hex_key(*hash_ptr,
+                      hash_path,
+                     &out_shader_ptr->code_hash,
+                      out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (shift_ptr->type          != Utils::Json::JsonValueType::STRING ||
+        (shift_ptr->string_value != "always"                           &&
+         shift_ptr->string_value != "by_pass"                          &&
+         shift_ptr->string_value != "never") )
+    {
+        *out_error_ptr = in_path +
+                         ".shift: expected \"always\", \"by_pass\" or \"never\"";
+
+        goto end;
+    }
+
+    out_shader_ptr->shift_mode = (shift_ptr->string_value == "always")  ? ShaderShiftMode::ALWAYS
+                               : (shift_ptr->string_value == "by_pass") ? ShaderShiftMode::BY_PASS
+                                                                        : ShaderShiftMode::NEVER;
+
+    if (edits_ptr->type != Utils::Json::JsonValueType::ARRAY)
+    {
+        *out_error_ptr = edits_path +
+                         ": expected an array";
+
+        goto end;
+    }
+
+    if (out_shader_ptr->shift_mode == ShaderShiftMode::NEVER &&
+        edits_ptr->item_vec.empty()                          == false)
+    {
+        *out_error_ptr = edits_path +
+                         ": a shader that is never shifted has no edits";
+
+        goto end;
+    }
+
+    if (out_shader_ptr->shift_mode != ShaderShiftMode::NEVER &&
+        edits_ptr->item_vec.empty() )
+    {
+        *out_error_ptr = edits_path +
+                         ": the list is empty, so the shader could not be shifted";
+
+        goto end;
+    }
+
+    for (size_t n_edit = 0;
+                n_edit < edits_ptr->item_vec.size();
+              ++n_edit)
+    {
+        ShaderEdit        edit;
+        const auto&       edit_value = edits_ptr->item_vec.at(n_edit);
+        const std::string edit_path  = edits_path             +
+                                       "["                    +
+                                       std::to_string(n_edit) +
+                                       "]";
+
+        if (parse_shader_edit(edit_value,
+                              edit_path,
+                             &edit,
+                              out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        if (out_shader_ptr->edit_vec.empty() == false)
+        {
+            const ShaderEdit& previous_edit         = out_shader_ptr->edit_vec.back();
+            const uint64_t    previous_end_position = static_cast<uint64_t>(previous_edit.position) + previous_edit.expected_word_vec.size();
+
+            if (edit.position <= previous_edit.position ||
+                edit.position <  previous_end_position)
+            {
+                *out_error_ptr = edit_path +
+                                 ".at_word: the edits must be in ascending order, and must not change the same word twice";
+
+                goto end;
+            }
+        }
+
+        out_shader_ptr->edit_vec.push_back(edit);
+    }
+
+    result = true;
+
+end:
+    return result;
+}
+
 bool Analysis::Recipe::RecipeLoader::parse_fixed_depth_draws(const Utils::Json::JsonValue& in_value,
                                                              const std::string&            in_path,
                                                              std::vector<FixedDepthDraw>*  out_draw_vec_ptr,
@@ -2559,6 +2717,386 @@ bool Analysis::Recipe::RecipeLoader::parse_screen_parallax(const Utils::Json::Js
         }
 
         out_screen_parallax_ptr->is_enabled = true;
+    }
+
+    result = true;
+
+end:
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_shader_binding(const Utils::Json::JsonValue& in_value,
+                                                          const std::string&            in_path,
+                                                          ShaderBinding*                out_binding_ptr,
+                                                          std::string*                  out_error_ptr)
+{
+    constexpr uint32_t N_VS_FLOAT_CONSTANTS = 256; /* of the vertex shader hardware of Direct3D 9 */
+
+    const auto*       binding_ptr   = in_value.find_ptr("binding");
+    const auto*       register_ptr  = in_value.find_ptr("register");
+    const std::string register_path = in_path +
+                                      ".register";
+    bool              result        = false;
+
+    *out_binding_ptr = ShaderBinding();
+
+    if (in_value.type != Utils::Json::JsonValueType::OBJECT)
+    {
+        *out_error_ptr = in_path +
+                         ": expected an object";
+
+        goto end;
+    }
+
+    if (check_keys(in_value,
+                   {"binding", "register"},
+                   in_path,
+                   out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (binding_ptr  == nullptr ||
+        register_ptr == nullptr)
+    {
+        *out_error_ptr = in_path +
+                         ": binding and register are both needed";
+
+        goto end;
+    }
+
+    if (binding_ptr->type         != Utils::Json::JsonValueType::STRING ||
+        binding_ptr->string_value != "vs_float_constant")
+    {
+        *out_error_ptr = in_path +
+                         ".binding: expected \"vs_float_constant\"";
+
+        goto end;
+    }
+
+    if (parse_unsigned(*register_ptr,
+                       register_path,
+                      &out_binding_ptr->index,
+                       out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (out_binding_ptr->index >= N_VS_FLOAT_CONSTANTS)
+    {
+        *out_error_ptr = register_path                                   +
+                         ": a vertex shader has the float constants 0 to " +
+                         std::to_string(N_VS_FLOAT_CONSTANTS - 1);
+
+        goto end;
+    }
+
+    out_binding_ptr->kind = ShaderBindingKind::VS_FLOAT_CONSTANT;
+    result                = true;
+
+end:
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_shader_edit(const Utils::Json::JsonValue& in_value,
+                                                       const std::string&            in_path,
+                                                       ShaderEdit*                   out_edit_ptr,
+                                                       std::string*                  out_error_ptr)
+{
+    const auto*       at_word_ptr  = in_value.find_ptr("at_word");
+    const std::string at_word_path = in_path +
+                                     ".at_word";
+    const auto*       expect_ptr   = in_value.find_ptr("expect");
+    const std::string expect_path  = in_path +
+                                     ".expect";
+    const auto*       note_ptr     = in_value.find_ptr("note");
+    const auto*       op_ptr       = in_value.find_ptr("op");
+    bool              result       = false;
+    const auto*       words_ptr    = in_value.find_ptr("words");
+    const std::string words_path   = in_path +
+                                     ".words";
+
+    *out_edit_ptr = ShaderEdit();
+
+    if (in_value.type != Utils::Json::JsonValueType::OBJECT)
+    {
+        *out_error_ptr = in_path +
+                         ": expected an object";
+
+        goto end;
+    }
+
+    if (check_keys(in_value,
+                   {"at_word", "expect", "note", "op", "words"},
+                   in_path,
+                   out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (at_word_ptr == nullptr ||
+        note_ptr    == nullptr ||
+        op_ptr      == nullptr ||
+        words_ptr   == nullptr)
+    {
+        *out_error_ptr = in_path +
+                         ": at_word, note, op and words are all needed";
+
+        goto end;
+    }
+
+    if (op_ptr->type          != Utils::Json::JsonValueType::STRING ||
+        (op_ptr->string_value != "insert"                           &&
+         op_ptr->string_value != "replace") )
+    {
+        *out_error_ptr = in_path +
+                         ".op: expected \"insert\" or \"replace\"";
+
+        goto end;
+    }
+
+    /* Nobody can read what the words do. */
+    if (note_ptr->type != Utils::Json::JsonValueType::STRING ||
+        note_ptr->string_value.empty() )
+    {
+        *out_error_ptr = in_path +
+                         ".note: expected a text that says what the words do";
+
+        goto end;
+    }
+
+    if (parse_unsigned(*at_word_ptr,
+                       at_word_path,
+                      &out_edit_ptr->position,
+                       out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (parse_shader_words(*words_ptr,
+                           words_path,
+                          &out_edit_ptr->word_vec,
+                           out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (op_ptr->string_value == "insert")
+    {
+        out_edit_ptr->kind = ShaderEditKind::INSERT;
+
+        if (expect_ptr != nullptr)
+        {
+            *out_error_ptr = expect_path +
+                             ": only replace has it";
+
+            goto end;
+        }
+
+        if (out_edit_ptr->word_vec.empty() )
+        {
+            *out_error_ptr = words_path +
+                             ": the list is empty, so nothing would be inserted";
+
+            goto end;
+        }
+    }
+    else
+    {
+        out_edit_ptr->kind = ShaderEditKind::REPLACE;
+
+        if (expect_ptr == nullptr)
+        {
+            *out_error_ptr = expect_path +
+                             " is missing (the words that are replaced)";
+
+            goto end;
+        }
+
+        if (parse_shader_words(*expect_ptr,
+                               expect_path,
+                              &out_edit_ptr->expected_word_vec,
+                               out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        if (out_edit_ptr->expected_word_vec.empty() )
+        {
+            *out_error_ptr = expect_path +
+                             ": the list is empty, so nothing would be replaced";
+
+            goto end;
+        }
+    }
+
+    result = true;
+
+end:
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_shader_edit_set(const Utils::Json::JsonValue& in_value,
+                                                           const std::string&            in_path,
+                                                           ShaderEditSet*                out_edit_set_ptr,
+                                                           std::string*                  out_error_ptr)
+{
+    const auto*       eye_shift_ptr  = in_value.find_ptr("eye_shift");
+    const std::string eye_shift_path = in_path +
+                                       ".eye_shift";
+    const auto*       format_ptr     = in_value.find_ptr("format");
+    bool              result         = false;
+    const auto*       shaders_ptr    = in_value.find_ptr("shaders");
+    const std::string shaders_path   = in_path +
+                                       ".shaders";
+
+    *out_edit_set_ptr = ShaderEditSet();
+
+    if (in_value.type != Utils::Json::JsonValueType::OBJECT)
+    {
+        *out_error_ptr = in_path +
+                         ": expected an object";
+
+        goto end;
+    }
+
+    if (check_keys(in_value,
+                   {"eye_shift", "format", "shaders"},
+                   in_path,
+                   out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (eye_shift_ptr == nullptr ||
+        format_ptr    == nullptr ||
+        shaders_ptr   == nullptr)
+    {
+        *out_error_ptr = in_path +
+                         ": eye_shift, format and shaders are all needed";
+
+        goto end;
+    }
+
+    if (format_ptr->type         != Utils::Json::JsonValueType::STRING ||
+        format_ptr->string_value != "d3d9_bytecode")
+    {
+        *out_error_ptr = in_path +
+                         ".format: expected \"d3d9_bytecode\"";
+
+        goto end;
+    }
+
+    out_edit_set_ptr->format = ShaderFormat::D3D9_BYTECODE;
+
+    if (parse_shader_binding(*eye_shift_ptr,
+                             eye_shift_path,
+                            &out_edit_set_ptr->eye_shift_binding,
+                             out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (shaders_ptr->type != Utils::Json::JsonValueType::ARRAY ||
+        shaders_ptr->item_vec.empty() )
+    {
+        *out_error_ptr = shaders_path +
+                         ": expected an array that has at least one shader";
+
+        goto end;
+    }
+
+    for (size_t n_shader = 0;
+                n_shader < shaders_ptr->item_vec.size();
+              ++n_shader)
+    {
+        EditedShader      shader;
+        const std::string shader_path  = shaders_path             +
+                                         "["                      +
+                                         std::to_string(n_shader) +
+                                         "]";
+        const auto&       shader_value = shaders_ptr->item_vec.at(n_shader);
+
+        if (parse_edited_shader(shader_value,
+                                shader_path,
+                               &shader,
+                                out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        for (const auto& other_shader : out_edit_set_ptr->shader_vec)
+        {
+            if (other_shader.code_hash == shader.code_hash)
+            {
+                *out_error_ptr = shader_path +
+                                 ".hash: the shader is in the list already";
+
+                goto end;
+            }
+        }
+
+        out_edit_set_ptr->shader_vec.push_back(shader);
+    }
+
+    out_edit_set_ptr->is_enabled = true;
+    result                       = true;
+
+end:
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_shader_words(const Utils::Json::JsonValue& in_array,
+                                                        const std::string&            in_path,
+                                                        std::vector<uint32_t>*        out_word_vec_ptr,
+                                                        std::string*                  out_error_ptr)
+{
+    constexpr int    HEX_BASE     = 16;
+    constexpr size_t N_HEX_DIGITS = 8;
+
+    bool result = false;
+
+    out_word_vec_ptr->clear();
+
+    if (in_array.type != Utils::Json::JsonValueType::ARRAY)
+    {
+        *out_error_ptr = in_path +
+                         ": expected an array of words such as \"800F000B\"";
+
+        goto end;
+    }
+
+    for (size_t n_word = 0;
+                n_word < in_array.item_vec.size();
+              ++n_word)
+    {
+        const auto& item     = in_array.item_vec.at(n_word);
+        bool        is_valid = (item.type                == Utils::Json::JsonValueType::STRING &&
+                                item.string_value.size() == N_HEX_DIGITS);
+
+        for (const char& character : item.string_value)
+        {
+            const int is_hex_digit = ::isxdigit(static_cast<unsigned char>(character) );
+
+            is_valid = (is_valid          &&
+                        is_hex_digit != 0);
+        }
+
+        if (is_valid == false)
+        {
+            *out_error_ptr = in_path                                       +
+                             "["                                           +
+                             std::to_string(n_word)                        +
+                             "]: expected a word such as \"800F000B\"";
+
+            goto end;
+        }
+
+        const uint32_t word = static_cast<uint32_t>(::strtoul(item.string_value.c_str(),
+                                                              nullptr,
+                                                              HEX_BASE) );
+
+        out_word_vec_ptr->push_back(word);
     }
 
     result = true;

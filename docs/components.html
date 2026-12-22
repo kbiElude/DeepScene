@@ -331,12 +331,13 @@
 <p>The query commands answer about all of it.</p>
 
 <h4 id="analysis-recipe">Recipe</h4>
-<p>What a recipe is, and the two things done with it that are not baking.</p>
+<p>What a recipe is, and the things done with it that are not baking.</p>
 <table>
 <tr><th>Part</th><th>What it does</th><th>Used by</th></tr>
 <tr><td><code>types.h</code></td><td>The recipe as data: <code>MatrixRule</code>, <code>DrawSelector</code>, the convergence of scenes and draws, <code>ScreenParallaxSettings</code>, the policy for unknown frames, and <code>Comfort</code> (the parallax limits, <code>ease_by_time</code>, <code>snap_at_cuts</code>, <code>automatic_layers</code>).</td><td>everything below</td></tr>
 <tr><td><code>RecipeLoader</code></td><td>Reads a recipe and checks it.</td><td>everything that reads a recipe: the replay player and inspector, the launcher, the converter, <code>RecipeBake</code> and the catalog loader</td></tr>
 <tr><td><code>RecipeApplier</code></td><td>Applies a recipe (below).</td><td>the replay engine and the converter; neither needs to bake</td></tr>
+<tr><td><code>ShaderBytecodePatcher</code></td><td>Applies the shader edits of a recipe to the code of a shader (<a href="recipes.html#format-shaders">Positions computed in shaders</a>), and computes the hash that names a shader.</td><td>the tests</td></tr>
 </table>
 <table>
 <tr><th>Question to <code>RecipeApplier</code></th><th>What it answers</th></tr>
