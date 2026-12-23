@@ -1339,6 +1339,37 @@ TEST_F(RecipeLoaderTest, TheComfortOfTheRecipeSaysWhetherTheEyesEaseByTimeAndSna
                    "comfort.snap_at_cuts");
 }
 
+TEST_F(RecipeLoaderTest, CutsAreDetectedByDepthOnlyIfTheDepthIsMeasuredAndTheEyesDoNotSnapAtCutsAsWell)
+{
+    std::string              error;
+    Analysis::Recipe::Recipe recipe;
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(get_recipe_text("\"comfort\": {\"detect_cuts_by_depth\": true, \"measure_depth\": true},",
+                                                                       ""),
+                                                      &recipe,
+                                                      &error) ) << error;
+
+    EXPECT_TRUE (recipe.comfort.detects_cuts_by_depth);
+    EXPECT_FALSE(recipe.comfort.snaps_at_cuts);
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(get_recipe_text("\"comfort\": {\"measure_depth\": true},",
+                                                                       ""),
+                                                      &recipe,
+                                                      &error) ) << error;
+
+    EXPECT_FALSE(recipe.comfort.detects_cuts_by_depth);
+
+    expect_refused(get_recipe_text("\"comfort\": {\"detect_cuts_by_depth\": 1, \"measure_depth\": true},",
+                                   ""),
+                   "comfort.detect_cuts_by_depth: expected true or false");
+    expect_refused(get_recipe_text("\"comfort\": {\"detect_cuts_by_depth\": true},",
+                                   ""),
+                   "comfort.detect_cuts_by_depth: needs measure_depth");
+    expect_refused(get_recipe_text("\"comfort\": {\"detect_cuts_by_depth\": true, \"measure_depth\": true, \"snap_at_cuts\": true},",
+                                   ""),
+                   "comfort.detect_cuts_by_depth: cannot be used together with snap_at_cuts");
+}
+
 TEST_F(RecipeLoaderTest, TheComfortOfTheRecipeHasAFarLimitTheBalanceOfTheConvergenceAndWhatIsSaidOfSingleScenes)
 {
     std::string              error;

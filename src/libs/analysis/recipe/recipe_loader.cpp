@@ -1259,7 +1259,7 @@ bool Analysis::Recipe::RecipeLoader::parse_comfort(const Utils::Json::JsonValue&
     }
 
     if (check_keys(in_value,
-                   {"automatic_layers", "balance_convergence", "camera_attached_depth", "ease_by_time", "eye_space_cover_keys", "leave_picture_filters_unpushed", "limits_follow_strength", "max_far_parallax", "max_near_parallax", "measure_depth", "near_fraction", "overlay_parallax", "part_parallax", "push_by_default", "push_unaffected", "scene_overrides", "snap_at_cuts"},
+                   {"automatic_layers", "balance_convergence", "camera_attached_depth", "detect_cuts_by_depth", "ease_by_time", "eye_space_cover_keys", "leave_picture_filters_unpushed", "limits_follow_strength", "max_far_parallax", "max_near_parallax", "measure_depth", "near_fraction", "overlay_parallax", "part_parallax", "push_by_default", "push_unaffected", "scene_overrides", "snap_at_cuts"},
                    in_path,
                    out_error_ptr) == false)
     {
@@ -1422,6 +1422,20 @@ bool Analysis::Recipe::RecipeLoader::parse_comfort(const Utils::Json::JsonValue&
             out_comfort_ptr->camera_attached_depth = static_cast<float>(attached_ptr->number_value);
         }
 
+        const auto* detect_ptr = in_value.find_ptr("detect_cuts_by_depth");
+
+        if (detect_ptr != nullptr)
+        {
+            if (detect_ptr->type != Utils::Json::JsonValueType::BOOL)
+            {
+                *out_error_ptr = in_path + ".detect_cuts_by_depth: expected true or false";
+
+                goto end;
+            }
+
+            out_comfort_ptr->detects_cuts_by_depth = detect_ptr->bool_value;
+        }
+
         const auto* eye_space_ptr = in_value.find_ptr("eye_space_cover_keys");
 
         if (eye_space_ptr != nullptr)
@@ -1536,6 +1550,23 @@ bool Analysis::Recipe::RecipeLoader::parse_comfort(const Utils::Json::JsonValue&
             }
 
             out_comfort_ptr->part_parallax = static_cast<float>(part_ptr->number_value);
+        }
+
+        if (out_comfort_ptr->detects_cuts_by_depth)
+        {
+            if (out_comfort_ptr->measures_depth == false)
+            {
+                *out_error_ptr = in_path + ".detect_cuts_by_depth: needs measure_depth";
+
+                goto end;
+            }
+
+            if (out_comfort_ptr->snaps_at_cuts)
+            {
+                *out_error_ptr = in_path + ".detect_cuts_by_depth: cannot be used together with snap_at_cuts";
+
+                goto end;
+            }
         }
     }
 

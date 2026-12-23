@@ -9,6 +9,7 @@
     "mode": "screen_only"
   },
   "comfort": {
+    "detect_cuts_by_depth": true,
     "ease_by_time": true,
     "max_far_parallax": 0.02,
     "max_near_parallax": 0.03,

@@ -167,24 +167,38 @@ float Stereo::Core::ConvergenceModel::get_scene_convergence_distance() const
     return m_scene_convergence_distance;
 }
 
+float Stereo::Core::ConvergenceModel::get_scene_max_separation() const
+{
+    return m_scene_max_separation;
+}
+
+bool Stereo::Core::ConvergenceModel::has_ratio_above(const float& in_first_value,
+                                                     const float& in_second_value,
+                                                     const float& in_ratio)
+{
+    bool result = false;
+
+    if (in_first_value  > 0.0f &&
+        in_second_value > 0.0f)
+    {
+        const float ratio = (in_second_value > in_first_value) ? in_second_value / in_first_value
+                                                               : in_first_value  / in_second_value;
+
+        result = (ratio > in_ratio);
+    }
+
+    return result;
+}
+
 bool Stereo::Core::ConvergenceModel::is_cut(const float& in_previous_target,
                                             const float& in_target)
 {
     /* Targets of frames in one scene are close together. A cut makes them jump. */
     constexpr float CUT_RATIO = 2.0f;
 
-    bool result = false;
-
-    if (in_previous_target > 0.0f &&
-        in_target          > 0.0f)
-    {
-        const float ratio = (in_target > in_previous_target) ? in_target          / in_previous_target
-                                                             : in_previous_target / in_target;
-
-        result = (ratio > CUT_RATIO);
-    }
-
-    return result;
+    return has_ratio_above(in_previous_target,
+                           in_target,
+                           CUT_RATIO);
 }
 
 bool Stereo::Core::ConvergenceModel::set_convergence_distance(const float& in_convergence_distance)

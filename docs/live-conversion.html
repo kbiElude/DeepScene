@@ -645,6 +645,7 @@
 <tr><th>Option</th><th>Off (default)</th><th>On</th></tr>
 <tr><td><code>comfort.ease_by_time</code></td><td>5 percent of the way per frame.</td><td>They go by the time that passes: 5 percent of the way in the time of a frame at 72 Hz (a time constant of about 0.27 s), the same at any rate (<code>ConvergenceModel::get_fraction_of_the_way</code>). The converter measures how long each frame took, so a run that is not held to a rate sees the same adaptation as the headset does.</td></tr>
 <tr><td><code>comfort.snap_at_cuts</code></td><td>Eases across a cut.</td><td>At a cut (a target more than twice or less than half of the previous one) the scene distance and the limit jump to the target.</td></tr>
+<tr><td><code>comfort.detect_cuts_by_depth</code></td><td>Eases across a cut.</td><td>The measured depth decides what is a cut, and a limit that falls is followed faster than one that rises. Needs <code>comfort.measure_depth</code>.</td></tr>
 </table>
 <p>The scene dump times a scene on the clock (a scene must last 1.5 s before it is written), so a run that writes scenes is best held to a frame rate (the default of the recipe; see <a href="#switches">the switches</a>).</p>
 

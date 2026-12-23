@@ -53,6 +53,9 @@ namespace Stereo
             /* The distance the scene gives (see follow_scene_convergence_distance()); 0 until a scene gave one. */
             float get_scene_convergence_distance() const;
 
+            /* The limit the scene gives for the eye separation (see follow_scene_max_separation()); 0 if there is none. */
+            float get_scene_max_separation() const;
+
             /* Each returns false and changes nothing if the value is not a number or is below zero. */
             bool set_convergence_distance(const float& in_convergence_distance);
             bool set_depth_strength      (const float& in_depth_strength);
@@ -94,6 +97,15 @@ namespace Stereo
             /* The duration of one frame at 72 Hz. get_fraction_of_the_way() returns 0.05 for it. */
             static float get_reference_frame_seconds();
 
+            /* True if one of the values is more than in_ratio times the other. False if either of them is not above 0. */
+            static bool has_ratio_above(const float& in_first_value,
+                                        const float& in_second_value,
+                                        const float& in_ratio);
+
+            /* True if in_target is more than twice or less than half of in_previous_target. False if either of them is not above 0. */
+            static bool is_cut(const float& in_previous_target,
+                               const float& in_target);
+
         private:
             /* Moves in_current toward in_target by in_fraction_of_the_way, measured on the logarithm of the values. Returns in_target if
              * in_current is not above 0 or if the eased value is close enough to the target.
@@ -101,10 +113,6 @@ namespace Stereo
             static float get_eased_value(const float& in_current,
                                          const float& in_target,
                                          const float& in_fraction_of_the_way);
-
-            /* True if in_target is more than twice or less than half of in_previous_target. False if either of them is not above 0. */
-            static bool is_cut(const float& in_previous_target,
-                               const float& in_target);
 
             float m_convergence_distance;
             float m_depth_strength;

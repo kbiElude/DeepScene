@@ -4,6 +4,8 @@
  */
 #include "stereo/core/scene_depth_tracker.h"
 
+#include <math.h>
+
 Stereo::Core::SceneDepthTracker::SceneDepthTracker(const Analysis::Recipe::RecipeApplier& in_applier)
     :m_applier               (in_applier),
      m_frame_interval_seconds(ConvergenceModel::get_reference_frame_seconds() ),
@@ -88,10 +90,35 @@ bool Stereo::Core::SceneDepthTracker::on_frame_depth(const uint64_t&   in_shape_
 
         const float fraction_of_the_way = get_fraction_of_the_way();
 
+        float distance_fraction = fraction_of_the_way;
+        float limit_fraction    = fraction_of_the_way;
+
+        if (m_applier.get_comfort().detects_cuts_by_depth)
+        {
+            /* A limit that falls covers in one frame what one that rises covers in this many: too much depth hurts, too little does not. */
+            constexpr float FALL_SPEED = 5.0f;
+
+            const float current_limit = m_model.get_scene_max_separation();
+
+            if (is_depth_cut(in_depth_range) )
+            {
+                distance_fraction = 1.0f;
+                limit_fraction    = 1.0f;
+            }
+            else
+            if (limits.max_separation < current_limit)
+            {
+                limit_fraction = 1.0f - ::powf(1.0f - fraction_of_the_way,
+                                               FALL_SPEED);
+            }
+        }
+
         m_model.follow_scene_convergence_distance(limits.distance,
-                                                  fraction_of_the_way);
+                                                  distance_fraction);
         m_model.follow_scene_max_separation      (limits.max_separation,
-                                                  fraction_of_the_way);
+                                                  limit_fraction);
+
+        m_previous_depth_range = in_depth_range;
     }
 
     return result;
@@ -143,4 +170,23 @@ float Stereo::Core::SceneDepthTracker::get_fraction_of_the_way() const
 {
     return (m_applier.get_comfort().eases_by_time) ? ConvergenceModel::get_fraction_of_the_way(m_frame_interval_seconds)
                                                    : ConvergenceModel::get_fraction_per_frame();
+}
+
+bool Stereo::Core::SceneDepthTracker::is_depth_cut(const DepthRange& in_depth_range) const
+{
+    /* The nearest and farthest depths of one scene change by less than this from frame to frame. */
+    constexpr float SAME_DEPTH_RATIO = 1.1f;
+
+    const bool has_far_changed    = ConvergenceModel::has_ratio_above(m_previous_depth_range.far_depth,
+                                                                      in_depth_range.far_depth,
+                                                                      SAME_DEPTH_RATIO);
+    const bool has_median_changed = ConvergenceModel::is_cut         (m_previous_depth_range.median_depth,
+                                                                      in_depth_range.median_depth);
+    const bool has_near_changed   = ConvergenceModel::has_ratio_above(m_previous_depth_range.near_depth,
+                                                                      in_depth_range.near_depth,
+                                                                      SAME_DEPTH_RATIO);
+
+    return has_median_changed &&
+           (has_far_changed   ||
+            has_near_changed);
 }

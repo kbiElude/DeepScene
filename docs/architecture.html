@@ -235,7 +235,7 @@
 <h2 id="where">Where to look</h2>
 <table>
 <tr><th>If you want to change…</th><th>Look in</th></tr>
-<tr><td>How far apart the eyes are, where they converge, the comfort limits (<code>ease_by_time</code>, <code>snap_at_cuts</code>)</td><td><code>libs/stereo/core</code> (<code>ConvergenceModel</code>), the baker in <code>tools/analysis/recipe_bake</code>; see <a href="stereo.html">Stereo</a></td></tr>
+<tr><td>How far apart the eyes are, where they converge, the comfort limits (<code>detect_cuts_by_depth</code>, <code>ease_by_time</code>, <code>snap_at_cuts</code>)</td><td><code>libs/stereo/core</code> (<code>ConvergenceModel</code>), the baker in <code>tools/analysis/recipe_bake</code>; see <a href="stereo.html">Stereo</a></td></tr>
 <tr><td>How a draw is classified live (scene, interface, skipped)</td><td><code>libs/stereo/core</code> (<code>RecipeStereoPlanner</code>), <code>libs/analysis/recipe</code> (<code>RecipeApplier</code>)</td></tr>
 <tr><td>What the analysis understands of an API</td><td><code>libs/analysis/api_dump_analysis/frontends/&lt;api&gt;</code></td></tr>
 <tr><td>How the second eye is drawn in the running program</td><td><code>runtime/converter_dll/&lt;api&gt;</code> (the eye renderer of the API)</td></tr>

@@ -165,6 +165,12 @@ namespace Analysis
              */
             float camera_attached_depth = 0.0f;
 
+            /* Whether a converter tells a cut from an object that passes the camera by the measured depth, and takes the distance and the
+             * limit of the new scene at once only at a cut. A limit that falls within a scene is then followed faster than one that rises.
+             * Needs measures_depth, and takes the place of snaps_at_cuts. Off by default.
+             */
+            bool detects_cuts_by_depth = false;
+
             /* Whether a converter eases the eyes by elapsed time (frame-rate independent) instead of by a fixed fraction per frame. Off by default. */
             bool eases_by_time = false;
 

@@ -6,9 +6,35 @@
  */
 #include <gtest/gtest.h>
 #include "stereo/core/scene_depth_tracker.h"
+#include <vector>
 
 namespace
 {
+    Analysis::Recipe::Recipe make_measured_recipe(const bool& in_detects_cuts_by_depth)
+    {
+        Analysis::Recipe::Recipe result;
+
+        result.comfort.detects_cuts_by_depth = in_detects_cuts_by_depth;
+        result.comfort.max_near_parallax     = 0.03f;
+        result.comfort.measures_depth        = true;
+
+        return result;
+    }
+
+    Stereo::Core::DepthRange make_range(const float& in_near_depth,
+                                        const float& in_median_depth,
+                                        const float& in_far_depth)
+    {
+        Stereo::Core::DepthRange result;
+
+        result.far_depth    = in_far_depth;
+        result.has_depth    = true;
+        result.median_depth = in_median_depth;
+        result.near_depth   = in_near_depth;
+
+        return result;
+    }
+
     /* Two kinds of frames, with the shape keys 1 and 2. The comfort settings hold the first at 250 and the second at 500 whatever depth is
      * measured, and the recipe's values without a measurement are 10 and 18.
      */
@@ -33,15 +59,103 @@ namespace
 
     Stereo::Core::DepthRange make_range()
     {
-        Stereo::Core::DepthRange result;
-
-        result.far_depth    = 1000.0f;
-        result.has_depth    = true;
-        result.median_depth = 400.0f;
-        result.near_depth   = 100.0f;
-
-        return result;
+        return make_range(100.0f,
+                          400.0f,
+                          1000.0f);
     }
+
+    /* The limit of the eyes after a frame with each of the depths. */
+    float get_limit_after(const bool&                                  in_detects_cuts_by_depth,
+                          const std::vector<Stereo::Core::DepthRange>& in_range_vec)
+    {
+        const Analysis::Recipe::RecipeApplier applier(make_measured_recipe(in_detects_cuts_by_depth) );
+        Stereo::Core::SceneDepthTracker       tracker(applier);
+
+        for (const auto& range : in_range_vec)
+        {
+            tracker.on_frame_depth(1,
+                                   range,
+                                   1.0f);
+        }
+
+        return tracker.get_model().get_scene_max_separation();
+    }
+}
+
+TEST(SceneDepthTracker, ACutThatTheDepthShowsIsTakenAtOnce)
+{
+    const Analysis::Recipe::RecipeApplier applier(make_measured_recipe(true /* in_detects_cuts_by_depth */) );
+    const auto                            new_range = make_range(10.0f,
+                                                                 40.0f,
+                                                                 90.0f);
+    Stereo::Core::SceneDepthTracker       tracker(applier);
+
+    tracker.on_frame_depth(1,
+                           make_range(),
+                           1.0f);
+    tracker.on_frame_depth(1,
+                           new_range,
+                           1.0f);
+
+    const float expected_limit = get_limit_after(true /* in_detects_cuts_by_depth */,
+                                                 {new_range});
+
+    EXPECT_FLOAT_EQ(tracker.get_model().get_scene_convergence_distance(),
+                    40.0f);
+    EXPECT_FLOAT_EQ(tracker.get_model().get_scene_max_separation(),
+                    expected_limit);
+}
+
+TEST(SceneDepthTracker, AMiddleDistanceThatJumpsAloneIsNoCut)
+{
+    const Analysis::Recipe::RecipeApplier applier(make_measured_recipe(true /* in_detects_cuts_by_depth */) );
+    Stereo::Core::SceneDepthTracker       tracker(applier);
+
+    tracker.on_frame_depth(1,
+                           make_range(16.0f,
+                                      87.0f,
+                                      516.0f),
+                           1.0f);
+    tracker.on_frame_depth(1,
+                           make_range(16.5f,
+                                      415.0f,
+                                      515.0f),
+                           1.0f);
+
+    EXPECT_LT(tracker.get_model().get_scene_convergence_distance(),
+              100.0f);
+}
+
+TEST(SceneDepthTracker, ALimitThatFallsInASceneIsFollowedFasterThanOneThatRisesIfCutsAreDetectedByDepth)
+{
+    const auto  close_range = make_range(20.0f,
+                                         400.0f,
+                                         1000.0f);
+    const auto  wide_range  = make_range();
+    const float close_limit = get_limit_after(true /* in_detects_cuts_by_depth */,
+                                              {close_range});
+    const float wide_limit  = get_limit_after(true /* in_detects_cuts_by_depth */,
+                                              {wide_range});
+
+    const float eased_fall_limit = get_limit_after(false /* in_detects_cuts_by_depth */,
+                                                   {wide_range, close_range});
+    const float fall_limit       = get_limit_after(true /* in_detects_cuts_by_depth */,
+                                                   {wide_range, close_range});
+
+    const float eased_rise_limit = get_limit_after(false /* in_detects_cuts_by_depth */,
+                                                   {close_range, wide_range});
+    const float rise_limit       = get_limit_after(true /* in_detects_cuts_by_depth */,
+                                                   {close_range, wide_range});
+
+    ASSERT_LT(close_limit,
+              wide_limit);
+
+    EXPECT_LT      (fall_limit,
+                    eased_fall_limit);
+    EXPECT_GT      (fall_limit,
+                    close_limit);
+    EXPECT_FLOAT_EQ(rise_limit,
+                    eased_rise_limit);
 }
 
 TEST(SceneDepthTracker, WithoutADepthTheEndOfAFrameFollowsWhatTheRecipeHasForIt)

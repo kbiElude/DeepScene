@@ -261,7 +261,7 @@ shift(right eye) = −shift(left eye)
 <figcaption>The line is the parallax at the largest separation that keeps both surfaces inside their limits. It crosses zero at <code>1/d</code>, which is where the span of <code>1/z</code> is divided in the ratio <code>far : near</code>.</figcaption>
 </figure>
 <h3>Easing</h3>
-<p>The distance eases toward the target of the last frame along the logarithm, since a depth is felt in proportion to itself: 5% of the way in each frame. Two comfort options of the recipe change that, and both are off unless it asks for them: <code>ease_by_time</code> makes the step depend on the time the frame took, and <code>snap_at_cuts</code> takes a cut at once.</p>
+<p>The distance eases toward the target of the last frame along the logarithm, since a depth is felt in proportion to itself: 5% of the way in each frame. Three comfort options of the recipe change that, and all are off unless it asks for them: <code>ease_by_time</code> makes the step depend on the time the frame took, <code>snap_at_cuts</code> takes a cut at once, and <code>detect_cuts_by_depth</code> does so too, but tells a cut from an object that passes the camera by the whole measured depth.</p>
 <figure>
 <svg viewBox="0 0 900 220" role="img" aria-label="The convergence distance follows its target slowly, and jumps at a cut">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -281,6 +281,8 @@ shift(right eye) = −shift(left eye)
 <tr><td><code>ConvergenceModel::get_fraction_of_the_way</code></td><td>5% per 1/72 s</td><td>With <code>comfort.ease_by_time</code>. The step is by time, not by frames (the converter tells the planner the frame time with <code>RecipeStereoPlanner::set_frame_interval_seconds</code>): a time constant of about 0.27 s at any frame rate, and a long frame is a long step.</td></tr>
 <tr><td><code>SNAP_FRACTION</code> (<code>ConvergenceModel::get_eased_value</code>)</td><td>0.001</td><td>Within this part of the target the value snaps to it.</td></tr>
 <tr><td><code>CUT_RATIO</code> (<code>ConvergenceModel::is_cut</code>)</td><td>2</td><td>With <code>comfort.snap_at_cuts</code>: a target more than twice or less than half of the one of the frame before is a cut, taken at once. The same holds for the limit of the eyes.</td></tr>
+<tr><td><code>SAME_DEPTH_RATIO</code> (<code>SceneDepthTracker::is_depth_cut</code>)</td><td>1.1</td><td>With <code>comfort.detect_cuts_by_depth</code>: a middle distance that jumps by <code>CUT_RATIO</code> is a cut only if the nearest or the farthest depth changes by more than this.</td></tr>
+<tr><td><code>FALL_SPEED</code> (<code>SceneDepthTracker::on_frame_depth</code>)</td><td>5</td><td>With <code>comfort.detect_cuts_by_depth</code>: a limit that falls covers in one frame what one that rises covers in five.</td></tr>
 </table>
 
 <h2 id="comfort">The comfort limit</h2>
