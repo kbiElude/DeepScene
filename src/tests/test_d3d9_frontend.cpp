@@ -174,6 +174,11 @@ TEST_F(D3D9FrontendTest, ASamplerStateTellsDrawsApartButTheColorOfABorderDoesNot
 {
     constexpr uint32_t ADDRESS_CLAMP = 3; /* D3DTADDRESS_CLAMP */
 
+    const uint64_t texture = m_builder.create_target_texture(64,
+                                                             64);
+
+    m_builder.set_texture(0,
+                          texture);
     draw();
     EXPECT_EQ(get_n_draw_structures(),
               1u);
@@ -197,6 +202,107 @@ TEST_F(D3D9FrontendTest, ASamplerStateTellsDrawsApartButTheColorOfABorderDoesNot
     EXPECT_EQ(get_n_draw_structures(),
               n_structures_with_border + 1);
     EXPECT_LE(n_structures_with_border,
+              2u);
+}
+
+TEST_F(D3D9FrontendTest, ASettingCountsOnlyWhileItsFeatureIsOn)
+{
+    struct FeatureCase
+    {
+        Interception::Hooks::D3D9::D3DRENDERSTATETYPE setting;
+        Interception::Hooks::D3D9::D3DRENDERSTATETYPE switch_state;
+    };
+
+    const FeatureCase case_array[] =
+    {
+        {Interception::Hooks::D3D9::D3DRS_ALPHAFUNC,   Interception::Hooks::D3D9::D3DRS_ALPHATESTENABLE},
+        {Interception::Hooks::D3D9::D3DRS_DESTBLEND,   Interception::Hooks::D3D9::D3DRS_ALPHABLENDENABLE},
+        {Interception::Hooks::D3D9::D3DRS_STENCILFUNC, Interception::Hooks::D3D9::D3DRS_STENCILENABLE},
+        {Interception::Hooks::D3D9::D3DRS_ZFUNC,       Interception::Hooks::D3D9::D3DRS_ZENABLE}
+    };
+
+    size_t n_structures = 0;
+
+    for (const auto& feature : case_array)
+    {
+        m_builder.set_render_state(feature.switch_state,
+                                   0);
+        draw();
+        n_structures = get_n_draw_structures();
+
+        m_builder.set_render_state(feature.setting,
+                                   2);
+        draw();
+        EXPECT_EQ(get_n_draw_structures(),
+                  n_structures) << feature.setting;
+
+        /* Both draws have the feature on, and differ in the setting. */
+        m_builder.set_render_state(feature.switch_state,
+                                   1);
+        draw();
+        m_builder.set_render_state(feature.setting,
+                                   3);
+        draw();
+        EXPECT_EQ(get_n_draw_structures(),
+                  n_structures + 2) << feature.setting;
+    }
+}
+
+TEST_F(D3D9FrontendTest, TheBlendingOfAlphaByItselfNeedsBlending)
+{
+    m_builder.set_render_state(Interception::Hooks::D3D9::D3DRS_ALPHABLENDENABLE,
+                               0);
+    m_builder.set_render_state(Interception::Hooks::D3D9::D3DRS_SEPARATEALPHABLENDENABLE,
+                               1);
+    draw();
+    m_builder.set_render_state(Interception::Hooks::D3D9::D3DRS_SRCBLENDALPHA,
+                               5);
+    draw();
+    EXPECT_EQ(get_n_draw_structures(),
+              1u);
+
+    m_builder.set_render_state(Interception::Hooks::D3D9::D3DRS_ALPHABLENDENABLE,
+                               1);
+    draw();
+    m_builder.set_render_state(Interception::Hooks::D3D9::D3DRS_SRCBLENDALPHA,
+                               6);
+    draw();
+    EXPECT_EQ(get_n_draw_structures(),
+              3u);
+}
+
+TEST_F(D3D9FrontendTest, ASamplerStateCountsOnlyWhileTheSamplerHasATexture)
+{
+    const uint64_t texture = m_builder.create_target_texture(64,
+                                                             64);
+
+    draw();
+    m_builder.set_sampler_state(0,
+                                Interception::Hooks::D3D9::D3DSAMP_ADDRESSU,
+                                1);
+    draw();
+    EXPECT_EQ(get_n_draw_structures(),
+              1u);
+
+    /* The texture brings the state into the key, though no state is set after it. */
+    m_builder.set_texture      (0,
+                                texture);
+    draw();
+    m_builder.set_sampler_state(0,
+                                Interception::Hooks::D3D9::D3DSAMP_ADDRESSU,
+                                3);
+    m_builder.set_sampler_state(0,
+                                Interception::Hooks::D3D9::D3DSAMP_ADDRESSU,
+                                1);
+    draw();
+    EXPECT_EQ(get_n_draw_structures(),
+              2u);
+
+    /* And without it the draw is the first one again. */
+    m_builder.set_texture      (0,
+                                0);
+    draw();
+    EXPECT_EQ(get_n_draw_structures(),
               2u);
 }
 

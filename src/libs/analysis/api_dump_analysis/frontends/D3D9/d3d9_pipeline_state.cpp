@@ -10,10 +10,101 @@
 constexpr uint32_t FIRST_SAMPLER_STATE  = 64;
 constexpr uint32_t N_MAX_SAMPLER_STATES = 32;
 
+constexpr uint32_t ALPHA_TEST_DEFAULT        = 0; /* off */
+constexpr uint32_t BLEND_DEFAULT             = 0; /* off */
+constexpr uint32_t DEPTH_DEFAULT             = 1; /* on  */
+constexpr uint32_t SEPARATE_ALPHA_DEFAULT    = 0; /* off */
+constexpr uint32_t STENCIL_DEFAULT           = 0; /* off */
+constexpr uint32_t TWO_SIDED_STENCIL_DEFAULT = 0; /* off */
+
 Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::D3D9PipelineState()
     :D3DPipelineStateBase(get_rules() )
 {
     /* Stub */
+}
+
+bool Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::get_feature_switch(const uint32_t&                    in_state,
+                                                                                 FixedFunctionState::FeatureSwitch* out_switch_ptr)
+{
+    bool result = true;
+
+    switch (in_state)
+    {
+        case Interception::Hooks::D3D9::D3DRS_ALPHAFUNC:
+        case Interception::Hooks::D3D9::D3DRS_ALPHAREF:
+        {
+            out_switch_ptr->default_value = ALPHA_TEST_DEFAULT;
+            out_switch_ptr->state         = Interception::Hooks::D3D9::D3DRS_ALPHATESTENABLE;
+
+            break;
+        }
+
+        case Interception::Hooks::D3D9::D3DRS_BLENDFACTOR:
+        case Interception::Hooks::D3D9::D3DRS_BLENDOP:
+        case Interception::Hooks::D3D9::D3DRS_DESTBLEND:
+        case Interception::Hooks::D3D9::D3DRS_SEPARATEALPHABLENDENABLE:
+        case Interception::Hooks::D3D9::D3DRS_SRCBLEND:
+        {
+            out_switch_ptr->default_value = BLEND_DEFAULT;
+            out_switch_ptr->state         = Interception::Hooks::D3D9::D3DRS_ALPHABLENDENABLE;
+
+            break;
+        }
+
+        case Interception::Hooks::D3D9::D3DRS_BLENDOPALPHA:
+        case Interception::Hooks::D3D9::D3DRS_DESTBLENDALPHA:
+        case Interception::Hooks::D3D9::D3DRS_SRCBLENDALPHA:
+        {
+            out_switch_ptr->default_value = SEPARATE_ALPHA_DEFAULT;
+            out_switch_ptr->state         = Interception::Hooks::D3D9::D3DRS_SEPARATEALPHABLENDENABLE;
+
+            break;
+        }
+
+        case Interception::Hooks::D3D9::D3DRS_CCW_STENCILFAIL:
+        case Interception::Hooks::D3D9::D3DRS_CCW_STENCILFUNC:
+        case Interception::Hooks::D3D9::D3DRS_CCW_STENCILPASS:
+        case Interception::Hooks::D3D9::D3DRS_CCW_STENCILZFAIL:
+        {
+            out_switch_ptr->default_value = TWO_SIDED_STENCIL_DEFAULT;
+            out_switch_ptr->state         = Interception::Hooks::D3D9::D3DRS_TWOSIDEDSTENCILMODE;
+
+            break;
+        }
+
+        case Interception::Hooks::D3D9::D3DRS_STENCILFAIL:
+        case Interception::Hooks::D3D9::D3DRS_STENCILFUNC:
+        case Interception::Hooks::D3D9::D3DRS_STENCILMASK:
+        case Interception::Hooks::D3D9::D3DRS_STENCILPASS:
+        case Interception::Hooks::D3D9::D3DRS_STENCILREF:
+        case Interception::Hooks::D3D9::D3DRS_STENCILWRITEMASK:
+        case Interception::Hooks::D3D9::D3DRS_STENCILZFAIL:
+        case Interception::Hooks::D3D9::D3DRS_TWOSIDEDSTENCILMODE:
+        {
+            out_switch_ptr->default_value = STENCIL_DEFAULT;
+            out_switch_ptr->state         = Interception::Hooks::D3D9::D3DRS_STENCILENABLE;
+
+            break;
+        }
+
+        case Interception::Hooks::D3D9::D3DRS_ZFUNC:
+        case Interception::Hooks::D3D9::D3DRS_ZWRITEENABLE:
+        {
+            out_switch_ptr->default_value = DEPTH_DEFAULT;
+            out_switch_ptr->state         = Interception::Hooks::D3D9::D3DRS_ZENABLE;
+
+            break;
+        }
+
+        default:
+        {
+            result = false;
+
+            break;
+        }
+    }
+
+    return result;
 }
 
 Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::Rules Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::get_rules()
@@ -23,16 +114,14 @@ Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::Rules Analysis::APIDum
     constexpr uint32_t N_MAX_RENDER_STATES = 256;
     constexpr uint32_t N_MAX_STAGES        = 261;
 
-    constexpr uint32_t BLEND_DEFAULT   = 0; /* off */
-    constexpr uint32_t DEPTH_DEFAULT   = 1; /* on  */
-    constexpr uint32_t STENCIL_DEFAULT = 0; /* off */
-
     FixedFunctionState::Rules result;
 
     result.blend_enable_default                             = BLEND_DEFAULT;
     result.blend_enable_state                               = Interception::Hooks::D3D9::D3DRS_ALPHABLENDENABLE;
     result.depth_enable_default                             = DEPTH_DEFAULT;
     result.depth_enable_state                               = Interception::Hooks::D3D9::D3DRS_ZENABLE;
+    result.first_sampler_state                              = FIRST_SAMPLER_STATE;
+    result.get_feature_switch_func_ptr                      = &get_feature_switch;
     result.is_render_state_value_irrelevant_func_ptr        = &is_value_irrelevant_render_state;
     result.is_texture_stage_state_value_irrelevant_func_ptr = &is_value_irrelevant_texture_stage_state;
     result.n_max_lights                                     = N_MAX_LIGHTS;

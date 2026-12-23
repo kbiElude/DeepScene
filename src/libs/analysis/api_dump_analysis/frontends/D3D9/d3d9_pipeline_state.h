@@ -38,6 +38,10 @@ namespace Analysis
                 void set_vertex_shader(const Analysis::APIDumpAnalysis::ResourceId& in_id);
 
             private:
+                /* What only matters while blending, the alpha test, the depth test or the stencil test is on. */
+                static bool get_feature_switch(const uint32_t&                    in_state,
+                                               FixedFunctionState::FeatureSwitch* out_switch_ptr);
+
                 static FixedFunctionState::Rules get_rules();
 
                 static bool is_value_irrelevant_render_state       (const uint32_t& in_state);

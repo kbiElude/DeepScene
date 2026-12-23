@@ -3,6 +3,8 @@
  * This code is licensed under MIT license (see LICENSE.txt for details)
  */
 #include "analysis/api_dump_analysis/frontends/shared/fixed_function_state.h"
+
+#include <algorithm>
 #include "utils/hashing/stable_hasher.h"
 
 Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::FixedFunctionState(const Rules& in_rules)
@@ -15,25 +17,52 @@ Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::FixedFunctionState(con
 
 uint64_t Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::compute_state_key() const
 {
+    const auto is_render_state_in_use_func = [this](const std::pair<const uint32_t, uint32_t>& in_state_pair)
+    {
+        return is_render_state_in_use(in_state_pair.first);
+    };
+
+    const auto is_texture_stage_state_in_use_func = [this](const std::pair<const StageStateKey, uint32_t>& in_state_pair)
+    {
+        return is_texture_stage_state_in_use(in_state_pair.first);
+    };
+
+    const auto n_render_states        = std::count_if(m_render_state_map.begin(),
+                                                      m_render_state_map.end  (),
+                                                      is_render_state_in_use_func);
+    const auto n_texture_stage_states = std::count_if(m_texture_stage_state_map.begin(),
+                                                      m_texture_stage_state_map.end  (),
+                                                      is_texture_stage_state_in_use_func);
+
     Utils::Hashing::StableHasher hasher;
 
-    hasher.add_u64(static_cast<uint64_t>(m_render_state_map.size() ));
+    hasher.add_u64(static_cast<uint64_t>(n_render_states) );
 
     for (const auto& state_pair : m_render_state_map)
     {
-        hasher.add_u32(state_pair.first);
-        hasher.add_u32((m_rules.is_render_state_value_irrelevant_func_ptr(state_pair.first) ) ? 0
-                                                                                              : state_pair.second);
+        const bool is_in_use = is_render_state_in_use(state_pair.first);
+
+        if (is_in_use)
+        {
+            hasher.add_u32(state_pair.first);
+            hasher.add_u32((m_rules.is_render_state_value_irrelevant_func_ptr(state_pair.first) ) ? 0
+                                                                                                  : state_pair.second);
+        }
     }
 
-    hasher.add_u64(static_cast<uint64_t>(m_texture_stage_state_map.size() ));
+    hasher.add_u64(static_cast<uint64_t>(n_texture_stage_states) );
 
     for (const auto& state_pair : m_texture_stage_state_map)
     {
-        hasher.add_u32(state_pair.first.first);
-        hasher.add_u32(state_pair.first.second);
-        hasher.add_u32((m_rules.is_texture_stage_state_value_irrelevant_func_ptr(state_pair.first.second) ) ? 0
-                                                                                                            : state_pair.second);
+        const bool is_in_use = is_texture_stage_state_in_use(state_pair.first);
+
+        if (is_in_use)
+        {
+            hasher.add_u32(state_pair.first.first);
+            hasher.add_u32(state_pair.first.second);
+            hasher.add_u32((m_rules.is_texture_stage_state_value_irrelevant_func_ptr(state_pair.first.second) ) ? 0
+                                                                                                                : state_pair.second);
+        }
     }
 
     /* Which lights are enabled, and the type of each. */
@@ -98,6 +127,46 @@ uint32_t Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::get_render_st
 
     return (state_iterator != m_render_state_map.end() ) ? state_iterator->second
                                                          : in_default;
+}
+
+bool Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::is_render_state_in_use(const uint32_t& in_state) const
+{
+    FeatureSwitch feature_switch;
+    bool          has_switch = (m_rules.get_feature_switch_func_ptr != nullptr);
+    bool          result     = true;
+    uint32_t      state      = in_state;
+
+    /* A switch can have a switch of its own: the blending of alpha by itself needs blending. */
+    while (has_switch &&
+           result)
+    {
+        has_switch = m_rules.get_feature_switch_func_ptr(state,
+                                                        &feature_switch);
+
+        if (has_switch)
+        {
+            const uint32_t switch_value = get_render_state_value(feature_switch.state,
+                                                                 feature_switch.default_value);
+
+            result = (switch_value != 0);
+            state  = feature_switch.state;
+        }
+    }
+
+    return result;
+}
+
+bool Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::is_texture_stage_state_in_use(const StageStateKey& in_key) const
+{
+    const bool is_sampler_state = (in_key.second >= m_rules.first_sampler_state);
+    bool       result           = true;
+
+    if (is_sampler_state)
+    {
+        result = (m_texture_view_map.find(in_key.first) != m_texture_view_map.end() );
+    }
+
+    return result;
 }
 
 void Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::reset()
@@ -185,7 +254,8 @@ bool Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::set_render_state(
 bool Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::set_texture(const uint32_t&                                in_stage,
                                                                            const Analysis::APIDumpAnalysis::ResourceView& in_view)
 {
-    const bool result = (in_stage < m_rules.n_max_stages);
+    const size_t n_textures_before = m_texture_view_map.size();
+    const bool   result            = (in_stage < m_rules.n_max_stages);
 
     if (result == false)
     {
@@ -199,6 +269,15 @@ bool Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::set_texture(const
     else
     {
         m_texture_view_map[in_stage] = in_view;
+    }
+
+    const size_t n_textures_after = m_texture_view_map.size();
+
+    /* The states of a sampler are part of the key only while it has a texture. */
+    if (m_rules.first_sampler_state != NO_SAMPLER_STATE  &&
+        n_textures_after            != n_textures_before)
+    {
+        m_is_state_key_valid = false;
     }
 
     return result;

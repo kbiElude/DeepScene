@@ -28,7 +28,20 @@ namespace Analysis
             class FixedFunctionState
             {
             public:
+                /* A render state that turns a feature on. */
+                struct FeatureSwitch
+                {
+                    uint32_t default_value = 0;
+                    uint32_t state         = 0;
+                };
+
+                /* Returns true and sets the switch if the render state only matters while a feature is on. */
+                typedef bool (*GetFeatureSwitchFuncPtr) (const uint32_t& in_state,
+                                                         FeatureSwitch*  out_switch_ptr);
                 typedef bool (*IsValueIrrelevantFuncPtr)(const uint32_t& in_state);
+
+                /* The value of Rules::first_sampler_state for an API whose key takes every texture stage state. */
+                static constexpr uint32_t NO_SAMPLER_STATE = UINT32_MAX;
 
                 /* The fixed-function state of an API, as the API defines it. */
                 struct Rules
@@ -37,9 +50,11 @@ namespace Analysis
                     uint32_t                 blend_enable_state;
                     uint32_t                 depth_enable_default;
                     uint32_t                 depth_enable_state;
+                    uint32_t                 first_sampler_state         = NO_SAMPLER_STATE; /* from this one on, a stage state only matters while the stage has a texture */
+                    GetFeatureSwitchFuncPtr  get_feature_switch_func_ptr = nullptr;          /* null: the key takes every render state                                   */
                     IsValueIrrelevantFuncPtr is_render_state_value_irrelevant_func_ptr;
                     IsValueIrrelevantFuncPtr is_texture_stage_state_value_irrelevant_func_ptr;
-                    uint32_t                 n_max_lights;         /* an index at or above this is not a light of a device */
+                    uint32_t                 n_max_lights;                                   /* an index at or above this is not a light of a device                     */
                     uint32_t                 n_max_render_states;
                     uint32_t                 n_max_stage_states;
                     uint32_t                 n_max_stages;
@@ -84,6 +99,12 @@ namespace Analysis
                 typedef std::pair<uint32_t, uint32_t> StageStateKey;
 
                 uint64_t compute_state_key() const;
+
+                /* Return false for what is left over from earlier draws and cannot change this one: a setting of a feature that is off, and the way
+                 * to sample a texture that is not there.
+                 */
+                bool is_render_state_in_use       (const uint32_t&      in_state) const;
+                bool is_texture_stage_state_in_use(const StageStateKey& in_key)   const;
 
 
                 std::set<uint32_t>                                          m_enabled_light_set;

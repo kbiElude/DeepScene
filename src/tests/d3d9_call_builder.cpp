@@ -353,6 +353,14 @@ void Tests::D3D9CallBuilder::set_stream_source_freq(const uint32_t& in_stream,
                      APIInterceptor::APIFunctionArgument::create_u32(in_setting)});
 }
 
+void Tests::D3D9CallBuilder::set_texture(const uint32_t& in_sampler,
+                                         const uint64_t& in_texture_address)
+{
+    add_device_call(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETTEXTURE,
+                    {APIInterceptor::APIFunctionArgument::create_u32(in_sampler),
+                     make_pointer_argument                          (in_texture_address)});
+}
+
 void Tests::D3D9CallBuilder::set_vertex_declaration(const uint64_t& in_declaration_address)
 {
     add_device_call(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETVERTEXDECLARATION,

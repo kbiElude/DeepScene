@@ -63,6 +63,8 @@ namespace Tests
                                             const uint32_t&                                      in_stride);
         void     set_stream_source_freq    (const uint32_t&                                      in_stream,
                                             const uint32_t&                                      in_setting);
+        void     set_texture               (const uint32_t&                                      in_sampler,
+                                            const uint64_t&                                      in_texture_address);
         void     set_vertex_declaration    (const uint64_t&                                      in_declaration_address);
         void     set_vertex_shader         (const uint64_t&                                      in_shader_address);
         void     stretch_rect              (const uint64_t&                                      in_source_address,
