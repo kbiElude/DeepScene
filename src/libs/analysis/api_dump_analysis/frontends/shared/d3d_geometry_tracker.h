@@ -34,15 +34,16 @@ namespace Analysis
                 /* The vertices that a draw uses. */
                 struct DrawRange
                 {
-                    uint32_t                              base_vertex_index = 0; /* added to the indices                                     */
-                    uint32_t                              first             = 0; /* the first index of an indexed draw, else the first vertex */
-                    uint32_t                              fvf               = 0; /* 0 if the vertices are those of a vertex shader           */
+                    uint32_t                              base_vertex_index = 0;     /* added to the indices                                                                         */
+                    uint32_t                              first             = 0;     /* the first index of an indexed draw, else the first vertex                                    */
+                    uint32_t                              fvf               = 0;     /* 0 if the vertices are those of a vertex shader                                               */
+                    bool                                  has_position      = false; /* the vertices start with a position, whatever the FVF code says                               */
                     Analysis::APIDumpAnalysis::ResourceId index_buffer_id   = Analysis::APIDumpAnalysis::ResourceId::NONE;
                     bool                                  is_indexed        = false;
                     uint32_t                              stride            = 0;
-                    uint32_t                              vertex_count      = 0; /* indices, if the draw is indexed                          */
+                    uint32_t                              vertex_count      = 0;     /* indices, if the draw is indexed                                                              */
                     Analysis::APIDumpAnalysis::ResourceId vertex_buffer_id  = Analysis::APIDumpAnalysis::ResourceId::NONE;
-                    uint32_t                              vertex_offset     = 0; /* where the first vertex is in the buffer, in bytes        */
+                    uint32_t                              vertex_offset     = 0;     /* where the first vertex is in the buffer, in bytes (with has_position: where its position is) */
                 };
 
                 /* The vertices that a draw from application memory uses (the data is stored with the call). */

@@ -97,10 +97,13 @@ namespace Analysis
                                                  const std::string&            in_path,
                                                  DrawSelector*                 out_selector_ptr,
                                                  std::string*                  out_error_ptr);
-            static bool parse_edited_shader     (const Utils::Json::JsonValue& in_value,
-                                                 const std::string&            in_path,
-                                                 EditedShader*                 out_shader_ptr,
-                                                 std::string*                  out_error_ptr);
+
+            static bool parse_edited_shader(const Utils::Json::JsonValue&                       in_value,
+                                            const std::string&                                  in_path,
+                                            EditedShader*                                       out_shader_ptr,
+                                            Analysis::APIDumpAnalysis::ShaderPositionMatrixMap* inout_matrix_map_ptr,
+                                            std::string*                                        out_error_ptr);
+
             static bool parse_hex_key           (const Utils::Json::JsonValue& in_value,
                                                  const std::string&            in_path,
                                                  uint64_t*                     out_key_ptr,
@@ -142,6 +145,18 @@ namespace Analysis
             static bool parse_shader_edit_set   (const Utils::Json::JsonValue& in_value,
                                                  const std::string&            in_path,
                                                  ShaderEditSet*                out_edit_set_ptr,
+                                                 std::string*                  out_error_ptr);
+
+            static bool parse_shader_position_matrix(const Utils::Json::JsonValue&                    in_value,
+                                                     const std::string&                               in_path,
+                                                     Analysis::APIDumpAnalysis::ShaderPositionMatrix* out_matrix_ptr,
+                                                     std::string*                                     out_error_ptr);
+
+            /* Reads a binding and the number of the first of its registers. The path is that of the object that has both. */
+            static bool parse_shader_register   (const Utils::Json::JsonValue& in_value,
+                                                 const std::string&            in_path,
+                                                 const uint32_t&               in_n_registers,
+                                                 ShaderBinding*                out_binding_ptr,
                                                  std::string*                  out_error_ptr);
             static bool parse_shader_words      (const Utils::Json::JsonValue& in_array,
                                                  const std::string&            in_path,

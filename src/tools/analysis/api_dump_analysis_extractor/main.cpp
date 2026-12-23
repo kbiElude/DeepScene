@@ -7,6 +7,7 @@
 #include "analysis/api_dump_analysis/passes_file.h"
 #include "analysis/api_dump_analysis/resource_access_tracker.h"
 #include "analysis/api_dump_analysis/timeline_builder.h"
+#include "analysis/recipe/recipe_loader.h"
 #include "extractor.h"
 #include <algorithm>
 #include <chrono>
@@ -75,13 +76,16 @@ void Analysis::APIDumpAnalysisExtractor::print_usage()
             "Usage:\n"
             "\n"
             "APIDumpAnalysisExtractor drive:\\path\\to\\file.workload [-o file.passes] [--max-frames N]\n"
-            "                         [--progress-interval SECONDS] [--skip-chunks-above BYTES] [--stats] [--threads N]\n"
+            "                         [--progress-interval SECONDS] [--recipe FILE] [--skip-chunks-above BYTES] [--stats]\n"
+            "                         [--threads N]\n"
             "\n"
             "Finds the render passes of a workload, and stores them in a .passes file for APIDumpAnalysisQuery.\n"
             "\n"
             "  -o                   The file to write (default: the workload's name with .passes)\n"
             "  --max-frames N       Stop after the Nth frame (default: all of them)\n"
             "  --progress-interval  Seconds between progress lines (default: 5; 0: after every segment)\n"
+            "  --recipe FILE        A recipe that says how the vertex shaders of the program make positions (shader_edits). Without it, the draws of\n"
+            "                       a program with shaders have no depth\n"
             "  --skip-chunks-above  Data chunks of more bytes than this (vertices, pixels) are not read (default: 0, all are read)\n"
             "  --stats              Print what was found when done\n"
             "  --threads N          Threads that read the workload ahead of the analysis (default: the cores of the machine, up to 8; 0: none)\n"
@@ -165,6 +169,42 @@ end:
 
     steps.print_usage_func         = print_usage;
     steps.profile.output_extension = ".passes";
+
+    steps.program_option_func = [&session](const std::string& in_argument,
+                                           const bool&        in_has_next,
+                                           const std::string& in_next_argument,
+                                           bool*              out_is_known_ptr,
+                                           bool*              out_uses_next_ptr,
+                                           std::string*       out_error_ptr)
+    {
+        Analysis::Recipe::Recipe recipe;
+        bool                     result = true;
+
+        *out_is_known_ptr  = (in_argument == "--recipe");
+        *out_uses_next_ptr = *out_is_known_ptr;
+
+        if (*out_is_known_ptr)
+        {
+            if (in_has_next == false)
+            {
+                *out_error_ptr = "--recipe needs a file name";
+                result         = false;
+            }
+            else
+            {
+                result = Analysis::Recipe::RecipeLoader::load(in_next_argument,
+                                                             &recipe,
+                                                              out_error_ptr);
+            }
+
+            if (result)
+            {
+                session.set_shader_position_matrices(recipe.shader_edit_set.position_matrix_map);
+            }
+        }
+
+        return result;
+    };
 
     return static_cast<int>(Analysis::APIDumpAnalysis::ExtractorProgramRunner::run(in_argc,
                                                                                    in_argv,

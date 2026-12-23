@@ -162,8 +162,8 @@ namespace Analysis
             AccessCoverage get_clear_coverage(const ClearOperation& in_clear,
                                               const ResourceView&   in_view) const;
 
-            /* Whether the projection of the constants is orthographic; found again only when a constant has been updated since. */
-            bool get_is_orthographic();
+            /* Whether the projection of the draw is orthographic. That of the constants is found again only when one has been updated since. */
+            bool get_is_orthographic(const DrawDescription& in_draw);
 
             /* The part of a resource that a view covers. */
             static SubresourceRange get_subresource_range(const ResourceView& in_view);

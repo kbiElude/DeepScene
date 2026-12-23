@@ -1767,20 +1767,24 @@ end:
     return result;
 }
 
-bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::JsonValue& in_value,
-                                                         const std::string&            in_path,
-                                                         EditedShader*                 out_shader_ptr,
-                                                         std::string*                  out_error_ptr)
+bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::JsonValue&                       in_value,
+                                                         const std::string&                                  in_path,
+                                                         EditedShader*                                       out_shader_ptr,
+                                                         Analysis::APIDumpAnalysis::ShaderPositionMatrixMap* inout_matrix_map_ptr,
+                                                         std::string*                                        out_error_ptr)
 {
-    const auto*       edits_ptr  = in_value.find_ptr("edits");
-    const std::string edits_path = in_path +
-                                   ".edits";
-    const auto*       hash_ptr   = in_value.find_ptr("hash");
-    const std::string hash_path  = in_path +
-                                   ".hash";
-    const auto*       note_ptr   = in_value.find_ptr("note");
-    bool              result     = false;
-    const auto*       shift_ptr  = in_value.find_ptr("shift");
+    const auto*       edits_ptr   = in_value.find_ptr("edits");
+    const std::string edits_path  = in_path +
+                                    ".edits";
+    const auto*       hash_ptr    = in_value.find_ptr("hash");
+    const std::string hash_path   = in_path +
+                                    ".hash";
+    const auto*       matrix_ptr  = in_value.find_ptr("position_matrix");
+    const std::string matrix_path = in_path +
+                                    ".position_matrix";
+    const auto*       note_ptr    = in_value.find_ptr("note");
+    bool              result      = false;
+    const auto*       shift_ptr   = in_value.find_ptr("shift");
 
     *out_shader_ptr = EditedShader();
 
@@ -1793,7 +1797,7 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::Json
     }
 
     if (check_keys(in_value,
-                   {"edits", "hash", "note", "shift"},
+                   {"edits", "hash", "note", "position_matrix", "shift"},
                    in_path,
                    out_error_ptr) == false)
     {
@@ -1905,6 +1909,21 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::Json
         }
 
         out_shader_ptr->edit_vec.push_back(edit);
+    }
+
+    if (matrix_ptr != nullptr)
+    {
+        Analysis::APIDumpAnalysis::ShaderPositionMatrix position_matrix;
+
+        if (parse_shader_position_matrix(*matrix_ptr,
+                                         matrix_path,
+                                        &position_matrix,
+                                         out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        (*inout_matrix_map_ptr)[out_shader_ptr->code_hash] = position_matrix;
     }
 
     result = true;
@@ -2730,15 +2749,9 @@ bool Analysis::Recipe::RecipeLoader::parse_shader_binding(const Utils::Json::Jso
                                                           ShaderBinding*                out_binding_ptr,
                                                           std::string*                  out_error_ptr)
 {
-    constexpr uint32_t N_VS_FLOAT_CONSTANTS = 256; /* of the vertex shader hardware of Direct3D 9 */
+    constexpr uint32_t N_REGISTERS = 1;
 
-    const auto*       binding_ptr   = in_value.find_ptr("binding");
-    const auto*       register_ptr  = in_value.find_ptr("register");
-    const std::string register_path = in_path +
-                                      ".register";
-    bool              result        = false;
-
-    *out_binding_ptr = ShaderBinding();
+    bool result = false;
 
     if (in_value.type != Utils::Json::JsonValueType::OBJECT)
     {
@@ -2756,43 +2769,11 @@ bool Analysis::Recipe::RecipeLoader::parse_shader_binding(const Utils::Json::Jso
         goto end;
     }
 
-    if (binding_ptr  == nullptr ||
-        register_ptr == nullptr)
-    {
-        *out_error_ptr = in_path +
-                         ": binding and register are both needed";
-
-        goto end;
-    }
-
-    if (binding_ptr->type         != Utils::Json::JsonValueType::STRING ||
-        binding_ptr->string_value != "vs_float_constant")
-    {
-        *out_error_ptr = in_path +
-                         ".binding: expected \"vs_float_constant\"";
-
-        goto end;
-    }
-
-    if (parse_unsigned(*register_ptr,
-                       register_path,
-                      &out_binding_ptr->index,
-                       out_error_ptr) == false)
-    {
-        goto end;
-    }
-
-    if (out_binding_ptr->index >= N_VS_FLOAT_CONSTANTS)
-    {
-        *out_error_ptr = register_path                                   +
-                         ": a vertex shader has the float constants 0 to " +
-                         std::to_string(N_VS_FLOAT_CONSTANTS - 1);
-
-        goto end;
-    }
-
-    out_binding_ptr->kind = ShaderBindingKind::VS_FLOAT_CONSTANT;
-    result                = true;
+    result = parse_shader_register(in_value,
+                                   in_path,
+                                   N_REGISTERS,
+                                   out_binding_ptr,
+                                   out_error_ptr);
 
 end:
     return result;
@@ -2941,6 +2922,8 @@ bool Analysis::Recipe::RecipeLoader::parse_shader_edit_set(const Utils::Json::Js
                                                            ShaderEditSet*                out_edit_set_ptr,
                                                            std::string*                  out_error_ptr)
 {
+    constexpr uint32_t N_MATRIX_REGISTERS = 4;
+
     const auto*       eye_shift_ptr  = in_value.find_ptr("eye_shift");
     const std::string eye_shift_path = in_path +
                                        ".eye_shift";
@@ -3020,6 +3003,7 @@ bool Analysis::Recipe::RecipeLoader::parse_shader_edit_set(const Utils::Json::Js
         if (parse_edited_shader(shader_value,
                                 shader_path,
                                &shader,
+                               &out_edit_set_ptr->position_matrix_map,
                                 out_error_ptr) == false)
         {
             goto end;
@@ -3036,11 +3020,152 @@ bool Analysis::Recipe::RecipeLoader::parse_shader_edit_set(const Utils::Json::Js
             }
         }
 
+        const auto matrix_iterator = out_edit_set_ptr->position_matrix_map.find(shader.code_hash);
+
+        if (matrix_iterator != out_edit_set_ptr->position_matrix_map.end() )
+        {
+            const uint32_t eye_shift_register = out_edit_set_ptr->eye_shift_binding.index;
+            const uint32_t first_register     = matrix_iterator->second.first_constant;
+
+            if (eye_shift_register >= first_register                       &&
+                eye_shift_register <  first_register + N_MATRIX_REGISTERS)
+            {
+                *out_error_ptr = shader_path +
+                                 ".position_matrix.register: the matrix has the register of the eye shift";
+
+                goto end;
+            }
+        }
+
         out_edit_set_ptr->shader_vec.push_back(shader);
     }
 
     out_edit_set_ptr->is_enabled = true;
     result                       = true;
+
+end:
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_shader_position_matrix(const Utils::Json::JsonValue&                    in_value,
+                                                                  const std::string&                               in_path,
+                                                                  Analysis::APIDumpAnalysis::ShaderPositionMatrix* out_matrix_ptr,
+                                                                  std::string*                                     out_error_ptr)
+{
+    constexpr uint32_t N_REGISTERS = 4;
+
+    ShaderBinding binding;
+    const auto*   layout_ptr = in_value.find_ptr("layout");
+    bool          result     = false;
+
+    *out_matrix_ptr = Analysis::APIDumpAnalysis::ShaderPositionMatrix();
+
+    if (in_value.type != Utils::Json::JsonValueType::OBJECT)
+    {
+        *out_error_ptr = in_path +
+                         ": expected an object";
+
+        goto end;
+    }
+
+    if (check_keys(in_value,
+                   {"binding", "layout", "register"},
+                   in_path,
+                   out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (layout_ptr == nullptr)
+    {
+        *out_error_ptr = in_path +
+                         ": binding, layout and register are all needed";
+
+        goto end;
+    }
+
+    if (layout_ptr->type         != Utils::Json::JsonValueType::STRING ||
+        layout_ptr->string_value != "rows")
+    {
+        *out_error_ptr = in_path +
+                         ".layout: expected \"rows\"";
+
+        goto end;
+    }
+
+    if (parse_shader_register(in_value,
+                              in_path,
+                              N_REGISTERS,
+                             &binding,
+                              out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    out_matrix_ptr->first_constant = binding.index;
+    out_matrix_ptr->layout         = Analysis::APIDumpAnalysis::ShaderMatrixLayout::ROWS;
+    result                         = true;
+
+end:
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_shader_register(const Utils::Json::JsonValue& in_value,
+                                                           const std::string&            in_path,
+                                                           const uint32_t&               in_n_registers,
+                                                           ShaderBinding*                out_binding_ptr,
+                                                           std::string*                  out_error_ptr)
+{
+    constexpr uint32_t N_VS_FLOAT_CONSTANTS = 256; /* of the vertex shader hardware of Direct3D 9 */
+
+    const auto*       binding_ptr   = in_value.find_ptr("binding");
+    const auto*       register_ptr  = in_value.find_ptr("register");
+    const std::string register_path = in_path +
+                                      ".register";
+    bool              result        = false;
+
+    *out_binding_ptr = ShaderBinding();
+
+    if (binding_ptr  == nullptr ||
+        register_ptr == nullptr)
+    {
+        *out_error_ptr = in_path +
+                         ": binding and register are both needed";
+
+        goto end;
+    }
+
+    if (binding_ptr->type         != Utils::Json::JsonValueType::STRING ||
+        binding_ptr->string_value != "vs_float_constant")
+    {
+        *out_error_ptr = in_path +
+                         ".binding: expected \"vs_float_constant\"";
+
+        goto end;
+    }
+
+    if (parse_unsigned(*register_ptr,
+                       register_path,
+                      &out_binding_ptr->index,
+                       out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (out_binding_ptr->index > N_VS_FLOAT_CONSTANTS - in_n_registers)
+    {
+        *out_error_ptr = register_path                                    +
+                         ": a vertex shader has the float constants 0 to " +
+                         std::to_string(N_VS_FLOAT_CONSTANTS - 1)         +
+                         ", and "                                         +
+                         std::to_string(in_n_registers)                   +
+                         " are needed";
+
+        goto end;
+    }
+
+    out_binding_ptr->kind = ShaderBindingKind::VS_FLOAT_CONSTANT;
+    result                = true;
 
 end:
     return result;

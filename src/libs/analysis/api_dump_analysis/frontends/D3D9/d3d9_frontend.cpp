@@ -11,6 +11,7 @@
 #include "interception/core/D3D9Utils/argument_info.h"
 #include "interception/core/D3D9Utils/methods.h"
 #include "interception/core/D3D9Utils/value_readers.h"
+#include "interception/core/D3D9Utils/vertex_elements.h"
 #include "interception/hooks/D3D9/types.h"
 #include "utils/hashing/stable_hasher.h"
 #include <string.h>
@@ -59,7 +60,7 @@ void Analysis::APIDumpAnalysis::Frontends::D3D9Frontend::forget_device_objects()
 {
     m_scissor_rectangle = Analysis::APIDumpAnalysis::AccessRectangle();
 
-    m_vertex_declaration_hash_map.clear();
+    m_vertex_declaration_map.clear();
 }
 
 const char* Analysis::APIDumpAnalysis::Frontends::D3D9Frontend::get_created_api_name_ptr(const APIInterceptor::APIFunction& in_function) const
@@ -189,19 +190,20 @@ bool Analysis::APIDumpAnalysis::Frontends::D3D9Frontend::handle_call(const CallV
 
         #include "analysis/api_dump_analysis/frontends/shared/d3d_shared_calls.inl"
 
-        D3D9_CALL(IDIRECT3DDEVICE9_COLORFILL,               handle_color_fill)
-        D3D9_CALL(IDIRECT3DDEVICE9_CREATEVERTEXDECLARATION, handle_create_vertex_declaration)
-        D3D9_CALL(IDIRECT3DDEVICE9_GETRENDERTARGETDATA,     handle_get_render_target_data)
-        D3D9_CALL(IDIRECT3DDEVICE9_SETDEPTHSTENCILSURFACE,  handle_set_depth_stencil_surface)
-        D3D9_CALL(IDIRECT3DDEVICE9_SETFVF,                  handle_set_fvf)
-        D3D9_CALL(IDIRECT3DDEVICE9_SETSAMPLERSTATE,         handle_set_sampler_state)
-        D3D9_CALL(IDIRECT3DDEVICE9_SETSCISSORRECT,          handle_set_scissor_rect)
-        D3D9_CALL(IDIRECT3DDEVICE9_SETSTREAMSOURCEFREQ,     handle_set_stream_source_frequency)
-        D3D9_CALL(IDIRECT3DDEVICE9_SETVERTEXDECLARATION,    handle_set_vertex_declaration)
-        D3D9_CALL(IDIRECT3DDEVICE9_STRETCHRECT,             handle_stretch_rect)
-        D3D9_CALL(IDIRECT3DDEVICE9_UPDATESURFACE,           handle_update_surface)
-        D3D9_CALL(IDIRECT3DSWAPCHAIN9_GETBACKBUFFER,        handle_get_swap_chain_back_buffer)
-        D3D9_CALL(IDIRECT3DVOLUMETEXTURE9_UNLOCKBOX,        handle_unlock_texture)
+        D3D9_CALL(IDIRECT3DDEVICE9_COLORFILL,                handle_color_fill)
+        D3D9_CALL(IDIRECT3DDEVICE9_CREATEVERTEXDECLARATION,  handle_create_vertex_declaration)
+        D3D9_CALL(IDIRECT3DDEVICE9_GETRENDERTARGETDATA,      handle_get_render_target_data)
+        D3D9_CALL(IDIRECT3DDEVICE9_SETDEPTHSTENCILSURFACE,   handle_set_depth_stencil_surface)
+        D3D9_CALL(IDIRECT3DDEVICE9_SETFVF,                   handle_set_fvf)
+        D3D9_CALL(IDIRECT3DDEVICE9_SETSAMPLERSTATE,          handle_set_sampler_state)
+        D3D9_CALL(IDIRECT3DDEVICE9_SETSCISSORRECT,           handle_set_scissor_rect)
+        D3D9_CALL(IDIRECT3DDEVICE9_SETSTREAMSOURCEFREQ,      handle_set_stream_source_frequency)
+        D3D9_CALL(IDIRECT3DDEVICE9_SETVERTEXDECLARATION,     handle_set_vertex_declaration)
+        D3D9_CALL(IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF, handle_set_vertex_shader_constants)
+        D3D9_CALL(IDIRECT3DDEVICE9_STRETCHRECT,              handle_stretch_rect)
+        D3D9_CALL(IDIRECT3DDEVICE9_UPDATESURFACE,            handle_update_surface)
+        D3D9_CALL(IDIRECT3DSWAPCHAIN9_GETBACKBUFFER,         handle_get_swap_chain_back_buffer)
+        D3D9_CALL(IDIRECT3DVOLUMETEXTURE9_UNLOCKBOX,         handle_unlock_texture)
 
         #undef D3D9_CALL
 
@@ -285,8 +287,7 @@ void Analysis::APIDumpAnalysis::Frontends::D3D9Frontend::handle_create_vertex_de
     }
     else
     {
-        m_vertex_declaration_hash_map[address] = Utils::Hashing::StableHasher::hash_bytes(elements_ptr->data(),
-                                                                                          elements_ptr->size() );
+        m_vertex_declaration_map[address] = parse_vertex_declaration(*elements_ptr);
     }
 }
 
@@ -503,14 +504,14 @@ void Analysis::APIDumpAnalysis::Frontends::D3D9Frontend::handle_set_vertex_decla
     constexpr size_t DECLARATION_ARGUMENT = 1;
 
     const uint64_t address              = in_view.get_pointer               (DECLARATION_ARGUMENT);
-    const auto     declaration_iterator = m_vertex_declaration_hash_map.find(address);
+    const auto     declaration_iterator = m_vertex_declaration_map.find(address);
 
     if (address == 0)
     {
-        m_pipeline_state.set_vertex_declaration(0);
+        m_pipeline_state.set_vertex_declaration(D3D9PipelineState::VertexDeclaration() );
     }
     else
-    if (declaration_iterator == m_vertex_declaration_hash_map.end() )
+    if (declaration_iterator == m_vertex_declaration_map.end() )
     {
         m_n_unfollowed_calls++;
     }
@@ -531,11 +532,54 @@ void Analysis::APIDumpAnalysis::Frontends::D3D9Frontend::handle_set_vertex_shade
 
     if (is_found)
     {
-        m_pipeline_state.set_vertex_shader(shader_id);
+        uint64_t code_hash = 0;
+
+        if (shader_id != Analysis::APIDumpAnalysis::ResourceId::NONE)
+        {
+            const uint32_t id_value = Analysis::APIDumpAnalysis::get_resource_id_value(shader_id);
+
+            code_hash = m_builder_ptr->get_model().resource_vec.at(id_value - 1).description.content_hash;
+        }
+
+        m_pipeline_state.set_vertex_shader(shader_id,
+                                           code_hash);
     }
     else
     {
         m_n_unfollowed_calls++;
+    }
+}
+
+void Analysis::APIDumpAnalysis::Frontends::D3D9Frontend::handle_set_vertex_shader_constants(const CallView& in_view)
+{
+    constexpr size_t DATA_EXTRA              = 0;
+    constexpr size_t FIRST_CONSTANT_ARGUMENT = 1;
+    constexpr size_t N_CONSTANT_BYTES        = 4 * sizeof(float);
+    constexpr size_t N_CONSTANTS_ARGUMENT    = 3;
+
+    const bool needs_constants = m_pipeline_state.needs_vertex_shader_constants();
+
+    if (needs_constants)
+    {
+        const Capture::APIDumpLoader::DataChunk* data_ptr       = in_view.get_extra_chunk_ptr(DATA_EXTRA);
+        const uint32_t                           first_constant = in_view.get_u32            (FIRST_CONSTANT_ARGUMENT);
+        bool                                     is_ok          = false;
+        const uint32_t                           n_constants    = in_view.get_u32            (N_CONSTANTS_ARGUMENT);
+
+        if (data_ptr != nullptr)
+        {
+            if (data_ptr->size() >= n_constants * N_CONSTANT_BYTES)
+            {
+                is_ok = m_pipeline_state.set_vertex_shader_constants(first_constant,
+                                                                     n_constants,
+                                                                     data_ptr->data() );
+            }
+        }
+
+        if (is_ok == false)
+        {
+            m_n_unfollowed_calls++;
+        }
     }
 }
 
@@ -584,6 +628,7 @@ bool Analysis::APIDumpAnalysis::Frontends::D3D9Frontend::is_state_function(const
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETSCISSORRECT:
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETSTREAMSOURCEFREQ:
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETVERTEXDECLARATION:
+        case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF:
         {
             result = true;
 
@@ -641,6 +686,48 @@ bool Analysis::APIDumpAnalysis::Frontends::D3D9Frontend::parse_swap_chain_parame
     return result;
 }
 
+Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::VertexDeclaration Analysis::APIDumpAnalysis::Frontends::D3D9Frontend::parse_vertex_declaration(const Capture::APIDumpLoader::DataChunk& in_elements)
+{
+    constexpr uint32_t POSITION_USAGE = 0; /* D3DDECLUSAGE_POSITION; a position in pixels has a usage of its own */
+    constexpr uint32_t TYPE_FLOAT3    = 2; /* D3DDECLTYPE_FLOAT3 */
+    constexpr uint32_t TYPE_FLOAT4    = 3; /* D3DDECLTYPE_FLOAT4 */
+
+    Interception::Hooks::D3D9::D3DVERTEXELEMENT9 element    = {};
+    const size_t                                 n_elements = in_elements.size() / sizeof(element);
+    D3D9PipelineState::VertexDeclaration         result;
+
+    result.elements_hash = Utils::Hashing::StableHasher::hash_bytes(in_elements.data(),
+                                                                    in_elements.size() );
+
+    for (size_t n_element = 0;
+                n_element < n_elements;
+              ++n_element)
+    {
+        ::memcpy(&element,
+                 in_elements.data() + n_element * sizeof(element),
+                 sizeof(element) );
+
+        if (element.Stream == Interception::Core::D3D9Utils::END_ELEMENT_STREAM)
+        {
+            break;
+        }
+
+        const bool is_float_vector = (element.Type == TYPE_FLOAT3 ||
+                                      element.Type == TYPE_FLOAT4);
+
+        if (is_float_vector                      &&
+            element.Usage      == POSITION_USAGE &&
+            element.UsageIndex == 0)
+        {
+            result.has_position    = true;
+            result.position.offset = element.Offset;
+            result.position.stream = element.Stream;
+        }
+    }
+
+    return result;
+}
+
 Analysis::APIDumpAnalysis::AccessRectangle Analysis::APIDumpAnalysis::Frontends::D3D9Frontend::read_rectangle(const CallView& in_view,
                                                                                                               const size_t&   in_n_argument)
 {
@@ -671,4 +758,9 @@ Analysis::APIDumpAnalysis::AccessRectangle Analysis::APIDumpAnalysis::Frontends:
     }
 
     return result;
+}
+
+void Analysis::APIDumpAnalysis::Frontends::D3D9Frontend::set_shader_position_matrices(const Analysis::APIDumpAnalysis::ShaderPositionMatrixMap& in_matrix_map)
+{
+    m_pipeline_state.set_shader_position_matrices(in_matrix_map);
 }

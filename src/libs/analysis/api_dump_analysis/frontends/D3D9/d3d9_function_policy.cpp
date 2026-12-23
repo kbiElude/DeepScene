@@ -58,7 +58,6 @@ bool Analysis::APIDumpAnalysis::Frontends::D3D9FunctionPolicy::is_left_out_by_de
         {"SetPixelShaderConstantI",     SHADER_CONSTANTS},
         {"SetSoftwareVertexProcessing", "says who processes the vertices, and not what is drawn"},
         {"SetVertexShaderConstantB",    SHADER_CONSTANTS},
-        {"SetVertexShaderConstantF",    SHADER_CONSTANTS},
         {"SetVertexShaderConstantI",    SHADER_CONSTANTS}
     };
 

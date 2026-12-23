@@ -876,7 +876,11 @@ void Analysis::APIDumpAnalysis::Frontends::D3DFrontendBase::report_draw(const Ca
                                                                                                              vertex_count,
                                                                                                              in_draw.is_indexed);
 
-        if (m_builder_ptr->wants_geometry() )
+        const bool wants_geometry = m_builder_ptr->wants_geometry();
+
+        /* Vertices that nobody knows how to move have no place in the picture. */
+        if (wants_geometry                                                                                   &&
+            description.vertex_transform_source != Analysis::APIDumpAnalysis::VertexTransformSource::UNKNOWN)
         {
             description.geometry_ptr = sample_geometry(in_draw,
                                                        description.vertex_count);
@@ -916,8 +920,8 @@ void Analysis::APIDumpAnalysis::Frontends::D3DFrontendBase::report_unhandled_cal
 std::shared_ptr<const Analysis::APIDumpAnalysis::GeometrySample> Analysis::APIDumpAnalysis::Frontends::D3DFrontendBase::sample_geometry(const BufferDraw& in_draw,
                                                                                                                                         const uint32_t&   in_vertex_count)
 {
-    /* The vertices are those of the first stream. */
-    constexpr uint32_t MAIN_STREAM = 0;
+    /* The position is at the start of the vertices of the first stream, unless a declaration says where it is. */
+    VertexPositionLocation position_location;
 
     const D3DPipelineStateBase&                                      pipeline_state = get_pipeline_state();
     D3DGeometryTracker::DrawRange                                    range;
@@ -931,13 +935,17 @@ std::shared_ptr<const Analysis::APIDumpAnalysis::GeometrySample> Analysis::APIDu
     range.is_indexed        = in_draw.is_indexed;
     range.vertex_count      = in_vertex_count;
 
-    const bool has_stream = pipeline_state.get_stream_source(MAIN_STREAM,
+    range.has_position = pipeline_state.get_declared_position(&position_location);
+
+    const bool has_stream = pipeline_state.get_stream_source(position_location.stream,
                                                             &range.vertex_buffer_id,
                                                             &range.vertex_offset,
                                                             &range.stride);
 
     if (has_stream)
     {
+        range.vertex_offset += position_location.offset;
+
         result_ptr = m_geometry_tracker.sample(range);
     }
 

@@ -291,21 +291,30 @@ const Analysis::APIDumpAnalysis::CompletedFrame& Analysis::APIDumpAnalysis::Mode
     return m_completed_frame;
 }
 
-bool Analysis::APIDumpAnalysis::ModelBuilder::get_is_orthographic()
+bool Analysis::APIDumpAnalysis::ModelBuilder::get_is_orthographic(const DrawDescription& in_draw)
 {
-    /* The constants only change in on_update_constant(), which counts the updates, so the answer is found again only after one. */
-    if (m_orthographic_epoch != m_constant_state_epoch)
-    {
-        DrawMatrices matrices;
+    const bool   has_constants = (in_draw.vertex_transform_source == VertexTransformSource::CONSTANTS);
+    DrawMatrices matrices;
+    bool         result        = m_is_orthographic;
 
-        DrawMeasurer::find_draw_matrices(m_constant_state_map,
+    /* The constants only change in on_update_constant(), which counts the updates, so the answer for them is found again only after one. */
+    if (has_constants        == false                  ||
+        m_orthographic_epoch != m_constant_state_epoch)
+    {
+        DrawMeasurer::find_draw_matrices(in_draw,
+                                         m_constant_state_map,
                                         &matrices);
 
-        m_is_orthographic    = matrices.is_orthographic;
-        m_orthographic_epoch = m_constant_state_epoch;
+        result = matrices.is_orthographic;
+
+        if (has_constants)
+        {
+            m_is_orthographic    = result;
+            m_orthographic_epoch = m_constant_state_epoch;
+        }
     }
 
-    return m_is_orthographic;
+    return result;
 }
 
 uint64_t Analysis::APIDumpAnalysis::ModelBuilder::get_last_draw_cover_key() const
@@ -550,7 +559,7 @@ void Analysis::APIDumpAnalysis::ModelBuilder::on_draw(const DrawDescription& in_
     }
 
     {
-        const bool     is_orthographic = get_is_orthographic();
+        const bool     is_orthographic = get_is_orthographic(in_draw);
         DrawKeyResult  keys;
         const uint64_t key_table_epoch = m_key_table.get_epoch();
 

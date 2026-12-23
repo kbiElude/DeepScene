@@ -316,6 +316,7 @@
   "eye_shift": { "binding": "vs_float_constant", "register": 255 },
   "shaders": [
     { "hash": "0x...", "shift": "always", "note": "the sky",
+      "position_matrix": { "binding": "vs_float_constant", "register": 0, "layout": "rows" },
       "edits": [
         { "op": "replace", "at_word": 8, "expect": ["C00F0000"], "words": ["800F000B"],
           "note": "oPos -&gt; r11" },
@@ -337,6 +338,7 @@
 <tr><td><code>shift</code></td><td><code>always</code>: every draw is shifted. <code>by_pass</code>: some are, because the program uses the shader for scenes and for full-screen effects. <code>never</code>: none; such a shader has no edits, and the others have at least one.</td></tr>
 <tr><td><code>edits</code></td><td>The changes, in ascending order of position. Two edits cannot change the same word.</td></tr>
 <tr><td><code>note</code></td><td>Optional text for people.</td></tr>
+<tr><td><code>position_matrix</code></td><td>Optional: where the shader finds the matrix that takes the position of a vertex, as it is in the vertex buffer, to clip space. <code>register</code> is the first of its four float constants. <code>layout</code> is <code>rows</code>: the dot product of the position and each constant gives x, y, z and w (<code>m4x4</code>). The <a href="analysis.html">analysis</a> measures the depth of the draws with it (<code>APIDumpAnalysisExtractor --recipe</code>), and tells flat draws from those in perspective. Leave it out for a shader that computes the position in another way, such as one that extends shadows; its draws are then not measured. A flat draw has another key than one in perspective, so the keys of an analysis made without the matrices do not all match those of one made with them.</td></tr>
 </table>
 <p>Code is a list of 32-bit words, written as eight hexadecimal digits each. An edit has these fields:</p>
 <table>

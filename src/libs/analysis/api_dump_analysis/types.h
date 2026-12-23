@@ -191,6 +191,12 @@ namespace Analysis
             UNKNOWN
         };
 
+        /* How the constants of a shader hold a matrix. */
+        enum class ShaderMatrixLayout
+        {
+            ROWS /* four constants in a row: the dot products of the position and each are the x, y, z and w of clip space */
+        };
+
         enum class ShaderStage
         {
             COMPUTE,
@@ -201,6 +207,14 @@ namespace Analysis
             VERTEX,
 
             UNKNOWN
+        };
+
+        /* Where the matrices that move the vertices of a draw come from. */
+        enum class VertexTransformSource
+        {
+            CONSTANTS,       /* from the constants that have a meaning (see ConstantSemantic)                                                                      */
+            POSITION_MATRIX, /* from DrawDescription::position_f32mat, which takes a position (a row, on the left) to clip space. The w of clip space is the depth */
+            UNKNOWN          /* a shader moves them, and nobody said how: the draw has no depth                                                                    */
         };
 
         /* How much of the picture the vertices of a draw cover. */
@@ -441,6 +455,16 @@ namespace Analysis
             ResourceView        parent_view;                 /* resource_id is NONE if the resource is not part of another one          */
         };
 
+        /* Where a vertex shader finds the matrix that takes the position of a vertex to clip space. Uses ShaderMatrixLayout. */
+        struct ShaderPositionMatrix
+        {
+            uint32_t           first_constant = 0;                        /* the number of the first float constant of the matrix */
+            ShaderMatrixLayout layout         = ShaderMatrixLayout::ROWS;
+        };
+
+        /* By the hash of the code of the shader (ResourceDescription::content_hash). A shader that computes the position in another way is not in it. */
+        typedef std::map<uint64_t, ShaderPositionMatrix> ShaderPositionMatrixMap;
+
         /* Follows BindingPoint and ResourceView, which it depends on. */
         struct TextureBinding
         {
@@ -467,7 +491,9 @@ namespace Analysis
             std::vector<std::array<float, 3> > position_vec;
         };
 
-        /* One draw, with everything that the front end has resolved by the time the draw is made. Uses GeometrySample and TextureBinding. */
+        /* One draw, with everything that the front end has resolved by the time the draw is made. Uses GeometrySample, TextureBinding and
+         * VertexTransformSource.
+         */
         struct DrawDescription
         {
             uint64_t                              first_call_index        = UINT64_MAX;                /* the first call of the draw, if the draw consists of more calls than its own (glBegin, for a block that glEnd ends); UINT64_MAX: none */
@@ -476,6 +502,7 @@ namespace Analysis
             uint32_t                              instance_count          = 1;
             bool                                  is_camera_right_handed  = false;                     /* the camera looks down minus z (OpenGL): the depth of a vertex is minus its z in camera space, and the projection is the OpenGL one */
             bool                                  is_indexed              = false;
+            std::array<float, 16>                 position_f32mat         = {};                        /* POSITION_MATRIX only (see VertexTransformSource) */
             PrimitiveTopology                     primitive_topology      = PrimitiveTopology::UNKNOWN;
             bool                                  reads_color_attachments = false;                     /* blending: the existing color is an input     */
             bool                                  reads_depth_stencil     = false;                     /* depth or stencil test is on                  */
@@ -485,6 +512,7 @@ namespace Analysis
             std::vector<ResourceId>               vertex_buffer_id_vec;
             uint32_t                              vertex_count            = 0;                         /* the number of indices, if the draw is indexed */
             uint64_t                              vertex_layout_key       = 0;
+            VertexTransformSource                 vertex_transform_source = VertexTransformSource::CONSTANTS;
             uint64_t                              view_anchor_call_index  = UINT64_MAX;                /* the call that starts the camera of the draw. A player can change it to move the camera for an eye (OpenGL: the load of the model-view matrix that the matrix of the draw derives from, a glLoadIdentity or glLoadMatrix); UINT64_MAX: none */
         };
 

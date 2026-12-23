@@ -32,6 +32,13 @@ namespace Analysis
                 size_t         vertex_n_bytes     = 0;
             };
 
+            /* Where the position of a vertex is, for vertices that a declaration describes. */
+            struct VertexPositionLocation
+            {
+                uint32_t offset = 0; /* in the vertex, in bytes */
+                uint32_t stream = 0;
+            };
+
             /* The progress that an analysis session reports. */
             struct SessionProgress
             {

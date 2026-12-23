@@ -8,6 +8,7 @@
 #ifndef RECIPE_TYPES_H
 #define RECIPE_TYPES_H
 
+#include "analysis/api_dump_analysis/types.h"
 #include "common/types.h"
 #include <array>
 #include <stdint.h>
@@ -377,10 +378,11 @@ namespace Analysis
          */
         struct ShaderEditSet
         {
-            ShaderBinding             eye_shift_binding;
-            ShaderFormat              format     = ShaderFormat::D3D9_BYTECODE;
-            bool                      is_enabled = false;                       /* whether the recipe has the section */
-            std::vector<EditedShader> shader_vec;
+            ShaderBinding                                      eye_shift_binding;
+            ShaderFormat                                       format              = ShaderFormat::D3D9_BYTECODE;
+            bool                                               is_enabled          = false;                       /* whether the recipe has the section */
+            Analysis::APIDumpAnalysis::ShaderPositionMatrixMap position_matrix_map;                               /* where the shaders find the matrix for the position. Only the analysis uses it, to measure depth */
+            std::vector<EditedShader>                          shader_vec;
         };
 
         /* Where the eyes converge and how far apart they are in the shift that a camera starts with (see ViewAnchorShift). */

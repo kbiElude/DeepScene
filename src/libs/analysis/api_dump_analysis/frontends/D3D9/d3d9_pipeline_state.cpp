@@ -4,7 +4,10 @@
  */
 #include "analysis/api_dump_analysis/frontends/D3D9/d3d9_pipeline_state.h"
 
+#include "analysis/api_dump_analysis/frontends/shared/d3d_geometry_tracker.h"
+#include "common/macros.h"
 #include "interception/hooks/D3D9/types.h"
+#include <string.h>
 
 /* Sampler states are kept as texture stage states with these numbers added. A stage has fewer states than that. */
 constexpr uint32_t FIRST_SAMPLER_STATE  = 64;
@@ -18,9 +21,81 @@ constexpr uint32_t STENCIL_DEFAULT           = 0; /* off */
 constexpr uint32_t TWO_SIDED_STENCIL_DEFAULT = 0; /* off */
 
 Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::D3D9PipelineState()
-    :D3DPipelineStateBase(get_rules() )
+    :D3DPipelineStateBase           (get_rules() ),
+     m_position_matrix_ptr          (nullptr),
+     m_vertex_shader_constant_f32vec({})
 {
     /* Stub */
+}
+
+void Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::describe_vertex_transform(Analysis::APIDumpAnalysis::DrawDescription* inout_draw_ptr) const
+{
+    constexpr size_t N_COLUMNS = 4;
+
+    if (m_vertex_shader_id == Analysis::APIDumpAnalysis::ResourceId::NONE)
+    {
+        /* The fixed-function pipeline takes the transforms, which are constants with a meaning. */
+        inout_draw_ptr->vertex_transform_source = Analysis::APIDumpAnalysis::VertexTransformSource::CONSTANTS;
+    }
+    else
+    if (m_position_matrix_ptr == nullptr)
+    {
+        inout_draw_ptr->vertex_transform_source = Analysis::APIDumpAnalysis::VertexTransformSource::UNKNOWN;
+    }
+    else
+    {
+        switch (m_position_matrix_ptr->layout)
+        {
+            case Analysis::APIDumpAnalysis::ShaderMatrixLayout::ROWS:
+            {
+                const float* matrix_ptr = m_vertex_shader_constant_f32vec.data() + m_position_matrix_ptr->first_constant * N_COLUMNS;
+
+                /* A constant makes one coordinate, so it is a column of the matrix that has the position on its left. */
+                for (size_t n_constant = 0;
+                            n_constant < N_COLUMNS;
+                          ++n_constant)
+                {
+                    for (size_t n_component = 0;
+                                n_component < N_COLUMNS;
+                              ++n_component)
+                    {
+                        inout_draw_ptr->position_f32mat.at(n_component * N_COLUMNS + n_constant) = matrix_ptr[n_constant * N_COLUMNS + n_component];
+                    }
+                }
+
+                break;
+            }
+
+            default:
+            {
+                AI_FAIL_UNSUPPORTED(m_position_matrix_ptr->layout);
+            }
+        }
+
+        inout_draw_ptr->vertex_transform_source = Analysis::APIDumpAnalysis::VertexTransformSource::POSITION_MATRIX;
+    }
+}
+
+bool Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::get_declared_position(VertexPositionLocation* out_location_ptr) const
+{
+    const bool is_position_fvf        = D3DGeometryTracker::is_position_fvf       (m_fvf);
+    const bool is_pre_transformed_fvf = D3DGeometryTracker::is_pre_transformed_fvf(m_fvf);
+    bool       result                 = m_vertex_declaration.has_position;
+
+    if (result)
+    {
+        *out_location_ptr = m_vertex_declaration.position;
+    }
+    else
+    if (is_position_fvf                 &&
+        is_pre_transformed_fvf == false)
+    {
+        /* An FVF code is a declaration too, also for a shader. Its position comes first. */
+        *out_location_ptr = VertexPositionLocation();
+        result            = true;
+    }
+
+    return result;
 }
 
 bool Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::get_feature_switch(const uint32_t&                    in_state,
@@ -185,8 +260,24 @@ bool Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::is_value_irrelevan
     return result;
 }
 
+bool Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::needs_vertex_shader_constants() const
+{
+    return (m_position_matrix_map.empty() == false);
+}
+
+void Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::reset()
+{
+    D3DPipelineStateBase::reset();
+
+    m_position_matrix_ptr = nullptr;
+    m_vertex_declaration  = VertexDeclaration();
+
+    m_vertex_shader_constant_f32vec.fill(0.0f);
+}
+
 void Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::set_fvf(const uint32_t& in_fvf)
 {
+    m_vertex_declaration  = VertexDeclaration();
     m_fvf                 = in_fvf;
     m_vertex_layout_value = in_fvf;
 }
@@ -207,13 +298,46 @@ bool Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::set_sampler_state(
     return result;
 }
 
-void Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::set_vertex_declaration(const uint64_t& in_declaration_hash)
+void Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::set_shader_position_matrices(const Analysis::APIDumpAnalysis::ShaderPositionMatrixMap& in_matrix_map)
 {
-    m_fvf                 = 0;
-    m_vertex_layout_value = in_declaration_hash;
+    m_position_matrix_map = in_matrix_map;
+    m_position_matrix_ptr = nullptr;
 }
 
-void Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::set_vertex_shader(const Analysis::APIDumpAnalysis::ResourceId& in_id)
+void Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::set_vertex_declaration(const VertexDeclaration& in_declaration)
 {
-    m_vertex_shader_id = in_id;
+    m_fvf                 = 0;
+    m_vertex_declaration  = in_declaration;
+    m_vertex_layout_value = in_declaration.elements_hash;
+}
+
+void Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::set_vertex_shader(const Analysis::APIDumpAnalysis::ResourceId& in_id,
+                                                                                const uint64_t&                              in_code_hash)
+{
+    const auto matrix_iterator = m_position_matrix_map.find(in_code_hash);
+
+    m_position_matrix_ptr = (matrix_iterator != m_position_matrix_map.end() ) ? &matrix_iterator->second
+                                                                              : nullptr;
+    m_vertex_shader_id    = in_id;
+}
+
+bool Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::set_vertex_shader_constants(const uint32_t& in_first_constant,
+                                                                                          const uint32_t& in_n_constants,
+                                                                                          const uint8_t*  in_data_ptr)
+{
+    constexpr size_t N_COMPONENTS = 4;
+
+    const uint64_t n_end_constant = static_cast<uint64_t>(in_first_constant) + in_n_constants;
+    const bool     result         = (n_end_constant <= N_VERTEX_SHADER_CONSTANTS);
+
+    if (result)
+    {
+        float* constant_ptr = m_vertex_shader_constant_f32vec.data() + in_first_constant * N_COMPONENTS;
+
+        ::memcpy(constant_ptr,
+                 in_data_ptr,
+                 in_n_constants * N_COMPONENTS * sizeof(float) );
+    }
+
+    return result;
 }

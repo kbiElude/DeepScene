@@ -10,6 +10,7 @@
 #define APIDUMPANALYSIS_FRONTENDS_D3D_PIPELINE_STATE_BASE_H
 
 #include "analysis/api_dump_analysis/frontends/shared/fixed_function_state.h"
+#include "analysis/api_dump_analysis/frontends/shared/types.h"
 #include "analysis/api_dump_analysis/types.h"
 #include <map>
 #include <stdint.h>
@@ -24,6 +25,11 @@ namespace Analysis
             class D3DPipelineStateBase
             {
             public:
+                virtual ~D3DPipelineStateBase()
+                {
+                    /* Stub */
+                }
+
                 /* Describes a draw using the current bindings. */
                 Analysis::APIDumpAnalysis::DrawDescription describe_draw(const Analysis::APIDumpAnalysis::PrimitiveTopology& in_topology,
                                                                          const uint32_t&                                     in_vertex_count,
@@ -34,6 +40,9 @@ namespace Analysis
                                                                                       const uint32_t&                                     in_vertex_count,
                                                                                       const bool&                                         in_is_indexed,
                                                                                       const uint32_t&                                     in_stride);
+
+                /* Where a declaration says that the position of a vertex is; returns false if none does, or if it is not a position in model space. */
+                virtual bool get_declared_position(VertexPositionLocation* out_location_ptr) const;
 
                 /* The state of the fixed-function pipeline. The front end updates it from the calls that set it. */
                 FixedFunctionState& get_fixed_function_state();
@@ -50,7 +59,7 @@ namespace Analysis
                                        uint32_t*                              out_stride_ptr) const;
 
                 /* Restores the state a new device starts with. This is also the state after Reset. */
-                void reset();
+                virtual void reset();
 
                 void set_index_buffer(const Analysis::APIDumpAnalysis::ResourceId& in_id);
 
@@ -67,6 +76,9 @@ namespace Analysis
 
             protected:
                 explicit D3DPipelineStateBase(const FixedFunctionState::Rules& in_rules);
+
+                /* Says how the vertices of the draw are moved (see VertexTransformSource). The base leaves that to the constants with a meaning. */
+                virtual void describe_vertex_transform(Analysis::APIDumpAnalysis::DrawDescription* inout_draw_ptr) const;
 
 
                 uint32_t                              m_fvf;                 /* 0 if a declaration describes the vertices */

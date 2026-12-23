@@ -23,7 +23,8 @@ namespace Analysis
         {
         public:
             /* Finds the matrices of the draw. Returns true if the camera has a depth to converge at, which needs a view matrix and a projection that is not orthographic. */
-            static bool find_draw_matrices(const ConstantStateMap& in_constant_state_map,
+            static bool find_draw_matrices(const DrawDescription&  in_draw,
+                                           const ConstantStateMap& in_constant_state_map,
                                            DrawMatrices*           out_matrices_ptr);
 
             /* Returns true if the projection divides by the depth: w comes from z (1 or -1, depending on handedness) and has no translation.
@@ -74,6 +75,16 @@ namespace Analysis
              * this matrix is in the space of the camera.
              */
             static std::array<float, 12> compute_model_view(const DrawMatrices& in_matrices);
+
+            /* The matrices that the constants with a meaning give. Returns what find_draw_matrices() does. */
+            static bool find_constant_matrices(const ConstantStateMap& in_constant_state_map,
+                                               DrawMatrices*           out_matrices_ptr);
+
+            /* Splits a matrix that takes a position to clip space into a view matrix, which includes that of the model, and a projection. Their product is the matrix.
+             * Returns what find_draw_matrices() does. A matrix of zeros gives neither.
+             */
+            static bool split_position_matrix(const std::array<float, 16>& in_position_f32mat,
+                                              DrawMatrices*                out_matrices_ptr);
         };
     }
 }

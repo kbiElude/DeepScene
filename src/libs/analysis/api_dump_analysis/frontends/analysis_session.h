@@ -110,6 +110,11 @@ namespace Analysis
                  */
                 void set_n_reader_threads(const uint32_t& in_n_threads);
 
+                /* Where the vertex shaders find the matrix for the position, which a recipe says (see Recipe::ShaderEditSet). A draw with a shader that is not in the
+                 * map has no depth. Call it before the first call is analyzed.
+                 */
+                void set_shader_position_matrices(const Analysis::APIDumpAnalysis::ShaderPositionMatrixMap& in_matrix_map);
+
                 /* Data chunks larger than this many bytes are not read from the workload (see WorkloadReader::Options). Use it for an analysis
                  * that does not look at vertices and pixels, or for a session without history, which does not sample the geometry. The default, 0, reads all chunks.
                  */

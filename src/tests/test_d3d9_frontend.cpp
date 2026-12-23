@@ -306,6 +306,120 @@ TEST_F(D3D9FrontendTest, ASamplerStateCountsOnlyWhileTheSamplerHasATexture)
               2u);
 }
 
+TEST_F(D3D9FrontendTest, AShaderWhoseMatrixIsKnownHasADepth)
+{
+    constexpr float    DEPTH           = 5.0f;
+    constexpr uint32_t FIRST_CONSTANT  = 8;
+    constexpr uint32_t POSITION_OFFSET = 4;
+    constexpr uint32_t POSITION_STREAM = 1;
+    constexpr uint32_t POSITION_STRIDE = 16;
+
+    /* Stream, offset, type FLOAT3, method, usage POSITION, usage index; then the end. */
+    const std::vector<uint8_t> declaration_u8_vec = {POSITION_STREAM, 0, POSITION_OFFSET, 0, 2, 0, 0, 0,
+                                                     0xFF, 0, 0, 0, 17, 0, 0, 0};
+    const std::vector<uint8_t> shader_u8_vec      = {1, 2, 3, 4};
+    const uint64_t             shader_hash        = Utils::Hashing::StableHasher::hash_bytes(shader_u8_vec.data(),
+                                                                                             shader_u8_vec.size() );
+
+    const uint64_t declaration   = m_builder.create_vertex_declaration(declaration_u8_vec);
+    const uint64_t shader        = m_builder.create_vertex_shader     (shader_u8_vec);
+    const uint64_t vertex_buffer = m_builder.create_vertex_buffer     (VERTEX_BUFFER_N_BYTES);
+
+    /* Every index is 0 (the buffer has no data yet). The first vertex is at (0, 0, 2), and a word in front of the position is not part of it. */
+    const float          vertex_f32vec4[]   = {99.0f, 0.0f, 0.0f, 2.0f};
+    const auto*          vertex_byte_ptr    = reinterpret_cast<const uint8_t*>(vertex_f32vec4);
+    std::vector<uint8_t> vertex_data_u8_vec  (vertex_byte_ptr,
+                                              vertex_byte_ptr + sizeof(vertex_f32vec4) );
+
+    m_harness.get_frontend().set_shader_position_matrices({{shader_hash, {FIRST_CONSTANT}}});
+
+    m_builder.lock_vertex_buffer  (vertex_buffer,
+                                   0,
+                                   static_cast<uint32_t>(vertex_data_u8_vec.size() ) );
+    m_builder.unlock_vertex_buffer(vertex_buffer,
+                                   vertex_data_u8_vec);
+
+    m_builder.set_stream_source     (POSITION_STREAM,
+                                     vertex_buffer,
+                                     0,
+                                     POSITION_STRIDE);
+    m_builder.set_vertex_declaration(declaration);
+    m_builder.set_vertex_shader     (shader);
+
+    /* w is z + 3: the vertex is 5 away, and the origin of the object 3. */
+    m_builder.set_vertex_shader_constant(FIRST_CONSTANT,
+                                         {1.0f, 0.0f, 0.0f, 0.0f,
+                                          0.0f, 1.0f, 0.0f, 0.0f,
+                                          0.0f, 0.0f, 1.0f, 2.0f,
+                                          0.0f, 0.0f, 1.0f, DEPTH - 2.0f});
+    draw();
+    m_builder.present();
+    m_harness.feed   (m_builder);
+
+    const auto& model = m_harness.get_model();
+
+    ASSERT_EQ  (model.surface_depth_histogram_map.size(),
+                1u);
+    EXPECT_NEAR(model.surface_depth_histogram_map.begin()->second.get_depth_at_fraction(0.5),
+                DEPTH,
+                0.2f);
+    ASSERT_EQ  (model.depth_histogram_map.size(),
+                1u);
+    EXPECT_NEAR(model.depth_histogram_map.begin()->second.get_depth_at_fraction(0.5),
+                DEPTH - 2.0f,
+                0.2f);
+    EXPECT_EQ  (m_harness.get_frontend().get_n_unfollowed_calls(),
+                0u);
+}
+
+TEST_F(D3D9FrontendTest, ConstantsThatNoDeviceHasAreNotFollowed)
+{
+    constexpr uint32_t LAST_CONSTANT = 255;
+
+    m_harness.get_frontend().set_shader_position_matrices({{1, {0}}});
+
+    m_builder.set_vertex_shader_constant(LAST_CONSTANT,
+                                         {1.0f, 2.0f, 3.0f, 4.0f});
+    m_harness.feed                      (m_builder);
+    EXPECT_EQ(m_harness.get_frontend().get_n_unfollowed_calls(),
+              0u);
+
+    m_builder.set_vertex_shader_constant(LAST_CONSTANT,
+                                         {1.0f, 2.0f, 3.0f, 4.0f,
+                                          5.0f, 6.0f, 7.0f, 8.0f});
+    m_harness.feed                      (m_builder);
+    EXPECT_EQ(m_harness.get_frontend().get_n_unfollowed_calls(),
+              1u);
+}
+
+TEST_F(D3D9FrontendTest, AShaderWhoseMatrixIsNotKnownHasNoDepth)
+{
+    const uint64_t known_shader   = m_builder.create_vertex_shader({1, 2, 3, 4});
+    const uint64_t unknown_shader = m_builder.create_vertex_shader({5, 6, 7, 8});
+
+    const std::vector<uint8_t> known_shader_u8_vec = {1, 2, 3, 4};
+    const uint64_t             known_shader_hash   = Utils::Hashing::StableHasher::hash_bytes(known_shader_u8_vec.data(),
+                                                                                              known_shader_u8_vec.size() );
+
+    m_harness.get_frontend().set_shader_position_matrices({{known_shader_hash, {0}}});
+
+    m_builder.set_vertex_shader_constant(0,
+                                         {1.0f, 0.0f, 0.0f, 0.0f,
+                                          0.0f, 1.0f, 0.0f, 0.0f,
+                                          0.0f, 0.0f, 1.0f, 2.0f,
+                                          0.0f, 0.0f, 1.0f, 5.0f});
+
+    /* The matrix of the other shader is still in the constants. */
+    m_builder.set_vertex_shader(known_shader);
+    m_builder.set_vertex_shader(unknown_shader);
+    draw();
+    m_builder.present();
+    m_harness.feed   (m_builder);
+
+    EXPECT_TRUE(m_harness.get_model().depth_histogram_map.empty() );
+    EXPECT_TRUE(m_harness.get_model().surface_depth_histogram_map.empty() );
+}
+
 TEST_F(D3D9FrontendTest, TheOffsetOfAStreamDoesNotTellDrawsApart)
 {
     draw();

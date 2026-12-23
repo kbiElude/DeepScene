@@ -46,6 +46,8 @@ Analysis::APIDumpAnalysis::DrawDescription Analysis::APIDumpAnalysis::Frontends:
 
     result.vertex_layout_key = layout_hasher.get_digest();
 
+    describe_vertex_transform(&result);
+
     return result;
 }
 
@@ -67,7 +69,21 @@ Analysis::APIDumpAnalysis::DrawDescription Analysis::APIDumpAnalysis::Frontends:
 
     result.vertex_layout_key = layout_hasher.get_digest();
 
+    describe_vertex_transform(&result);
+
     return result;
+}
+
+void Analysis::APIDumpAnalysis::Frontends::D3DPipelineStateBase::describe_vertex_transform(Analysis::APIDumpAnalysis::DrawDescription* inout_draw_ptr) const
+{
+    (void) inout_draw_ptr;
+}
+
+bool Analysis::APIDumpAnalysis::Frontends::D3DPipelineStateBase::get_declared_position(VertexPositionLocation* out_location_ptr) const
+{
+    (void) out_location_ptr;
+
+    return false;
 }
 
 Analysis::APIDumpAnalysis::Frontends::FixedFunctionState& Analysis::APIDumpAnalysis::Frontends::D3DPipelineStateBase::get_fixed_function_state()

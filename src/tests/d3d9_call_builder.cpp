@@ -264,6 +264,20 @@ APIInterceptor::APIFunctionArgument Tests::D3D9CallBuilder::make_rectangle_argum
     return result;
 }
 
+void Tests::D3D9CallBuilder::lock_vertex_buffer(const uint64_t& in_address,
+                                                const uint32_t& in_offset,
+                                                const uint32_t& in_n_bytes)
+{
+    constexpr uint32_t NO_FLAGS = 0;
+
+    add_call(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DVERTEXBUFFER9_LOCK,
+             {make_pointer_argument                          (in_address),
+              APIInterceptor::APIFunctionArgument::create_u32(in_offset),
+              APIInterceptor::APIFunctionArgument::create_u32(in_n_bytes),
+              make_pointer_argument                          (0),
+              APIInterceptor::APIFunctionArgument::create_u32(NO_FLAGS)});
+}
+
 void Tests::D3D9CallBuilder::present()
 {
     /* The rectangles and the region follow the arguments of the method, in data chunks. */
@@ -373,6 +387,23 @@ void Tests::D3D9CallBuilder::set_vertex_shader(const uint64_t& in_shader_address
                     {make_pointer_argument(in_shader_address)});
 }
 
+void Tests::D3D9CallBuilder::set_vertex_shader_constant(const uint32_t&           in_first_constant,
+                                                        const std::vector<float>& in_value_f32vec)
+{
+    constexpr size_t N_COMPONENTS = 4;
+
+    const auto*          value_byte_ptr = reinterpret_cast<const uint8_t*>(in_value_f32vec.data() );
+    const uint32_t       n_constants    = static_cast<uint32_t>           (in_value_f32vec.size() / N_COMPONENTS);
+    std::vector<uint8_t> value_u8_vec    (value_byte_ptr,
+                                          value_byte_ptr + in_value_f32vec.size() * sizeof(float) );
+
+    add_device_call(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF,
+                    {APIInterceptor::APIFunctionArgument::create_u32(in_first_constant),
+                     make_pointer_argument                          (0),
+                     APIInterceptor::APIFunctionArgument::create_u32(n_constants),
+                     make_chunk_argument                            (value_u8_vec)});
+}
+
 void Tests::D3D9CallBuilder::stretch_rect(const uint64_t& in_source_address,
                                           const uint64_t& in_destination_address,
                                           const RECT*     in_destination_rectangle_ptr)
@@ -385,4 +416,12 @@ void Tests::D3D9CallBuilder::stretch_rect(const uint64_t& in_source_address,
                      make_pointer_argument                          (in_destination_address),
                      make_rectangle_argument                        (in_destination_rectangle_ptr),
                      APIInterceptor::APIFunctionArgument::create_u32(NO_FILTER)});
+}
+
+void Tests::D3D9CallBuilder::unlock_vertex_buffer(const uint64_t&             in_address,
+                                                  const std::vector<uint8_t>& in_data_u8_vec)
+{
+    add_call(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DVERTEXBUFFER9_UNLOCK,
+             {make_pointer_argument(in_address),
+              make_chunk_argument  (in_data_u8_vec)});
 }

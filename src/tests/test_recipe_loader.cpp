@@ -2157,6 +2157,54 @@ TEST_F(RecipeLoaderTest, ARecipeWithoutShaderEditsHasNone)
     EXPECT_FALSE(recipe.shader_edit_set.is_enabled);
 }
 
+TEST_F(RecipeLoaderTest, TheMatrixForThePositionIsRead)
+{
+    const std::string        text = get_recipe_text("\"shader_edits\": {\"format\": \"d3d9_bytecode\", \"eye_shift\": {\"binding\": \"vs_float_constant\", \"register\": 255}, \"shaders\": ["
+                                                    "{\"hash\": \"0x0123456789abcdef\", \"shift\": \"never\", \"edits\": [], \"position_matrix\": {\"binding\": \"vs_float_constant\", \"register\": 4, \"layout\": \"rows\"}},"
+                                                    "{\"hash\": \"0x0123456789abcdee\", \"shift\": \"never\", \"edits\": []}]},",
+                                                    "");
+    std::string              error;
+    Analysis::Recipe::Recipe recipe;
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(text,
+                                                     &recipe,
+                                                     &error) ) << error;
+
+    const auto& matrix_map = recipe.shader_edit_set.position_matrix_map;
+
+    ASSERT_EQ(matrix_map.size(),
+              1u);
+    EXPECT_EQ(matrix_map.begin()->first,
+              0x0123456789abcdefull);
+    EXPECT_EQ(matrix_map.begin()->second.first_constant,
+              4u);
+    EXPECT_EQ(matrix_map.begin()->second.layout,
+              Analysis::APIDumpAnalysis::ShaderMatrixLayout::ROWS);
+}
+
+TEST_F(RecipeLoaderTest, AMatrixForThePositionThatCannotBeUsedIsRefused)
+{
+    const auto expect_matrix_refused_func = [&](const std::string& in_matrix,
+                                                const std::string& in_message_part)
+    {
+        const std::string section = "\"shader_edits\": {\"format\": \"d3d9_bytecode\", \"eye_shift\": {\"binding\": \"vs_float_constant\", \"register\": 20}, \"shaders\": ["
+                                    "{\"hash\": \"0x0123456789abcdef\", \"shift\": \"never\", \"edits\": [], \"position_matrix\": " +
+                                    in_matrix                                                                                     +
+                                    "}]},";
+        const std::string text    = get_recipe_text(section,
+                                                    "");
+
+        expect_refused(text,
+                       in_message_part);
+    };
+
+    expect_matrix_refused_func("4",                                                                              "position_matrix: expected an object");
+    expect_matrix_refused_func("{\"binding\": \"vs_float_constant\", \"register\": 4}",                          "binding, layout and register are all needed");
+    expect_matrix_refused_func("{\"binding\": \"vs_float_constant\", \"register\": 4, \"layout\": \"diagonal\"}", "position_matrix.layout: expected");
+    expect_matrix_refused_func("{\"binding\": \"vs_float_constant\", \"register\": 253, \"layout\": \"rows\"}",   "position_matrix.register: a vertex shader has");
+    expect_matrix_refused_func("{\"binding\": \"vs_float_constant\", \"register\": 17, \"layout\": \"rows\"}",    "the matrix has the register of the eye shift");
+}
+
 TEST_F(RecipeLoaderTest, ShaderEditsThatCannotBeUsedAreRefused)
 {
     const std::string good_binding = "{\"binding\": \"vs_float_constant\", \"register\": 255}";

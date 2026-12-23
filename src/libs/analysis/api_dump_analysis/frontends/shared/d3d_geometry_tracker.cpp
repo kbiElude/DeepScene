@@ -144,9 +144,10 @@ std::shared_ptr<const Analysis::APIDumpAnalysis::GeometrySample> Analysis::APIDu
 
     if (has_vertices)
     {
-        const bool has_format = is_position_fvf(in_range.fvf);
+        const bool has_position_fvf = is_position_fvf(in_range.fvf);
 
-        if (has_format)
+        if (in_range.has_position ||
+            has_position_fvf)
         {
             const bool has_indices = (in_range.is_indexed == false ||
                                       index_iterator != m_buffer_map.end() );

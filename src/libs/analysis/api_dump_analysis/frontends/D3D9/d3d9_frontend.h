@@ -29,6 +29,9 @@ namespace Analysis
                 /* The builder must outlive the front end. */
                 explicit D3D9Frontend(Analysis::APIDumpAnalysis::ModelBuilder* in_builder_ptr);
 
+                /* See D3D9PipelineState::set_shader_position_matrices. */
+                void set_shader_position_matrices(const Analysis::APIDumpAnalysis::ShaderPositionMatrixMap& in_matrix_map);
+
             private:
                 /* The functions that the base class requires from the front end. */
                 bool                  classify_resolution_hazard  (const Capture::APIDumpLoader::DumpedAPICall& in_call,
@@ -77,6 +80,7 @@ namespace Analysis
                 void handle_set_stream_source_frequency(const CallView& in_view);
                 void handle_set_vertex_declaration     (const CallView& in_view);
                 void handle_set_vertex_shader          (const CallView& in_view);
+                void handle_set_vertex_shader_constants(const CallView& in_view);
                 void handle_stretch_rect               (const CallView& in_view);
                 void handle_update_surface             (const CallView& in_view);
 
@@ -84,14 +88,17 @@ namespace Analysis
                 bool is_viewport_cut_by_scissor();
 
 
+                /* Reads the elements of a declaration. */
+                static D3D9PipelineState::VertexDeclaration parse_vertex_declaration(const Capture::APIDumpLoader::DataChunk& in_elements);
+
                 /* Reads a RECT that the argument points to. Returns a rectangle that is not known if there is none. */
                 static Analysis::APIDumpAnalysis::AccessRectangle read_rectangle(const CallView& in_view,
                                                                                  const size_t&   in_n_argument);
 
 
-                D3D9PipelineState                          m_pipeline_state;
-                Analysis::APIDumpAnalysis::AccessRectangle m_scissor_rectangle;          /* not known: the whole render target */
-                std::map<uint64_t, uint64_t>               m_vertex_declaration_hash_map; /* by address                         */
+                D3D9PipelineState                                        m_pipeline_state;
+                Analysis::APIDumpAnalysis::AccessRectangle               m_scissor_rectangle;      /* not known: the whole render target */
+                std::map<uint64_t, D3D9PipelineState::VertexDeclaration> m_vertex_declaration_map; /* by address                         */
             };
         }
     }

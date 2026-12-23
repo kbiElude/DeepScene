@@ -388,6 +388,11 @@ void Analysis::APIDumpAnalysis::Frontends::AnalysisSession::set_n_reader_threads
     m_n_reader_threads = in_n_threads;
 }
 
+void Analysis::APIDumpAnalysis::Frontends::AnalysisSession::set_shader_position_matrices(const Analysis::APIDumpAnalysis::ShaderPositionMatrixMap& in_matrix_map)
+{
+    m_d3d9_frontend.set_shader_position_matrices(in_matrix_map);
+}
+
 void Analysis::APIDumpAnalysis::Frontends::AnalysisSession::set_skip_data_chunks_above_n_bytes(const uint32_t& in_n_bytes)
 {
     m_skip_data_chunks_above_n_bytes = in_n_bytes;

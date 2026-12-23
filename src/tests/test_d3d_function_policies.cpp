@@ -202,6 +202,7 @@ namespace
             "IDirect3DDevice9::SetTextureStageState",
             "IDirect3DDevice9::SetTransform",
             "IDirect3DDevice9::SetVertexDeclaration",
+            "IDirect3DDevice9::SetVertexShaderConstantF",
             "IDirect3DDevice9::SetVertexShader",
             "IDirect3DDevice9::SetViewport",
             "IDirect3DDevice9::StretchRect",

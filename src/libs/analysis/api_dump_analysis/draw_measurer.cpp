@@ -4,6 +4,7 @@
  */
 #include "analysis/api_dump_analysis/draw_measurer.h"
 #include <algorithm>
+#include "common/macros.h"
 #include <math.h>
 
 std::array<float, 12> Analysis::APIDumpAnalysis::DrawMeasurer::compute_model_view(const DrawMatrices& in_matrices)
@@ -37,8 +38,8 @@ std::array<float, 12> Analysis::APIDumpAnalysis::DrawMeasurer::compute_model_vie
     return result_f32mat;
 }
 
-bool Analysis::APIDumpAnalysis::DrawMeasurer::find_draw_matrices(const ConstantStateMap& in_constant_state_map,
-                                                                 DrawMatrices*           out_matrices_ptr)
+bool Analysis::APIDumpAnalysis::DrawMeasurer::find_constant_matrices(const ConstantStateMap& in_constant_state_map,
+                                                                     DrawMatrices*           out_matrices_ptr)
 {
     constexpr size_t N_MATRIX_ELEMENTS = 16;
     constexpr size_t PROJECTION_WW     = 15; /* the last element: 1 in an orthographic projection, 0 in a perspective one */
@@ -139,6 +140,46 @@ bool Analysis::APIDumpAnalysis::DrawMeasurer::find_draw_matrices(const ConstantS
             is_orthographic == false);
 }
 
+bool Analysis::APIDumpAnalysis::DrawMeasurer::find_draw_matrices(const DrawDescription&  in_draw,
+                                                                 const ConstantStateMap& in_constant_state_map,
+                                                                 DrawMatrices*           out_matrices_ptr)
+{
+    bool result = false;
+
+    switch (in_draw.vertex_transform_source)
+    {
+        case VertexTransformSource::CONSTANTS:
+        {
+            result = find_constant_matrices(in_constant_state_map,
+                                            out_matrices_ptr);
+
+            break;
+        }
+
+        case VertexTransformSource::POSITION_MATRIX:
+        {
+            result = split_position_matrix(in_draw.position_f32mat,
+                                           out_matrices_ptr);
+
+            break;
+        }
+
+        case VertexTransformSource::UNKNOWN:
+        {
+            *out_matrices_ptr = DrawMatrices();
+
+            break;
+        }
+
+        default:
+        {
+            AI_FAIL_UNSUPPORTED(in_draw.vertex_transform_source);
+        }
+    }
+
+    return result;
+}
+
 bool Analysis::APIDumpAnalysis::DrawMeasurer::is_perspective_projection(const std::array<float, 16>& in_projection_f32mat)
 {
     constexpr size_t PROJECTION_WW = 15; /* 1: orthographic, 0: perspective */
@@ -157,8 +198,9 @@ void Analysis::APIDumpAnalysis::DrawMeasurer::record_draw_depth(const DrawDescri
     constexpr size_t ORIGIN_ROW   = 3;
 
     DrawMatrices matrices;
-    const bool   has_depth = find_draw_matrices(in_constant_state_map,
-                                                &matrices);
+    const bool   has_depth = find_draw_matrices(in_draw,
+                                                in_constant_state_map,
+                                               &matrices);
 
     if (has_depth)
     {
@@ -301,8 +343,9 @@ void Analysis::APIDumpAnalysis::DrawMeasurer::record_draw_facts(const DrawDescri
     }
     else
     {
-        find_draw_matrices(in_constant_state_map,
-                           &matrices);
+        find_draw_matrices(in_draw,
+                           in_constant_state_map,
+                          &matrices);
 
         is_flat_layer = matrices.is_orthographic;
 
@@ -462,8 +505,9 @@ Analysis::APIDumpAnalysis::ViewCoverage Analysis::APIDumpAnalysis::DrawMeasurer:
     {
         if (in_draw.geometry_ptr->position_vec.empty() == false)
         {
-            const bool has_depth = find_draw_matrices(in_constant_state_map,
-                                                      &matrices);
+            const bool has_depth = find_draw_matrices(in_draw,
+                                                      in_constant_state_map,
+                                                     &matrices);
 
             if (has_depth)
             {
@@ -648,6 +692,121 @@ Analysis::APIDumpAnalysis::ViewCoverage Analysis::APIDumpAnalysis::DrawMeasurer:
         result = (reaches_sides               &&
                   (reaches_ends || is_flat) ) ? ViewCoverage::COVERING
                                               : ViewCoverage::PARTIAL;
+    }
+
+    return result;
+}
+
+bool Analysis::APIDumpAnalysis::DrawMeasurer::split_position_matrix(const std::array<float, 16>& in_position_f32mat,
+                                                                    DrawMatrices*                out_matrices_ptr)
+{
+    constexpr size_t COLUMN_W           = 3;
+    constexpr size_t COLUMN_X           = 0;
+    constexpr size_t COLUMN_Y           = 1;
+    constexpr size_t COLUMN_Z           = 2;
+    constexpr size_t N_AXES             = 3;
+    constexpr size_t N_COLUMNS          = 4;
+    constexpr size_t PROJECTION_SCALE_X = 0;
+    constexpr size_t PROJECTION_SCALE_Y = 5;
+    constexpr size_t PROJECTION_WW      = 15;
+    constexpr size_t PROJECTION_WZ      = 11;
+    constexpr size_t PROJECTION_Z_SCALE = 10;
+    constexpr size_t PROJECTION_Z_SHIFT = 14;
+    constexpr size_t TRANSLATION_ROW    = 3;
+
+    /* The dot product of two columns, without the translation. */
+    const auto get_column_product_func = [&](const size_t& in_n_column_a,
+                                             const size_t& in_n_column_b)
+    {
+        float sum = 0.0f;
+
+        for (size_t n_axis = 0;
+                    n_axis < N_AXES;
+                  ++n_axis)
+        {
+            sum += in_position_f32mat.at(n_axis * N_COLUMNS + in_n_column_a) *
+                   in_position_f32mat.at(n_axis * N_COLUMNS + in_n_column_b);
+        }
+
+        return sum;
+    };
+
+    const float ww_product    = get_column_product_func(COLUMN_W,
+                                                        COLUMN_W);
+    const float w_translation = in_position_f32mat.at(TRANSLATION_ROW * N_COLUMNS + COLUMN_W);
+    bool        result        = false;
+
+    *out_matrices_ptr = DrawMatrices();
+
+    auto& projection_f32mat = out_matrices_ptr->projection_f32mat;
+    auto& view_f32mat       = out_matrices_ptr->view_f32mat;
+
+    if (ww_product > 0.0f)
+    {
+        /* The camera looks along the w column, and w is the depth. The projection makes x and y longer than w by its scales (a model that is not scaled the
+         * same along all axes makes them approximate, and the product stays exact). The depth buffer value is w times the z scale, plus the z shift.
+         */
+        const float xx_product = get_column_product_func(COLUMN_X,
+                                                         COLUMN_X);
+        const float yy_product = get_column_product_func(COLUMN_Y,
+                                                         COLUMN_Y);
+        const float zw_product = get_column_product_func(COLUMN_Z,
+                                                         COLUMN_W);
+        const float scale_x    = (xx_product > 0.0f) ? ::sqrtf(xx_product / ww_product)
+                                                     : 1.0f;
+        const float scale_y    = (yy_product > 0.0f) ? ::sqrtf(yy_product / ww_product)
+                                                     : 1.0f;
+        const float scale_z    = zw_product / ww_product;
+
+        for (size_t n_row = 0;
+                    n_row < N_COLUMNS;
+                  ++n_row)
+        {
+            view_f32mat.at(n_row * N_COLUMNS + COLUMN_X) = in_position_f32mat.at(n_row * N_COLUMNS + COLUMN_X) / scale_x;
+            view_f32mat.at(n_row * N_COLUMNS + COLUMN_Y) = in_position_f32mat.at(n_row * N_COLUMNS + COLUMN_Y) / scale_y;
+            view_f32mat.at(n_row * N_COLUMNS + COLUMN_Z) = in_position_f32mat.at(n_row * N_COLUMNS + COLUMN_W);
+        }
+
+        projection_f32mat.at(PROJECTION_SCALE_X) = scale_x;
+        projection_f32mat.at(PROJECTION_SCALE_Y) = scale_y;
+        projection_f32mat.at(PROJECTION_WZ)      = 1.0f;
+        projection_f32mat.at(PROJECTION_Z_SCALE) = scale_z;
+        projection_f32mat.at(PROJECTION_Z_SHIFT) = in_position_f32mat.at(TRANSLATION_ROW * N_COLUMNS + COLUMN_Z) - scale_z * w_translation;
+
+        out_matrices_ptr->is_perspective = true;
+        result                           = true;
+    }
+    else
+    if (w_translation != 0.0f)
+    {
+        /* w is the same everywhere: the draw is flat, in the space of the picture. */
+        for (size_t n_row = 0;
+                    n_row < N_COLUMNS;
+                  ++n_row)
+        {
+            for (size_t n_column = 0;
+                        n_column < N_AXES;
+                      ++n_column)
+            {
+                view_f32mat.at(n_row * N_COLUMNS + n_column) = in_position_f32mat.at(n_row * N_COLUMNS + n_column) / w_translation;
+            }
+        }
+
+        projection_f32mat.at(PROJECTION_SCALE_X) = 1.0f;
+        projection_f32mat.at(PROJECTION_SCALE_Y) = 1.0f;
+        projection_f32mat.at(PROJECTION_WW)      = 1.0f;
+        projection_f32mat.at(PROJECTION_Z_SCALE) = 1.0f;
+
+        out_matrices_ptr->is_orthographic = true;
+    }
+
+    out_matrices_ptr->has_projection = (out_matrices_ptr->is_perspective ||
+                                        out_matrices_ptr->is_orthographic);
+    out_matrices_ptr->has_view       = out_matrices_ptr->has_projection;
+
+    if (out_matrices_ptr->has_view)
+    {
+        view_f32mat.at(TRANSLATION_ROW * N_COLUMNS + COLUMN_W) = 1.0f;
     }
 
     return result;

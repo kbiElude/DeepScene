@@ -39,6 +39,13 @@ namespace Tests
                                     const uint32_t& in_start_index,
                                     const uint32_t& in_n_primitives);
 
+        /* The data of a lock comes with the unlock. */
+        void lock_vertex_buffer  (const uint64_t&             in_address,
+                                  const uint32_t&             in_offset,
+                                  const uint32_t&             in_n_bytes);
+        void unlock_vertex_buffer(const uint64_t&             in_address,
+                                  const std::vector<uint8_t>& in_data_u8_vec);
+
         uint64_t get_back_buffer           ();
         uint64_t get_surface_level         (const uint64_t&                                      in_texture_address,
                                             const uint32_t&                                      in_level);
@@ -67,6 +74,8 @@ namespace Tests
                                             const uint64_t&                                      in_texture_address);
         void     set_vertex_declaration    (const uint64_t&                                      in_declaration_address);
         void     set_vertex_shader         (const uint64_t&                                      in_shader_address);
+        void     set_vertex_shader_constant(const uint32_t&                                      in_first_constant,
+                                            const std::vector<float>&                            in_value_f32vec);
         void     stretch_rect              (const uint64_t&                                      in_source_address,
                                             const uint64_t&                                      in_destination_address,
                                             const RECT*                                          in_destination_rectangle_ptr);
