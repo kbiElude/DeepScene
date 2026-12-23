@@ -9,26 +9,16 @@
 #include "gl_resolution_scaler.h"
 #include "gl_zero_filled_pixels.h"
 #include "own_call_scope.h"
-#include "render_scale_planner.h"
 #include "resolution_hazard_gate.h"
-#include "eye_image_limits.h"
 #include <vector>
 
 Stereo::ConverterDLL::GLResolutionScaler::GLResolutionScaler(const uint32_t&                    in_target_width,
                                                              const uint32_t&                    in_target_height,
                                                              Stereo::Core::RecipeStereoPlanner* in_core_ptr,
                                                              const Stereo::Core::LogFunc&       in_log_func)
-    :m_asked_height(0),
-     m_asked_width (0),
-     m_core_ptr    (in_core_ptr),
-     m_frame_height(0),
-     m_frame_width (0),
-     m_log_func    (in_log_func),
-     m_max_extent  (0),
-     m_picture     (),
-     m_policy      (Stereo::Core::ResolutionPolicy::get_min_scale() ),
-     m_real_height (0),
-     m_real_width  (0),
+    :m_core_ptr     (in_core_ptr),
+     m_log_func     (in_log_func),
+     m_max_extent   (0),
      m_target_height(in_target_height),
      m_target_width (in_target_width)
 {
@@ -68,8 +58,8 @@ void Stereo::ConverterDLL::GLResolutionScaler::enlarge_zero_storage(const ZeroSt
     for (const auto& level_pair : in_level_map)
     {
         const auto&    level  = level_pair.second;
-        const uint32_t width  = m_policy.scale_extent(static_cast<uint32_t>(level.width) );
-        const uint32_t height = m_policy.scale_extent(static_cast<uint32_t>(level.height) );
+        const uint32_t width  = m_placement.get_policy().scale_extent(static_cast<uint32_t>(level.width) );
+        const uint32_t height = m_placement.get_policy().scale_extent(static_cast<uint32_t>(level.height) );
 
         require_texture_extents(width,
                                 height);
@@ -100,19 +90,9 @@ void Stereo::ConverterDLL::GLResolutionScaler::enlarge_zero_storage(const ZeroSt
     }
 }
 
-uint32_t Stereo::ConverterDLL::GLResolutionScaler::get_asked_height() const
+const Stereo::ConverterDLL::PicturePlacement& Stereo::ConverterDLL::GLResolutionScaler::get_placement() const
 {
-    return m_asked_height;
-}
-
-uint32_t Stereo::ConverterDLL::GLResolutionScaler::get_asked_width() const
-{
-    return m_asked_width;
-}
-
-const Stereo::Core::ResolutionPolicy& Stereo::ConverterDLL::GLResolutionScaler::get_policy() const
-{
-    return m_policy;
+    return m_placement;
 }
 
 bool Stereo::ConverterDLL::GLResolutionScaler::has_default_unpack_origin() const
@@ -136,15 +116,6 @@ bool Stereo::ConverterDLL::GLResolutionScaler::has_default_unpack_origin() const
     return (row_length  == 0 &&
             skip_pixels == 0 &&
             skip_rows   == 0);
-}
-
-bool Stereo::ConverterDLL::GLResolutionScaler::is_identity() const
-{
-    return (m_policy.is_identity()           &&
-            m_picture.x       == 0           &&
-            m_picture.y       == 0           &&
-            m_frame_height    == m_real_height &&
-            m_frame_width     == m_real_width);
 }
 
 bool Stereo::ConverterDLL::GLResolutionScaler::is_null_pointer(const APIInterceptor::APIFunctionArgument& in_argument)
@@ -215,29 +186,23 @@ bool Stereo::ConverterDLL::GLResolutionScaler::make_scaled_read(const uint32_t& 
     constexpr GLsizei READ_EXTENT = 1;
 
     SinglePixelRead read;
-    const bool      is_identity = this->is_identity();
-    const bool      is_read     = parse_single_pixel_read(in_n_arguments,
-                                                          in_arguments_ptr,
-                                                         &read);
-    bool            result      = false;
+    const bool      is_changed = m_placement.is_changed();
+    const bool      is_read    = parse_single_pixel_read(in_n_arguments,
+                                                         in_arguments_ptr,
+                                                        &read);
+    bool            result     = false;
 
-    if (is_read                  &&
-        is_identity    == false  &&
-        m_asked_height != 0      &&
-        m_asked_width  != 0      &&
-        m_real_height  != 0      &&
-        m_real_width   != 0)
+    if (is_read    &&
+        is_changed)
     {
         /* The pixel under the center of the pixel the application names. If the application names a pixel outside the window, the nearest pixel inside it is used. */
-        const uint32_t x_real = m_policy.scale_pixel_coordinate(read.x,
-                                                                m_asked_width,
-                                                                m_real_width);
-        const uint32_t y_real = m_policy.scale_pixel_coordinate(read.y,
-                                                                m_asked_height,
-                                                                m_real_height);
+        uint32_t x_frame = 0;
+        uint32_t y_frame = 0;
 
-        const uint32_t x_frame = m_picture.x + x_real;
-        const uint32_t y_frame = m_picture.y + y_real;
+        m_placement.place_pixel(read.x,
+                                read.y,
+                               &x_frame,
+                               &y_frame);
 
         const OwnCallScope own_call_scope;
 
@@ -284,7 +249,7 @@ bool Stereo::ConverterDLL::GLResolutionScaler::on_pre(const APIInterceptor::APIF
         if (is_hazard)
         {
             ResolutionHazardGate::require_unaffected_by_change(m_core_ptr,
-                                                              is_identity() == false,
+                                                              m_placement.is_changed(),
                                                               hazard);
         }
     }
@@ -301,7 +266,7 @@ bool Stereo::ConverterDLL::GLResolutionScaler::on_pre(const APIInterceptor::APIF
                                            &size) )
             {
                 const OwnCallScope own_call_scope;
-                const float        scaled_size = size * m_policy.get_scale();
+                const float        scaled_size = size * m_placement.get_policy().get_scale();
 
                 if (in_function == APIInterceptor::APIFUNCTION_GL_GLLINEWIDTH)
                 {
@@ -347,15 +312,9 @@ bool Stereo::ConverterDLL::GLResolutionScaler::on_pre(const APIInterceptor::APIF
                 rect.x      = static_cast<uint32_t>(value_array.at(0) );
                 rect.y      = static_cast<uint32_t>(value_array.at(1) );
 
-                /* A viewport may be larger than the window. That is the application's choice, so it is scaled without limits. The scissor box is kept within the framebuffer. */
-                rect = (in_function == APIInterceptor::APIFUNCTION_GL_GLSCISSOR) ? m_policy.scale_rect(rect,
-                                                                                                       m_real_width,
-                                                                                                       m_real_height)
-                                                                                 : m_policy.scale_rect(rect);
-
-                /* The picture sits inside the eye image. */
-                rect.x += m_picture.x;
-                rect.y += m_picture.y;
+                /* A viewport may be larger than the window. That is the application's choice, so it is scaled without limits. The scissor box is kept within the picture. */
+                rect = m_placement.place_rect(rect,
+                                              (in_function == APIInterceptor::APIFUNCTION_GL_GLSCISSOR) ); /* in_is_kept_inside */
 
                 if (in_function == APIInterceptor::APIFUNCTION_GL_GLSCISSOR)
                 {
@@ -403,7 +362,7 @@ bool Stereo::ConverterDLL::GLResolutionScaler::on_pre(const APIInterceptor::APIF
                 if (is_scaled_destination)
                 {
                     ResolutionHazardGate::require_unaffected_by_change(m_core_ptr,
-                                                                      is_identity() == false,
+                                                                      m_placement.is_changed(),
                                                                       Analysis::APIDumpAnalysis::ResolutionHazard::TEXTURE_UPLOADS_TO_RENDER_TARGETS);
                 }
             }
@@ -476,8 +435,8 @@ bool Stereo::ConverterDLL::GLResolutionScaler::on_pre(const APIInterceptor::APIF
                         if (is_size_read)
                         {
                             const OwnCallScope own_call_scope;
-                            const uint32_t     width  = m_policy.scale_extent(static_cast<uint32_t>(value_array.at(ARGUMENT_WIDTH) ) );
-                            const uint32_t     height = m_policy.scale_extent(static_cast<uint32_t>(value_array.at(ARGUMENT_HEIGHT) ) );
+                            const uint32_t     width  = m_placement.get_policy().scale_extent(static_cast<uint32_t>(value_array.at(ARGUMENT_WIDTH) ) );
+                            const uint32_t     height = m_placement.get_policy().scale_extent(static_cast<uint32_t>(value_array.at(ARGUMENT_HEIGHT) ) );
 
                             require_texture_extents(width,
                                                     height);
@@ -523,7 +482,7 @@ bool Stereo::ConverterDLL::GLResolutionScaler::on_pre(const APIInterceptor::APIF
                         if (is_scaled_destination)
                         {
                             ResolutionHazardGate::require_unaffected_by_change(m_core_ptr,
-                                                                              is_identity() == false,
+                                                                              m_placement.is_changed(),
                                                                               Analysis::APIDumpAnalysis::ResolutionHazard::TEXTURE_UPLOADS_TO_RENDER_TARGETS);
                         }
                     }
@@ -617,69 +576,30 @@ end:
     return result;
 }
 
-void Stereo::ConverterDLL::GLResolutionScaler::plan(const uint32_t&          in_asked_width,
-                                                    const uint32_t&          in_asked_height,
-                                                    const uint32_t&          in_max_extent,
-                                                    uint32_t*                out_frame_width_ptr,
-                                                    uint32_t*                out_frame_height_ptr,
-                                                    Stereo::Core::PixelRect* out_picture_ptr)
+void Stereo::ConverterDLL::GLResolutionScaler::plan(const uint32_t& in_asked_width,
+                                                    const uint32_t& in_asked_height,
+                                                    const uint32_t& in_max_extent)
 {
-    const Stereo::Core::ResolutionPolicy policy(RenderScalePlanner::choose_scale(m_target_width,
-                                                                                 m_target_height,
-                                                                                 in_asked_width,
-                                                                                 in_asked_height,
-                                                                                 in_max_extent) );
-
     /* A window that changes size gets the scale for its new size. The application states its pixel values again for the new size, and those are scaled. */
-    const bool is_new_size = (policy.get_scale() != m_policy.get_scale() ||
-                              in_asked_height    != m_asked_height       ||
-                              in_asked_width     != m_asked_width);
+    const bool  is_new_size = m_placement.plan(in_asked_width,
+                                               in_asked_height,
+                                               m_target_width,
+                                               m_target_height,
+                                               in_max_extent);
+    std::string reason;
+
+    m_max_extent = in_max_extent;
 
     if (is_new_size)
     {
-        m_log_func(RenderScalePlanner::describe_resize("framebuffer",
-                                                       in_asked_width,
-                                                       in_asked_height,
-                                                       policy.scale_extent(in_asked_width),
-                                                       policy.scale_extent(in_asked_height),
-                                                       policy.get_scale() ) );
+        m_placement.log_sizes("framebuffer",
+                              m_log_func);
     }
 
-    m_asked_height = in_asked_height;
-    m_asked_width  = in_asked_width;
-    m_max_extent   = in_max_extent;
-    m_policy      = policy;
-    m_real_height = policy.scale_extent(in_asked_height);
-    m_real_width  = policy.scale_extent(in_asked_width);
+    const bool is_supported = m_placement.check_can_be_passed_on(&reason);
 
-    {
-        const EyeLayout layout = RenderScalePlanner::choose_layout(m_target_width,
-                                                                   m_target_height,
-                                                                   m_real_width,
-                                                                   m_real_height,
-                                                                   in_max_extent);
-
-        m_frame_height = layout.frame_height;
-        m_frame_width  = layout.frame_width;
-        m_picture      = layout.picture;
-    }
-
-    if (is_new_size                      &&
-        (m_frame_height != m_real_height ||
-         m_frame_width  != m_real_width) )
-    {
-        m_log_func("The picture is placed in the eye image of " + std::to_string(m_frame_width) + " x " + std::to_string(m_frame_height) + ", at " + std::to_string(m_picture.x) + ", " + std::to_string(m_picture.y) );
-    }
-
-    m_core_ptr->require_supported(EyeImageLimits::fits(m_frame_width,
-                                                       m_frame_height),
-                                  RenderScalePlanner::describe_too_large(m_frame_width,
-                                                                         m_frame_height,
-                                                                         m_policy.get_scale() ) );
-
-    *out_frame_height_ptr = m_frame_height;
-    *out_frame_width_ptr  = m_frame_width;
-    *out_picture_ptr      = m_picture;
+    m_core_ptr->require_supported(is_supported,
+                                  reason);
 }
 
 void Stereo::ConverterDLL::GLResolutionScaler::require_texture_extents(const uint32_t& in_width,
@@ -744,33 +664,28 @@ void Stereo::ConverterDLL::GLResolutionScaler::scale_copy(const bool&           
         rect.x      = static_cast<uint32_t>(value_array.at(corner_x_index) );
         rect.y      = static_cast<uint32_t>(value_array.at(corner_x_index + 1) );
 
-        if (in_is_sub_image)
-        {
-            rect = m_policy.scale_rect(rect,
-                                       m_real_width,
-                                       m_real_height);
-        }
-        else
-        {
-            /* A copy that makes the texture keeps its scaled size, also where the application copies more than its window holds (1024 x 1024 of an
-             * 800 x 600 window): the texture coordinates it draws with are parts of that size. What lies outside the framebuffer is as undefined
-             * as it is at the size the application asks for.
-             */
-            rect = m_policy.scale_rect(rect);
+        /* A copy that makes the texture keeps its scaled size, also where the application copies more than its window holds (1024 x 1024 of an
+         * 800 x 600 window): the texture coordinates it draws with are parts of that size. What lies outside the framebuffer is as undefined
+         * as it is at the size the application asks for.
+         */
+        rect = m_placement.place_rect(rect,
+                                      in_is_sub_image); /* in_is_kept_inside */
 
+        if (in_is_sub_image == false)
+        {
             require_texture_extents(rect.width,
                                     rect.height);
         }
 
-        value_array.at(corner_x_index)       = static_cast<int32_t>(rect.x + m_picture.x);
-        value_array.at(corner_x_index + 1)   = static_cast<int32_t>(rect.y + m_picture.y);
+        value_array.at(corner_x_index)       = static_cast<int32_t>(rect.x);
+        value_array.at(corner_x_index + 1)   = static_cast<int32_t>(rect.y);
         value_array.at(size_width_index)     = static_cast<int32_t>(rect.width);
         value_array.at(size_width_index + 1) = static_cast<int32_t>(rect.height);
 
         if (in_is_sub_image)
         {
-            value_array.at(2) = static_cast<int32_t>(m_policy.scale_extent(static_cast<uint32_t>(value_array.at(2) ) ) );
-            value_array.at(3) = static_cast<int32_t>(m_policy.scale_extent(static_cast<uint32_t>(value_array.at(3) ) ) );
+            value_array.at(2) = static_cast<int32_t>(m_placement.get_policy().scale_extent(static_cast<uint32_t>(value_array.at(2) ) ) );
+            value_array.at(3) = static_cast<int32_t>(m_placement.get_policy().scale_extent(static_cast<uint32_t>(value_array.at(3) ) ) );
         }
     }
 }

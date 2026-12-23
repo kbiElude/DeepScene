@@ -8,8 +8,8 @@
 #include "common/api_function_argument.h"
 #include "common/types.h"
 #include "interception/hooks/D3D7/types.h"
-#include "stereo/core/resolution_policy.h"
 #include "invisible_window_manager.h"
+#include "picture_placement.h"
 #include <stdint.h>
 
 namespace Stereo
@@ -28,21 +28,10 @@ namespace Stereo
             /* The surface the application renders to instead of the requested chain's back buffer; nullptr until created. */
             void* get_back_buffer_ptr() const;
 
-            /* The requested display mode size, also the size of the application's pictures. 0 until requested. */
-            void get_display_size(uint32_t* out_width_ptr,
-                                  uint32_t* out_height_ptr) const;
-
-            /* Where the application's picture is in the back buffer. */
-            const Stereo::Core::PixelRect& get_picture() const;
-
-            /* How the back buffer is enlarged relative to the request; identity until the display mode size is known or if not enlarged. */
-            const Stereo::Core::ResolutionPolicy& get_policy() const;
-
-            /* Factor by which the back buffer exceeds the request; 1 until the display mode size is known or if not enlarged. */
-            float get_render_scale() const;
-
-            /* True if the application's pixels are scaled or moved in the back buffer. */
-            bool is_layout_changed() const;
+            /* Where the application's picture is in the back buffer, and how much larger. Unchanged until the application asks for a display mode, whose size is that of its
+             * pictures.
+             */
+            const PicturePlacement& get_placement() const;
 
             /* Makes the windows invisible again if the application changed their styles. */
             void keep_windows_invisible();
@@ -77,18 +66,13 @@ namespace Stereo
                                       void**                                           out_surface_ptr_ptr,
                                       bool*                                            out_should_pass_through_ptr);
 
-            void*                          m_back_buffer_ptr;
-            uint32_t                       m_display_height;
-            uint32_t                       m_display_width;
-            uint32_t                       m_frame_height;
-            uint32_t                       m_frame_width;
-            InvisibleWindowManager         m_invisible_window_manager;
-            bool                           m_is_enabled;
-            Stereo::Core::PixelRect        m_picture;
-            Stereo::Core::ResolutionPolicy m_policy;
-            void*                          m_primary_ptr;
-            uint32_t                       m_target_height;
-            uint32_t                       m_target_width;
+            void*                  m_back_buffer_ptr;
+            InvisibleWindowManager m_invisible_window_manager;
+            bool                   m_is_enabled;
+            PicturePlacement       m_placement;
+            void*                  m_primary_ptr;
+            uint32_t               m_target_height;
+            uint32_t               m_target_width;
         };
     }
 }

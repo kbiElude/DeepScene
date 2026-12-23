@@ -8,7 +8,7 @@
 #include "analysis/api_dump_analysis/types.h"
 #include "common/api_function_argument.h"
 #include "interception/hooks/D3D8/argument_modifier.h"
-#include "stereo/core/resolution_policy.h"
+#include "picture_placement.h"
 #include "stereo/core/recipe_stereo_planner.h"
 #include "stereo/core/types.h"
 #include <functional>
@@ -53,8 +53,8 @@ namespace Stereo
                                   HWND                                              in_focus_window,
                                   Interception::Hooks::D3D8::D3DPRESENT_PARAMETERS* inout_parameters_ptr) override;
 
-            /* Where the application's picture is in the back buffer. Empty before the device is created. */
-            const Stereo::Core::PixelRect& get_picture() const;
+            /* Where the picture is in the back buffer, and how much larger. Unchanged before the device is created. */
+            const PicturePlacement& get_placement() const;
 
             /* A call of the application is about to be made. */
             void on_pre(const APIInterceptor::APIFunction&         in_function,
@@ -71,19 +71,12 @@ namespace Stereo
                                std::vector<uint8_t>*              inout_chunk_ptr) const;
 
         private:
-            uint32_t                                m_asked_height; /* the height the application asked for for the back buffer; 0 until the device is created */
-            uint32_t                                m_asked_width;
             Stereo::Core::RecipeStereoPlanner*      m_core_ptr;
-            uint32_t                                m_frame_height; /* the back buffer: the picture, or the eye image with bars */
-            uint32_t                                m_frame_width;
             Stereo::Core::LogFunc                   m_log_func;
-            Stereo::Core::PixelRect                 m_picture;      /* where the application renders to in the back buffer */
-            Stereo::Core::ResolutionPolicy          m_policy; /* set when the application states how large its image is */
+            PicturePlacement                        m_placement;
+            RenderTargetFunc                        m_render_target_func;
             uint32_t                                m_target_height;
             uint32_t                                m_target_width;
-            uint32_t                                m_real_height; /* the enlarged height of the back buffer; 0 until the device is created */
-            uint32_t                                m_real_width;
-            RenderTargetFunc                        m_render_target_func;
             Interception::Hooks::D3D8::D3DVIEWPORT8 m_viewport;    /* the viewport set in place of the application's, valid for the duration of one call */
         };
     }

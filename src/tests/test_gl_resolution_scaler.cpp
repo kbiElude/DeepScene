@@ -45,16 +45,9 @@ namespace
                       {
                       })
         {
-            Stereo::Core::PixelRect picture;
-            uint32_t                frame_height = 0;
-            uint32_t                frame_width  = 0;
-
             scaler.plan(WINDOW_WIDTH,
                         WINDOW_HEIGHT,
-                        in_max_extent,
-                       &frame_width,
-                       &frame_height,
-                       &picture);
+                        in_max_extent);
         }
 
         static Analysis::Recipe::Recipe make_recipe()
@@ -102,7 +95,7 @@ TEST(GLResolutionScaler, ACopyThatMakesATextureKeepsItsScaledSizeBeyondTheFrameb
     /* The application copies 1024 x 1024 of a window of 800 x 600, and draws with texture coordinates that are parts of 1024. */
     std::array<int32_t, 8> value_array = {TEXTURE_TARGET, 0, RGB8_FORMAT, 0, 0, 1024, 1024, 0};
 
-    const int32_t scaled_extent = static_cast<int32_t>(fixture.scaler.get_policy().scale_extent(1024) );
+    const int32_t scaled_extent = static_cast<int32_t>(fixture.scaler.get_placement().get_policy().scale_extent(1024) );
 
     fixture.scaler.scale_copy(false, /* in_is_sub_image */
                               TEXTURE_NUMBER,

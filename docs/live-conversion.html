@@ -208,6 +208,7 @@
 <table>
 <tr><th>Piece</th><th>What it does</th></tr>
 <tr><td><code>RenderScalePlanner</code></td><td>The scale: the least of what fits the eye, what the channel holds (<code>EyeImageLimits</code>) and what a surface of the API can be. <code>ResolutionPolicy</code> keeps it between 1 and 4.</td></tr>
+<tr><td><code>PicturePlacement</code></td><td>Holds what was decided: the scale, the size of the image and where the picture is in it. Says where a pixel, a rectangle or an area of the program is in the image.</td></tr>
 <tr><td><code>ResolutionPolicy::scale_rect</code></td><td>The scaling of a rectangle.</td></tr>
 <tr><td><code>ResolutionHazardGate</code></td><td>The reasons that a program is stopped for when it does what depends on the size of what it renders to (Direct3D 8 and OpenGL).</td></tr>
 <tr><td>The lines of the log</td><td>The same wording for all three APIs.</td></tr>

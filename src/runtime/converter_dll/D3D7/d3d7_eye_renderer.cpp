@@ -55,8 +55,8 @@ void Stereo::ConverterDLL::D3D7EyeRenderer::copy_pixel_write_to_both_eyes(void* 
 
         description.dwSize = static_cast<DWORD>(sizeof(description) );
 
-        m_windowed_mode_ptr->get_display_size(&display_width,
-                                              &display_height);
+        display_height = m_windowed_mode_ptr->get_placement().get_asked_height();
+        display_width  = m_windowed_mode_ptr->get_placement().get_asked_width ();
 
         if (FAILED(APIInterceptor::get_method_ptr<Interception::Hooks::D3D7::PFN_IDIRECTDRAWSURFACE7_GETSURFACEDESC>(surface_vtable,
                                                                                                                      Interception::Hooks::D3D7::VTABLE_INDEX_IDIRECTDRAWSURFACE7_GETSURFACEDESC)(surface_ptr,
@@ -203,12 +203,14 @@ bool Stereo::ConverterDLL::D3D7EyeRenderer::draw_for_eye(const Analysis::Recipe:
         const bool is_presented = m_surface_twins.is_back_buffer(m_mirror.render_target_ptr);
 
         /* The positions are in the application's pixels, which a larger back buffer does not use, so they are scaled. */
-        scale = get_render_scale();
-        is_changed = is_render_layout_changed();
+        const PicturePlacement placement = get_render_placement();
+
+        is_changed = placement.is_changed();
+        scale      = placement.get_policy().get_scale();
 
         /* Pixel positions are not moved by the bars around the picture: the program is stopped. */
         {
-            const Stereo::Core::PixelRect picture = get_render_picture();
+            const Stereo::Core::PixelRect& picture = placement.get_picture();
 
             ResolutionHazardGate::require_unaffected_by_change(m_core_ptr,
                                                                (picture.x != 0 ||
@@ -356,33 +358,15 @@ uint64_t Stereo::ConverterDLL::D3D7EyeRenderer::get_n_unmirrored_calls() const
     return m_n_unmirrored_calls;
 }
 
-Stereo::Core::PixelRect Stereo::ConverterDLL::D3D7EyeRenderer::get_render_picture() const
+Stereo::ConverterDLL::PicturePlacement Stereo::ConverterDLL::D3D7EyeRenderer::get_render_placement() const
 {
-    return (m_surface_twins.is_back_buffer(m_mirror.render_target_ptr) ) ? m_windowed_mode_ptr->get_picture()
-                                                                         : Stereo::Core::PixelRect();
-}
-
-Stereo::Core::ResolutionPolicy Stereo::ConverterDLL::D3D7EyeRenderer::get_render_policy() const
-{
-    return (m_surface_twins.is_back_buffer(m_mirror.render_target_ptr) ) ? m_windowed_mode_ptr->get_policy()
-                                                                         : Stereo::Core::ResolutionPolicy(Stereo::Core::ResolutionPolicy::get_min_scale() );
-}
-
-float Stereo::ConverterDLL::D3D7EyeRenderer::get_render_scale() const
-{
-    return (m_surface_twins.is_back_buffer(m_mirror.render_target_ptr) ) ? m_windowed_mode_ptr->get_render_scale()
-                                                                         : 1.0f;
+    return (m_surface_twins.is_back_buffer(m_mirror.render_target_ptr) ) ? m_windowed_mode_ptr->get_placement()
+                                                                         : PicturePlacement();
 }
 
 void* Stereo::ConverterDLL::D3D7EyeRenderer::get_twin_ptr(void* in_surface_ptr) const
 {
     return m_surface_twins.get_twin_ptr(in_surface_ptr);
-}
-
-bool Stereo::ConverterDLL::D3D7EyeRenderer::is_render_layout_changed() const
-{
-    return (m_surface_twins.is_back_buffer(m_mirror.render_target_ptr) ) ? m_windowed_mode_ptr->is_layout_changed()
-                                                                         : false;
 }
 
 void Stereo::ConverterDLL::D3D7EyeRenderer::leave_right_eye(void*                inout_device_ptr,
@@ -671,7 +655,7 @@ bool Stereo::ConverterDLL::D3D7EyeRenderer::on_pre(const APIInterceptor::APIFunc
                          sizeof(m_mirror.viewport) );
 
                 /* With a larger back buffer, the converter sets the application's viewport scaled to the back buffer, and the application's own call is not made. */
-                if (is_render_layout_changed() )
+                if (get_render_placement().is_changed() )
                 {
                     set_effective_viewport(const_cast<void*>(in_arguments_ptr[0].get_ptr() ));
 
@@ -707,7 +691,7 @@ bool Stereo::ConverterDLL::D3D7EyeRenderer::on_pre(const APIInterceptor::APIFunc
 
                 if (is_back_buffer)
                 {
-                    const bool is_changed = m_windowed_mode_ptr->is_layout_changed();
+                    const bool is_changed = m_windowed_mode_ptr->get_placement().is_changed();
 
                     if (is_changed)
                     {
@@ -759,7 +743,7 @@ bool Stereo::ConverterDLL::D3D7EyeRenderer::on_pre(const APIInterceptor::APIFunc
 
                     if (m_has_pixel_write == false)
                     {
-                        if (m_windowed_mode_ptr->is_layout_changed() )
+                        if (m_windowed_mode_ptr->get_placement().is_changed() )
                         {
                             m_n_pixel_calls++;
                         }
@@ -867,11 +851,12 @@ bool Stereo::ConverterDLL::D3D7EyeRenderer::play_clear(const uint32_t&          
     uint32_t                                        count               = 0;
     void*                                           device_ptr          = nullptr;
     uint32_t                                        flags               = 0;
+    const PicturePlacement                          placement           = get_render_placement();
+    const bool                                      is_changed          = placement.is_changed();
     bool                                            is_scaled           = false;
     bool                                            result              = true;
     std::vector<Interception::Hooks::D3D7::D3DRECT> rect_vec;
     const Interception::Hooks::D3D7::D3DRECT*       rects_ptr           = nullptr;
-    const bool                                      is_changed          = is_render_layout_changed();
     RightEyeScope                                   scope;
     uint32_t                                        stencil             = 0;
 
@@ -923,15 +908,12 @@ bool Stereo::ConverterDLL::D3D7EyeRenderer::play_clear(const uint32_t&          
             rect_vec.assign(rects_ptr,
                             rects_ptr + count);
 
-            const auto                    policy  = get_render_policy();
-            const Stereo::Core::PixelRect picture = get_render_picture();
-
             for (auto& rect : rect_vec)
             {
-                rect.x1 = static_cast<LONG>(policy.scale_extent(static_cast<uint32_t>(rect.x1) ) + picture.x);
-                rect.x2 = static_cast<LONG>(policy.scale_extent(static_cast<uint32_t>(rect.x2) ) + picture.x);
-                rect.y1 = static_cast<LONG>(policy.scale_extent(static_cast<uint32_t>(rect.y1) ) + picture.y);
-                rect.y2 = static_cast<LONG>(policy.scale_extent(static_cast<uint32_t>(rect.y2) ) + picture.y);
+                rect.x1 = static_cast<LONG>(placement.place_x(static_cast<uint32_t>(rect.x1) ) );
+                rect.x2 = static_cast<LONG>(placement.place_x(static_cast<uint32_t>(rect.x2) ) );
+                rect.y1 = static_cast<LONG>(placement.place_y(static_cast<uint32_t>(rect.y1) ) );
+                rect.y2 = static_cast<LONG>(placement.place_y(static_cast<uint32_t>(rect.y2) ) );
             }
 
             rects_ptr = rect_vec.data();
@@ -1279,7 +1261,8 @@ end:
 void Stereo::ConverterDLL::D3D7EyeRenderer::set_effective_viewport(void* in_device_ptr) const
 {
     const OwnCallScope                      own_call_scope;
-    const bool                              is_changed     = is_render_layout_changed();
+    const PicturePlacement                  placement      = get_render_placement();
+    const bool                              is_changed     = placement.is_changed();
     Interception::Hooks::D3D7::D3DVIEWPORT7 viewport       = m_mirror.viewport;
     void** const                            vtable         = APIInterceptor::get_vtable_ptr(in_device_ptr);
 
@@ -1292,10 +1275,8 @@ void Stereo::ConverterDLL::D3D7EyeRenderer::set_effective_viewport(void* in_devi
         rect.x      = viewport.dwX;
         rect.y      = viewport.dwY;
 
-        rect = get_render_policy().scale_rect(rect);
-
-        rect.x += get_render_picture().x;
-        rect.y += get_render_picture().y;
+        rect = placement.place_rect(rect,
+                                    false); /* in_is_kept_inside */
 
         viewport.dwHeight = rect.height;
         viewport.dwWidth  = rect.width;

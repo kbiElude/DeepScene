@@ -277,11 +277,11 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
         /* The picture inside the eye images. The Direct3D 8 scaler exists only with an eye size. */
         const auto get_d3d7_picture_func = [this]()
         {
-            return m_live_state.d3d7_windowed_mode.get_picture();
+            return m_live_state.d3d7_windowed_mode.get_placement().get_picture();
         };
         const auto get_d3d8_picture_func = [this]()
         {
-            return (m_live_state.scaler_ptr != nullptr) ? m_live_state.scaler_ptr->get_picture()
+            return (m_live_state.scaler_ptr != nullptr) ? m_live_state.scaler_ptr->get_placement().get_picture()
                                                         : Stereo::Core::PixelRect();
         };
 

@@ -35,7 +35,7 @@ namespace Stereo
                                        const void**    out_data_ptr_ptr,
                                        uint32_t*       out_n_bytes_ptr)> ChunkFunc;
 
-            /* Back buffer enlargement factor (see D3D7WindowedMode::get_render_scale()). */
+            /* Back buffer enlargement factor (see D3D7WindowedMode::get_placement()). */
             D3D7EyeRenderer(Stereo::Core::RecipeStereoPlanner* in_core_ptr,
                             const D3D7WindowedMode*            in_windowed_mode_ptr);
 
@@ -133,16 +133,8 @@ namespace Stereo
             bool enter_right_eye(void*          in_device_ptr,
                                  RightEyeScope* out_scope_ptr) const;
 
-            /* Where the application's pixels are in the surface it renders to (empty: all of it). */
-            Stereo::Core::PixelRect get_render_picture() const;
-
-            /* Size factor of the render surface over what the application knows: 1 except for the enlarged back buffer. */
-            Stereo::Core::ResolutionPolicy get_render_policy() const;
-
-            float get_render_scale() const;
-
-            /* True if the application's pixels are scaled or moved in the surface (only the back buffer is). */
-            bool is_render_layout_changed() const;
+            /* Where the application's pixels are in the surface it renders to: unchanged except for the back buffer. */
+            PicturePlacement get_render_placement() const;
 
             /* Sets the state that the application set in the device again. */
             void leave_right_eye(void*                inout_device_ptr,

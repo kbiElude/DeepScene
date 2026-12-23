@@ -273,7 +273,7 @@ TEST(D3D7WindowedMode, WhenTheImagesAreShownLargerTheBackBufferAndWhatIsRendered
                      640,
                      480);
 
-    EXPECT_FLOAT_EQ(mode.get_render_scale(),
+    EXPECT_FLOAT_EQ(mode.get_placement().get_policy().get_scale(),
                     2.0f);
 
     create_surface(&mode,
@@ -336,7 +336,7 @@ TEST(D3D7WindowedMode, ABackBufferIsNotMadeLargerThanDirect3D7MakesASurface)
                      640,
                      480);
 
-    EXPECT_FLOAT_EQ(mode.get_render_scale(),
+    EXPECT_FLOAT_EQ(mode.get_placement().get_policy().get_scale(),
                     3.2f);
 
     create_surface(&mode,
@@ -365,7 +365,7 @@ TEST(D3D7WindowedMode, WithNoSizeOfTheImagesToFitNothingIsMadeLarger)
                      640,
                      480);
 
-    EXPECT_FLOAT_EQ(mode.get_render_scale(),
+    EXPECT_FLOAT_EQ(mode.get_placement().get_policy().get_scale(),
                     1.0f);
     EXPECT_TRUE(create_surface(&mode,
                                direct_draw_ptr.get(),

@@ -7,7 +7,7 @@
 
 #include "common/api_function_argument.h"
 #include "common/types.h"
-#include "stereo/core/resolution_policy.h"
+#include "picture_placement.h"
 #include "stereo/core/recipe_stereo_planner.h"
 #include "stereo/core/types.h"
 #include "types.h"
@@ -44,13 +44,8 @@ namespace Stereo
                                Stereo::Core::RecipeStereoPlanner* in_core_ptr,
                                const Stereo::Core::LogFunc&       in_log_func);
 
-            /* The window size of the application as given to plan(), or 0 before plan() is called. */
-            uint32_t get_asked_height() const;
-            uint32_t get_asked_width () const;
-
-            const Stereo::Core::ResolutionPolicy& get_policy() const;
-
-            bool is_identity() const;
+            /* Where the picture is in the framebuffers, and how much larger. Unchanged before plan() is called. */
+            const PicturePlacement& get_placement() const;
 
             /* True if the texture has room for more pixels than the application knows about. This happens when the application gave the storage with a null pointer, or by a copy of the framebuffer. */
             bool is_scaled_texture(const uint32_t& in_texture) const;
@@ -63,15 +58,12 @@ namespace Stereo
                         const APIInterceptor::APIFunctionArgument* in_arguments_ptr,
                         const uint32_t&                            in_bound_texture);
 
-            /* Takes the window size and the largest framebuffer or texture size (0: unknown). Chooses the scale and the layout, and returns the
-             * framebuffer size and the picture rectangle in it. Ends the application if its images cannot be passed on, even at the smallest scale.
+            /* Takes the window size and the largest framebuffer or texture size (0: unknown), and chooses the scale and the layout (see get_placement()). Ends the
+             * application if its images cannot be passed on, even at the smallest scale.
              */
-            void plan(const uint32_t&          in_asked_width,
-                      const uint32_t&          in_asked_height,
-                      const uint32_t&          in_max_extent,
-                      uint32_t*                out_frame_width_ptr,
-                      uint32_t*                out_frame_height_ptr,
-                      Stereo::Core::PixelRect* out_picture_ptr);
+            void plan(const uint32_t& in_asked_width,
+                      const uint32_t& in_asked_height,
+                      const uint32_t& in_max_extent);
 
             /* Scales the numbers of a copy from the framebuffer to a texture (the arguments of glCopyTexSubImage2D or glCopyTexImage2D). The array
              * holds the target and the level, then for a sub image the offset in the texture, or for glCopyTexImage2D the format, then the corner
@@ -127,21 +119,14 @@ namespace Stereo
             void require_texture_extents(const uint32_t& in_width,
                                          const uint32_t& in_height) const;
 
-            uint32_t                           m_asked_height;
-            uint32_t                           m_asked_width;
-            Stereo::Core::RecipeStereoPlanner* m_core_ptr;
-            uint32_t                           m_frame_height;   /* the framebuffers: the picture, or the eye image with bars */
-            uint32_t                           m_frame_width;
-            Stereo::Core::LogFunc              m_log_func;
-            uint32_t                           m_max_extent;
-            Stereo::Core::PixelRect            m_picture;        /* where the application renders to in the framebuffers */
-            Stereo::Core::ResolutionPolicy     m_policy;
-            uint32_t                           m_real_height;
-            uint32_t                           m_real_width;
-            std::set<uint32_t>                 m_scaled_texture_set;
-            uint32_t                           m_target_height;
-            uint32_t                           m_target_width;
-            std::map<uint32_t, ZeroStorageLevelMap>                 m_zero_storage_map; /* by texture: those that began as zeros and have been given nothing since */
+            Stereo::Core::RecipeStereoPlanner*      m_core_ptr;
+            Stereo::Core::LogFunc                   m_log_func;
+            uint32_t                                m_max_extent;
+            PicturePlacement                        m_placement;
+            std::set<uint32_t>                      m_scaled_texture_set;
+            uint32_t                                m_target_height;
+            uint32_t                                m_target_width;
+            std::map<uint32_t, ZeroStorageLevelMap> m_zero_storage_map; /* by texture: those that began as zeros and have been given nothing since */
         };
     }
 }

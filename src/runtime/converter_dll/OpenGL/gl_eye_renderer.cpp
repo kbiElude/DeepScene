@@ -1034,7 +1034,7 @@ bool Stereo::ConverterDLL::GLEyeRenderer::mirror_copy(const APIInterceptor::APIF
             uint32_t           twin          = 0;
             bool               has_twin      = m_twin_table.find(texture,
                                                                 &twin);
-            const bool         is_scaled     = (m_scaler.is_identity() == false);
+            const bool         is_scaled     = m_scaler.get_placement().is_changed();
 
             /* The framebuffer is larger than the application knows, so the sizes of the copy are scaled up by the same factor. */
             if (is_scaled)
@@ -1408,9 +1408,9 @@ bool Stereo::ConverterDLL::GLEyeRenderer::on_pre(const APIInterceptor::APIFuncti
     }
 
     /* State that the application gives in pixels is adapted to the size of the framebuffers. This applies inside and outside a display list that the application compiles; inside one, the call made here is compiled into the list. */
-    if (m_targets.is_ready()            &&
-        m_scaler.is_identity() == false &&
-        is_read_served         == false)
+    if (m_targets.is_ready()                  &&
+        m_scaler.get_placement().is_changed() &&
+        is_read_served == false)
     {
         is_made_scaled = m_scaler.on_pre(in_function,
                                          in_n_arguments,
@@ -2190,8 +2190,8 @@ bool Stereo::ConverterDLL::GLEyeRenderer::serve_pixel_read(const uint32_t&      
     const bool      is_read        = GLResolutionScaler::parse_single_pixel_read(in_n_arguments,
                                                                                  in_arguments_ptr,
                                                                                 &read);
-    const uint32_t  picture_height = m_scaler.get_asked_height();
-    const uint32_t  picture_width  = m_scaler.get_asked_width ();
+    const uint32_t  picture_height = m_scaler.get_placement().get_asked_height();
+    const uint32_t  picture_width  = m_scaler.get_placement().get_asked_width ();
     bool            result         = false;
 
     if (is_read                 &&
@@ -2343,10 +2343,11 @@ void Stereo::ConverterDLL::GLEyeRenderer::try_to_prepare()
 
             m_scaler.plan(asked_width,
                           asked_height,
-                          static_cast<uint32_t>(max_extent),
-                         &real_width,
-                         &real_height,
-                         &picture);
+                          static_cast<uint32_t>(max_extent) );
+
+            picture     = m_scaler.get_placement().get_picture     ();
+            real_height = m_scaler.get_placement().get_frame_height();
+            real_width  = m_scaler.get_placement().get_frame_width ();
         }
 
         const bool is_ready = m_targets.ensure(context,
@@ -2356,9 +2357,9 @@ void Stereo::ConverterDLL::GLEyeRenderer::try_to_prepare()
                                                picture);
 
         /* Until the application sets its own, the viewport and scissor box are the picture. */
-        if (is_ready                           &&
-            m_scaler.is_identity() == false    &&
-            (real_width  != m_applied_width    ||
+        if (is_ready                              &&
+            m_scaler.get_placement().is_changed() &&
+            (real_width  != m_applied_width       ||
              real_height != m_applied_height) )
         {
             GLDriverFunctions::get().viewport_func_ptr(static_cast<GLint>(picture.x),
