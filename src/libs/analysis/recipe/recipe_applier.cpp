@@ -571,6 +571,11 @@ const Analysis::Recipe::ScreenParallaxSettings& Analysis::Recipe::RecipeApplier:
     return m_recipe.screen_parallax;
 }
 
+const Analysis::Recipe::ShaderEditSet& Analysis::Recipe::RecipeApplier::get_shader_edit_set() const
+{
+    return m_recipe.shader_edit_set;
+}
+
 Analysis::Recipe::UnknownFramePolicy Analysis::Recipe::RecipeApplier::get_unknown_frame_policy() const
 {
     return m_recipe.unknown_frame_policy;

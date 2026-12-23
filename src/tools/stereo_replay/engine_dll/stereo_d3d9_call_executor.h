@@ -7,6 +7,7 @@
 
 #include "analysis/recipe/types.h"
 #include "d3d9_call_executor.h"
+#include "i_eye_shift_executor.h"
 #include "stereo/D3D9/d3d9_eye_shift_constant_writer.h"
 #include "types.h"
 #include <unordered_map>
@@ -26,7 +27,8 @@ namespace Stereo
              * - a draw uses a vertex shader whose shift depends on the pixel shader, with a pixel shader that the recipe does not list for it, or
              * - the application writes the constant register that the shift of the eye is in.
              */
-            class StereoD3D9CallExecutor : public ::Replay::ReplayEngineDLL::D3D9CallExecutor
+            class StereoD3D9CallExecutor : public ::Replay::ReplayEngineDLL::D3D9CallExecutor,
+                                           public IEyeShiftExecutor
             {
             public:
                 StereoD3D9CallExecutor(::Replay::ReplayEngineDLL::ObjectRemapper* in_remapper_ptr);
@@ -38,8 +40,8 @@ namespace Stereo
                 void reset             ()                                                             override;
                 void restore_state     ()                                                             override;
 
-                /* The shift of the draws that follow. None at first. It has an effect only with shader edits. */
-                void set_eye_shift(const Core::EyeShift& in_eye_shift);
+                /* Has an effect only with shader edits. */
+                void set_eye_shift(const Core::EyeShift& in_eye_shift) override;
 
                 /* Must be set before the replay is played. */
                 void set_shader_edit_set(const Analysis::Recipe::ShaderEditSet& in_edit_set);

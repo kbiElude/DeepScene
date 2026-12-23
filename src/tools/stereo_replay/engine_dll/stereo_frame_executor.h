@@ -15,6 +15,7 @@
 #include "hurried_frame_selector.h"
 #include "modelview_keeper.h"
 #include "frame_rewriter.h"
+#include "i_eye_shift_executor.h"
 #include "slice_skipper.h"
 #include "vertex_span_reader.h"
 #include <array>
@@ -159,6 +160,8 @@ namespace Stereo
                  * takes the size of its window from the call that created it, which is not the size the window of the replay has.
                  */
                 Analysis::APIDumpAnalysis::Viewport find_base_viewport(const Analysis::APIDumpAnalysis::Viewport& in_pass_viewport) const;
+                /* The executor whose shaders move the draws; nullptr if no executor of the replay does that. */
+                IEyeShiftExecutor* find_eye_shift_executor_ptr() const;
                 /* Finds the calls that begin the draws that are played (see begin_draw()). */
                 void find_draw_starts(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame);
                 /* Finds the calls before a left-out draw's own call (glBegin, vertices) that are left out with it; a draw missing only its glEnd would still show. */
@@ -213,6 +216,10 @@ namespace Stereo
 
                 /* Reads the depth of the pass that ends, if it is to be measured, for the scene depth. */
                 void measure_pass_depth();
+                /* Makes m_frame_eye_shift_array. The shift is that of the whole frame, not of a draw: a draw can be tested for the very depth that another one has left, and both have to be at the
+                 * same place.
+                 */
+                void plan_eye_shifts(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame);
                 /* Finds left-out calls, the cut and camera-beginning calls for the variant (null: as the recipe says). False in the cases
                  * of find_view_anchor_calls().
                  */
@@ -244,6 +251,8 @@ namespace Stereo
                 void report_affected_draw(const Capture::APIDumpLoader::DumpedAPICall&  in_call);
                 /* Puts back the view matrix that remove_eye_shift() kept for the draw made by the call; true also if it kept none. */
                 bool restore_view_matrix(const uint64_t&                                in_draw_call_index);
+                /* Starts the analysis over, with what the recipe says of the shaders: the keys of the draws depend on it. */
+                void reset_session();
                 void set_executors_eye(const Analysis::Recipe::Eye&                     in_eye);
 
                 /* See IEyeExecutor::set_n_executions. */
@@ -269,10 +278,12 @@ namespace Stereo
                 std::atomic<float>                                                     m_depth_strength; /* any thread; read once per frame; 0: the eye separation counts */
                 EyeHistory                                                             m_eye_history;
                 std::atomic<float>                                                     m_eye_separation; /* any thread; read once per frame */
+                IEyeShiftExecutor*                                                     m_eye_shift_executor_ptr; /* current frame; null: no shaders move the draws */
                 FrameBuffer                                                            m_frame_buffer; /* current frame (replay thread only) */
                 FrameExecutionOptions                                                  m_frame_execution;
                 float                                                                  m_frame_depth_strength; /* strength of the current frame */
                 float                                                                  m_frame_eye_separation; /* separation of the current frame */
+                std::array<Core::EyeShift, 2>                                          m_frame_eye_shift_array; /* current frame: left, right */
                 FrameExecution                                                         m_frame_mode; /* current frame; with VARIANTS: VARIANTS for the last frame, TWICE before it */
                 StereoGLCallExecutor*                                                  m_gl_executor_ptr; /* current frame; null: the vertices are not read as spans */
                 bool                                                                   m_has_block_projection;

@@ -117,6 +117,8 @@ namespace Analysis
             /* Returns how vertices that no matrix moves get parallax (see ScreenParallaxSettings); not enabled without the section. */
             const Analysis::Recipe::ScreenParallaxSettings& get_screen_parallax() const;
 
+            const Analysis::Recipe::ShaderEditSet& get_shader_edit_set() const;
+
             Analysis::Recipe::UnknownFramePolicy get_unknown_frame_policy() const;
 
             /* The distance and the separation of the shift that a draw's camera starts with (see ViewAnchorShift and make_eye_shift_matrix()):

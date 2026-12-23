@@ -238,7 +238,13 @@
 <p>A texture that is not carried from frame to frame is shared and needs none of this. For such a program, making its render target a texture for each eye anyway gives the images that one texture gives.</p>
 
 <h3 id="two-eyes-shaders">Direct3D 9: the vertex shaders</h3>
-<p>A recipe with <a href="recipes.html#format-shaders">shader edits</a> changes the vertex shaders of the program when they are created: <code>StereoD3D9CallExecutor</code> replays <code>CreateVertexShader</code> with the changed code, so the shader object of the program is the changed one, and no other call has to change. Before a draw, the executor gives the device the shift that <code>set_eye_shift()</code> set (<code>D3D9EyeShiftConstantWriter</code>), or 0 if the recipe says that a draw with these shaders is not shifted (<code>DrawShiftDecider</code>). Nothing sets one, so the shift is 0 and both eyes get the same image.</p>
+<p>A recipe with <a href="recipes.html#format-shaders">shader edits</a> changes the vertex shaders of the program when they are created: <code>StereoD3D9CallExecutor</code> replays <code>CreateVertexShader</code> with the changed code, so the shader object of the program is the changed one, and no other call has to change. </p>
+<table>
+<tr><th>Step</th><th>What happens</th></tr>
+<tr><td>Once for a frame</td><td><code>EyeShiftPlanner</code> works out the shift of each eye from the separation, the convergence distance of the scene and the x scale of the camera. All draws of the frame get the same shift, because a program can draw an object again and test for the depth it has left: with a shift that is a little different, the object would vanish.</td></tr>
+<tr><td>The x scale</td><td>The analysis takes it from the position matrices of the draws (<code>CompletedFrame::projection_scale_x</code>, the median). A frame with no such draw, or a scene without a distance, has no shift: both eyes get the same image.</td></tr>
+<tr><td>Before a draw</td><td><code>StereoD3D9CallExecutor</code> gives the device the shift (<code>D3D9EyeShiftConstantWriter</code>), or 0 for a draw that the recipe leaves alone or whose shaders it says are not shifted (<code>DrawShiftDecider</code>).</td></tr>
+</table>
 <p>The replay stops, and says the hash of the shader and the frame where it knows them, when</p>
 <ul>
   <li>the code of a shader is not what its edits expect;</li>

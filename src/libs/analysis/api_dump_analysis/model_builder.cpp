@@ -332,6 +332,24 @@ uint64_t Analysis::APIDumpAnalysis::ModelBuilder::get_last_draw_signature_key() 
     return m_last_draw_signature_key;
 }
 
+float Analysis::APIDumpAnalysis::ModelBuilder::get_median(std::vector<float>* inout_value_vec_ptr)
+{
+    float result = 0.0f;
+
+    if (inout_value_vec_ptr->empty() == false)
+    {
+        const auto median_iterator = inout_value_vec_ptr->begin() + inout_value_vec_ptr->size() / 2;
+
+        std::nth_element(inout_value_vec_ptr->begin(),
+                         median_iterator,
+                         inout_value_vec_ptr->end  () );
+
+        result = *median_iterator;
+    }
+
+    return result;
+}
+
 const Analysis::APIDumpAnalysis::Model& Analysis::APIDumpAnalysis::ModelBuilder::get_model() const
 {
     return m_model;
@@ -536,6 +554,22 @@ void Analysis::APIDumpAnalysis::ModelBuilder::on_draw(const DrawDescription& in_
     OpenPass* open_pass_ptr = m_pass_tracker.get_open_pass_ptr();
 
     ViewCoverage coverage = ViewCoverage::UNKNOWN;
+
+    if (in_draw.vertex_transform_source == VertexTransformSource::POSITION_MATRIX)
+    {
+        constexpr size_t PROJECTION_SCALE_X = 0;
+
+        DrawMatrices matrices;
+
+        DrawMeasurer::find_draw_matrices(in_draw,
+                                         m_constant_state_map,
+                                        &matrices);
+
+        if (matrices.is_perspective)
+        {
+            m_frame.projection_scale_x_vec.push_back(matrices.projection_f32mat.at(PROJECTION_SCALE_X) );
+        }
+    }
 
     if (m_keeps_history)
     {
@@ -758,8 +792,9 @@ void Analysis::APIDumpAnalysis::ModelBuilder::on_frame_presented()
     /* The swap hands the old draw instances of the completed frame to m_frame, which is cleared with the rest of the frame at the end. */
     m_completed_frame.draw_instance_vec.swap(m_frame.draw_instance_vec);
 
-    m_completed_frame.pass_key_vec = pass_key_vec;
-    m_completed_frame.shape_key    = shape_key;
+    m_completed_frame.pass_key_vec       = pass_key_vec;
+    m_completed_frame.projection_scale_x = get_median(&m_frame.projection_scale_x_vec);
+    m_completed_frame.shape_key          = shape_key;
 
     if (m_keeps_history)
     {
@@ -800,6 +835,7 @@ void Analysis::APIDumpAnalysis::ModelBuilder::on_frame_presented()
     m_frame.pass_instance_vec.clear          ();
     m_frame.pass_is_presented_vec.clear      ();
     m_frame.projection_scale_vec.clear       ();
+    m_frame.projection_scale_x_vec.clear     ();
     m_frame.surface_depth_histogram_vec.clear();
     m_frame.transfer_record_vec.clear        ();
     m_pending_forget_vec.clear       ();

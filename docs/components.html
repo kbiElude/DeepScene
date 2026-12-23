@@ -387,6 +387,7 @@
 <tr><td rowspan="4">Vertices already in the space of the picture</td><td><code>ScreenParallaxPlanner</code></td><td>Decides what is done to the vertices of a draw that are already in the space of the picture (moved by their depth, pushed as a whole, or left alone), for the replay engine and the live converter alike. An API adapter asks it what to do and does it.</td></tr>
 <tr><td><code>ScreenSpaceVertexShifter</code></td><td>Moves the bytes of such vertices (<code>make_parameters()</code> and <code>apply_plan()</code> turn a plan into the move). It works on the bytes, so the replay engine, with a dumped draw, and the live converter, with the application's draw, share it.</td></tr>
 <tr><td><code>RecipeStereoPlanner::make_screen_vertices()</code></td><td>Gives an adapter the moved copy of a draw's vertices.</td></tr>
+<tr><td><code>EyeShiftPlanner</code></td><td>Works out the shift (an <code>EyeShift</code>) that edited vertex shaders give the scene for an eye.</td></tr>
 <tr><td><code>PushShiftPlanner</code></td><td>Says how far a draw that the recipe names as pushed moves sideways for an eye.</td></tr>
 <tr><td rowspan="7">How deep a scene is (from the depth buffer)</td><td><code>DepthRangeMeasurer</code></td><td>Measures the nearest, median and farthest distance of what a frame drew.</td></tr>
 <tr><td><code>FastDepthRangeMeasurer</code></td><td>The same, with the same numbers, in a fraction of the time on a processor with AVX2.</td></tr>

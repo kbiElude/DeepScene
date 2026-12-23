@@ -61,6 +61,62 @@ TEST(ModelBuilder, DrawsToOneTargetAreOnePass)
               18u);
 }
 
+TEST(ModelBuilder, TheScaleOfTheCameraOfAFrameIsWhatMostOfItsPositionMatricesSay)
+{
+    Tests::ModelTestHelper helper;
+    const auto             swapchain_image = helper.create_swapchain_image();
+
+    /* A draw whose position matrix has the given x scale. The w of a flat one is the same everywhere. */
+    const auto draw_func = [&](const float& in_scale_x,
+                               const bool&  in_is_flat)
+    {
+        Analysis::APIDumpAnalysis::DrawDescription draw;
+
+        draw.position_f32mat         = {in_scale_x, 0.0f, 0.0f, 0.0f,
+                                        0.0f,       2.0f, 0.0f, 0.0f,
+                                        0.0f,       0.0f, 1.0f, (in_is_flat) ? 0.0f
+                                                                             : 1.0f,
+                                        0.0f,       0.0f, 0.0f, 1.0f};
+        draw.primitive_topology      = Analysis::APIDumpAnalysis::PrimitiveTopology::TRIANGLE_LIST;
+        draw.vertex_count            = 3;
+        draw.vertex_transform_source = Analysis::APIDumpAnalysis::VertexTransformSource::POSITION_MATRIX;
+
+        helper.get_builder().begin_call(helper.get_next_call_index(),
+                                        0);
+        helper.get_builder().on_draw   (draw);
+    };
+
+    helper.bind(swapchain_image);
+
+    /* One model is scaled unevenly, and flat draws have no camera. */
+    draw_func(40.0f,
+              false);
+    draw_func(1.25f,
+              false);
+    draw_func(1.25f,
+              false);
+    draw_func(9.0f,
+              true);
+    draw_func(9.0f,
+              true);
+    draw_func(9.0f,
+              true);
+
+    helper.end_frame();
+
+    EXPECT_FLOAT_EQ(helper.get_builder().get_completed_frame().projection_scale_x,
+                    1.25f);
+
+    /* The next frame does not remember them. */
+    helper.bind     (swapchain_image);
+    draw_func       (9.0f,
+                     true);
+    helper.end_frame();
+
+    EXPECT_EQ(helper.get_builder().get_completed_frame().projection_scale_x,
+              0.0f);
+}
+
 TEST(ModelBuilder, ABindWithoutDrawsDoesNotStartAPass)
 {
     Tests::ModelTestHelper rebound;

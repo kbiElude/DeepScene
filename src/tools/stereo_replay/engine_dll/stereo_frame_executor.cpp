@@ -8,6 +8,7 @@
 #include "capture/api_dump_loader/api_info.h"
 #include "capture/api_dump_names/function_names.h"
 #include "common/macros.h"
+#include "stereo/core/eye_shift_planner.h"
 #include "stereo/core/push_shift_planner.h"
 #include "stereo/core/screen_parallax_planner.h"
 #include "D3D7/d3d7_draw_rewriter.h"
@@ -26,6 +27,7 @@ Stereo::Replay::EngineDLL::StereoFrameExecutor::StereoFrameExecutor()
      m_boundary_timestamp_qpc    (0),
      m_depth_strength            (0.0f),
      m_eye_separation            (0.0f),
+     m_eye_shift_executor_ptr    (nullptr),
      m_frame_depth_strength      (0.0f),
      m_frame_eye_separation      (0.0f),
      m_frame_mode                (FrameExecution::DIRECT),
@@ -552,6 +554,7 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
         decide_calls            (m_session_ptr->get_completed_frame() );
         find_skipped_call_ranges(m_session_ptr->get_completed_frame() );
         find_draw_starts        (m_session_ptr->get_completed_frame() );
+        plan_eye_shifts         (m_session_ptr->get_completed_frame() );
 
         if (m_frame_execution.truncates_after_draw &&
             in_n_frame == m_frame_execution.last_frame)
@@ -847,7 +850,14 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_frame(::Replay::Rep
                    n_frame                >= m_frame_execution.first_frame &&
                    n_frame                <= m_frame_execution.last_frame);
 
-    m_host_ptr = in_host_ptr;
+    m_host_ptr               = in_host_ptr;
+    m_eye_shift_executor_ptr = find_eye_shift_executor_ptr();
+
+    /* Only the affected draws of a frame that is rewritten are moved. */
+    if (m_eye_shift_executor_ptr != nullptr)
+    {
+        m_eye_shift_executor_ptr->set_eye_shift(Core::EyeShift() );
+    }
 
     /* Read the strength once per frame, as the separation is. */
     m_frame_depth_strength   = m_depth_strength;
@@ -996,6 +1006,15 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
             /* A draw attached to the camera is made the same for both eyes (see begin_draw()). */
             const bool is_affected = (is_of_scene                                                   &&
                                       m_attached_draw_call_set.count(last_draw.call_index) == 0);
+
+            if (m_eye_shift_executor_ptr != nullptr)
+            {
+                const size_t n_eye = (eye == Analysis::Recipe::Eye::LEFT) ? 0
+                                                                          : 1;
+
+                m_eye_shift_executor_ptr->set_eye_shift( (is_affected) ? m_frame_eye_shift_array.at(n_eye)
+                                                                       : Core::EyeShift() );
+            }
 
             const DrawDepth depth = get_draw_depth(frame.shape_key);
 
@@ -1324,6 +1343,23 @@ void Stereo::Replay::EngineDLL::StereoFrameExecutor::find_draw_starts(const Anal
                                   n_end_draw - 1);
         }
     }
+}
+
+Stereo::Replay::EngineDLL::IEyeShiftExecutor* Stereo::Replay::EngineDLL::StereoFrameExecutor::find_eye_shift_executor_ptr() const
+{
+    IEyeShiftExecutor* result = nullptr;
+
+    for (const auto executor_ptr : m_host_ptr->get_call_executor_ptr_vec() )
+    {
+        result = dynamic_cast<IEyeShiftExecutor*>(executor_ptr);
+
+        if (result != nullptr)
+        {
+            break;
+        }
+    }
+
+    return result;
 }
 
 void Stereo::Replay::EngineDLL::StereoFrameExecutor::find_skipped_call_ranges(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame)
@@ -1912,12 +1948,26 @@ void Stereo::Replay::EngineDLL::StereoFrameExecutor::on_rewind()
     {
         m_matrix_binder_ptr->forget();
 
-        m_session_ptr.reset(new Analysis::APIDumpAnalysis::Frontends::AnalysisSession(false) ); /* in_keeps_history */
+        reset_session();
 
         m_scene_depth_ptr->reset();
     }
 
     m_eye_history = EyeHistory();
+}
+
+void Stereo::Replay::EngineDLL::StereoFrameExecutor::plan_eye_shifts(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame)
+{
+    const DrawDepth depth = get_draw_depth(in_frame.shape_key);
+
+    m_frame_eye_shift_array.at(0) = Stereo::Core::EyeShiftPlanner::plan(Analysis::Recipe::Eye::LEFT,
+                                                                        depth.anchor_separation,
+                                                                        depth.anchor_distance,
+                                                                        in_frame.projection_scale_x);
+    m_frame_eye_shift_array.at(1) = Stereo::Core::EyeShiftPlanner::plan(Analysis::Recipe::Eye::RIGHT,
+                                                                        depth.anchor_separation,
+                                                                        depth.anchor_distance,
+                                                                        in_frame.projection_scale_x);
 }
 
 bool Stereo::Replay::EngineDLL::StereoFrameExecutor::prepare_variant(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
@@ -2214,6 +2264,13 @@ void Stereo::Replay::EngineDLL::StereoFrameExecutor::report_affected_draw(const 
     }
 }
 
+void Stereo::Replay::EngineDLL::StereoFrameExecutor::reset_session()
+{
+    m_session_ptr.reset(new Analysis::APIDumpAnalysis::Frontends::AnalysisSession(false /* in_keeps_history */) );
+
+    m_session_ptr->set_shader_position_matrices(m_recipe_applier_ptr->get_shader_edit_set().position_matrix_map);
+}
+
 bool Stereo::Replay::EngineDLL::StereoFrameExecutor::restore_view_matrix(const uint64_t& in_draw_call_index)
 {
     const auto saved_iterator = m_saved_view_matrix_by_draw_call_map.find(in_draw_call_index);
@@ -2307,10 +2364,11 @@ void Stereo::Replay::EngineDLL::StereoFrameExecutor::set_recipe(const Analysis::
                                         in_chunk_source);
     };
 
-    m_matrix_binder_ptr.reset (new EyeMatrixBinder                                      (*m_rewriter_ptr,
-                                                                                         execute_call_func) );
-    m_scene_depth_ptr.reset   (new ReplaySceneDepth                                     (*m_recipe_applier_ptr) );
-    m_session_ptr.reset       (new Analysis::APIDumpAnalysis::Frontends::AnalysisSession(false) ); /* in_keeps_history */
+    m_matrix_binder_ptr.reset (new EyeMatrixBinder (*m_rewriter_ptr,
+                                                    execute_call_func) );
+    m_scene_depth_ptr.reset   (new ReplaySceneDepth(*m_recipe_applier_ptr) );
+
+    reset_session();
 }
 
 void Stereo::Replay::EngineDLL::StereoFrameExecutor::set_slice_skipper(const SliceSkipper* in_slice_skipper_ptr)

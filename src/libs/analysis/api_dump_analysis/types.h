@@ -700,6 +700,7 @@ namespace Analysis
             std::vector<PassInstance> pass_instance_vec;
             std::vector<bool>         pass_is_presented_vec; /* whether each pass above renders to what is presented */
             std::vector<uint64_t>     pass_key_vec;         /* match key of each pass above                             */
+            float                     projection_scale_x = 0.0f; /* the x scale of the camera: the median over the perspective draws with a position matrix; 0: there are none */
             uint64_t                  shape_key        = 0; /* match key of the frame's shape                           */
         };
 
@@ -717,6 +718,7 @@ namespace Analysis
             std::vector<PassInstance>    pass_instance_vec;
             std::vector<bool>            pass_is_presented_vec;
             std::vector<ProjectionScale> projection_scale_vec;
+            std::vector<float>           projection_scale_x_vec; /* of each perspective draw with a position matrix */
             std::vector<DepthHistogram>  surface_depth_histogram_vec;
             std::vector<TransferRecord>  transfer_record_vec;
         };

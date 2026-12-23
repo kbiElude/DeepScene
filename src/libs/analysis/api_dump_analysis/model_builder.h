@@ -165,6 +165,9 @@ namespace Analysis
             /* Whether the projection of the draw is orthographic. That of the constants is found again only when one has been updated since. */
             bool get_is_orthographic(const DrawDescription& in_draw);
 
+            /* Returns 0 if there are no values. Changes their order. A few models that are scaled unevenly, whose matrices give a scale that is a little off, do not move the median. */
+            static float get_median(std::vector<float>* inout_value_vec_ptr);
+
             /* The part of a resource that a view covers. */
             static SubresourceRange get_subresource_range(const ResourceView& in_view);
 
