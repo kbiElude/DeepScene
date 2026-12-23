@@ -140,6 +140,10 @@ namespace Analysis
                 /* Returns true for the methods that set the state of the device. */
                 virtual bool is_state_function(const APIInterceptor::APIFunction& in_function) const = 0;
 
+                /* The call created the resource. */
+                virtual void on_resource_created(const CallView&                              in_view,
+                                                 const Analysis::APIDumpAnalysis::ResourceId& in_id);
+
                 /* Returns false if the bytes are not the presentation parameters of the version. */
                 virtual bool parse_swap_chain_parameters(const Capture::APIDumpLoader::DataChunk&   in_chunk,
                                                          D3DResourceDescriber::SwapChainParameters* out_parameters_ptr) const = 0;

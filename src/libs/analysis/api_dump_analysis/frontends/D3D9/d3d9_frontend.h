@@ -48,6 +48,8 @@ namespace Analysis
                 bool                  handle_call                 (const CallView&                              in_view)                  override;
                 bool                  is_left_out_by_design       (const APIInterceptor::APIFunction&           in_function)        const override;
                 bool                  is_state_function           (const APIInterceptor::APIFunction&           in_function)        const override;
+                void                  on_resource_created         (const CallView&                              in_view,
+                                                                   const Analysis::APIDumpAnalysis::ResourceId& in_id)                    override;
                 bool                  parse_swap_chain_parameters (const Capture::APIDumpLoader::DataChunk&     in_chunk,
                                                                    D3DResourceDescriber::SwapChainParameters*   out_parameters_ptr) const override;
 
@@ -96,9 +98,10 @@ namespace Analysis
                                                                                  const size_t&   in_n_argument);
 
 
-                D3D9PipelineState                                        m_pipeline_state;
-                Analysis::APIDumpAnalysis::AccessRectangle               m_scissor_rectangle;      /* not known: the whole render target */
-                std::map<uint64_t, D3D9PipelineState::VertexDeclaration> m_vertex_declaration_map; /* by address                         */
+                D3D9PipelineState                                         m_pipeline_state;
+                std::map<Analysis::APIDumpAnalysis::ResourceId, uint32_t> m_sampler_mask_map;       /* by pixel shader: bit n is set if it reads sampler n */
+                Analysis::APIDumpAnalysis::AccessRectangle                m_scissor_rectangle;      /* not known: the whole render target                 */
+                std::map<uint64_t, D3D9PipelineState::VertexDeclaration>  m_vertex_declaration_map; /* by address                                         */
             };
         }
     }

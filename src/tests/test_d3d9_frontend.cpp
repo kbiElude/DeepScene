@@ -306,6 +306,78 @@ TEST_F(D3D9FrontendTest, ASamplerStateCountsOnlyWhileTheSamplerHasATexture)
               2u);
 }
 
+TEST_F(D3D9FrontendTest, ATextureThatThePixelShaderDoesNotReadIsNotReadByTheDraw)
+{
+    /* ps_1_1 with "tex t1". */
+    const std::vector<uint8_t> function_u8_vec = {0x01, 0x01, 0xFF, 0xFF,
+                                                  0x42, 0,    0,    0,
+                                                  0x01, 0,    0x0F, 0xB0,
+                                                  0xFF, 0xFF, 0,    0};
+
+    const uint64_t left_over_texture = m_builder.create_target_texture(64,
+                                                                       64);
+    const uint64_t read_texture      = m_builder.create_target_texture(32,
+                                                                       32);
+    const uint64_t shader            = m_builder.create_pixel_shader  (function_u8_vec);
+
+    const auto count_texture_reads_func = [this]()
+    {
+        size_t result = 0;
+
+        for (const auto& event : m_sink.event_vec)
+        {
+            if (event.mode == Analysis::APIDumpAnalysis::AccessMode::READ &&
+                event.role == Analysis::APIDumpAnalysis::AccessRole::SAMPLED)
+            {
+                ++result;
+            }
+        }
+
+        return result;
+    };
+
+    m_builder.set_texture(0,
+                          left_over_texture);
+    m_builder.set_texture(1,
+                          read_texture);
+    m_builder.set_pixel_shader(shader);
+    draw();
+    EXPECT_EQ(get_n_draw_structures(),
+              1u);
+    EXPECT_EQ(count_texture_reads_func(),
+              1u);
+
+    /* The state of the other sampler does not count either, nor does it matter that a texture is there. */
+    m_builder.set_sampler_state(0,
+                                Interception::Hooks::D3D9::D3DSAMP_ADDRESSU,
+                                3);
+    draw();
+    m_builder.set_texture(0,
+                          0);
+    draw();
+    EXPECT_EQ(get_n_draw_structures(),
+              1u);
+    EXPECT_EQ(count_texture_reads_func(),
+              3u);
+
+    /* The fixed-function pipeline can read them all. */
+    m_builder.set_texture     (0,
+                               left_over_texture);
+    m_builder.set_pixel_shader(0);
+    draw();
+    EXPECT_EQ(get_n_draw_structures(),
+              2u);
+    EXPECT_EQ(count_texture_reads_func(),
+              5u);
+}
+
+TEST_F(D3D9FrontendTest, APixelShaderThatCannotBeReadEndsTheProcess)
+{
+    m_builder.create_pixel_shader({1, 2, 3, 4});
+
+    expect_exit("creates a pixel shader whose code the front end cannot read");
+}
+
 TEST_F(D3D9FrontendTest, AShaderWhoseMatrixIsKnownHasADepth)
 {
     constexpr float    DEPTH           = 5.0f;

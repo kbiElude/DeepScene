@@ -334,6 +334,9 @@ void Analysis::APIDumpAnalysis::Frontends::D3DFrontendBase::handle_create_resour
             m_geometry_tracker.on_create_vertex_buffer(tracked_object.view.resource_id,
                                                        static_cast<uint32_t>(resource_description.size_in_bytes) );
         }
+
+        on_resource_created(in_view,
+                            tracked_object.view.resource_id);
     }
 }
 
@@ -732,6 +735,13 @@ void Analysis::APIDumpAnalysis::Frontends::D3DFrontendBase::on_call(const Captur
             report_unhandled_call(view);
         }
     }
+}
+
+void Analysis::APIDumpAnalysis::Frontends::D3DFrontendBase::on_resource_created(const CallView&                              in_view,
+                                                                                const Analysis::APIDumpAnalysis::ResourceId& in_id)
+{
+    (void) in_id;
+    (void) in_view;
 }
 
 bool Analysis::APIDumpAnalysis::Frontends::D3DFrontendBase::read_swap_chain_parameters(const CallView&                            in_view,

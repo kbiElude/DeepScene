@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include "analysis/api_dump_analysis/frontends/D3D9/d3d9_function_policy.h"
+#include "analysis/api_dump_analysis/frontends/D3D9/d3d9_pixel_shader_sampler_finder.h"
 #include "analysis/api_dump_analysis/frontends/D3D9/d3d9_resolution_hazards.h"
 #include "analysis/api_dump_analysis/frontends/shared/unsupported_use.h"
 #include "interception/core/D3D9Utils/argument_info.h"
@@ -397,7 +398,12 @@ void Analysis::APIDumpAnalysis::Frontends::D3D9Frontend::handle_set_pixel_shader
 
     if (is_found)
     {
-        m_pipeline_state.set_pixel_shader(shader_id);
+        const auto     mask_iterator   = m_sampler_mask_map.find(shader_id);
+        const uint32_t read_stage_mask = (mask_iterator != m_sampler_mask_map.end() ) ? mask_iterator->second
+                                                                                      : FixedFunctionState::ALL_STAGES;
+
+        m_pipeline_state.set_pixel_shader                          (shader_id);
+        m_pipeline_state.get_fixed_function_state().set_read_stages(read_stage_mask);
     }
     else
     {
@@ -663,6 +669,39 @@ bool Analysis::APIDumpAnalysis::Frontends::D3D9Frontend::is_viewport_cut_by_scis
     return (scissor_test_enabled != 0     &&
             rectangle.is_known            &&
             is_covered           == false);
+}
+
+void Analysis::APIDumpAnalysis::Frontends::D3D9Frontend::on_resource_created(const CallView&                              in_view,
+                                                                             const Analysis::APIDumpAnalysis::ResourceId& in_id)
+{
+    constexpr size_t FUNCTION_EXTRA = 0;
+
+    const APIInterceptor::APIFunction function = in_view.get_call().func;
+
+    if (function == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_CREATEPIXELSHADER)
+    {
+        const Capture::APIDumpLoader::DataChunk* code_ptr      = in_view.get_extra_chunk_ptr(FUNCTION_EXTRA);
+        bool                                     is_understood = false;
+        uint32_t                                 sampler_mask  = 0;
+
+        if (code_ptr != nullptr)
+        {
+            const uint8_t* code_data_ptr = code_ptr->data();
+            const size_t   n_code_bytes  = code_ptr->size();
+
+            is_understood = D3D9PixelShaderSamplerFinder::find(code_data_ptr,
+                                                               n_code_bytes,
+                                                              &sampler_mask);
+        }
+
+        if (is_understood == false)
+        {
+            UnsupportedUse::report(function,
+                                   "creates a pixel shader whose code the front end cannot read, so it does not know which textures a draw reads");
+        }
+
+        m_sampler_mask_map[in_id] = sampler_mask;
+    }
 }
 
 bool Analysis::APIDumpAnalysis::Frontends::D3D9Frontend::parse_swap_chain_parameters(const Capture::APIDumpLoader::DataChunk&   in_chunk,

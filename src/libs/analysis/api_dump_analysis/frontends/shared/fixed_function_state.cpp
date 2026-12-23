@@ -9,6 +9,7 @@
 
 Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::FixedFunctionState(const Rules& in_rules)
     :m_is_state_key_valid(false),
+     m_read_stage_mask   (ALL_STAGES),
      m_rules             (in_rules),
      m_state_key         (0)
 {
@@ -109,12 +110,17 @@ Analysis::APIDumpAnalysis::DrawDescription Analysis::APIDumpAnalysis::Frontends:
 
     for (const auto& texture_pair : m_texture_view_map)
     {
-        Analysis::APIDumpAnalysis::TextureBinding binding;
+        const bool is_read = is_stage_read(texture_pair.first);
 
-        binding.binding_point.index = texture_pair.first;
-        binding.view                = texture_pair.second;
+        if (is_read)
+        {
+            Analysis::APIDumpAnalysis::TextureBinding binding;
 
-        result.texture_binding_vec.push_back(binding);
+            binding.binding_point.index = texture_pair.first;
+            binding.view                = texture_pair.second;
+
+            result.texture_binding_vec.push_back(binding);
+        }
     }
 
     return result;
@@ -156,6 +162,20 @@ bool Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::is_render_state_i
     return result;
 }
 
+bool Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::is_stage_read(const uint32_t& in_stage) const
+{
+    constexpr uint32_t N_STAGES_WITH_BIT = sizeof(uint32_t) * 8;
+
+    bool result = true;
+
+    if (in_stage < N_STAGES_WITH_BIT)
+    {
+        result = ( (m_read_stage_mask & (1u << in_stage) ) != 0);
+    }
+
+    return result;
+}
+
 bool Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::is_texture_stage_state_in_use(const StageStateKey& in_key) const
 {
     const bool is_sampler_state = (in_key.second >= m_rules.first_sampler_state);
@@ -163,7 +183,12 @@ bool Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::is_texture_stage_
 
     if (is_sampler_state)
     {
-        result = (m_texture_view_map.find(in_key.first) != m_texture_view_map.end() );
+        const bool has_texture = (m_texture_view_map.find(in_key.first) != m_texture_view_map.end() );
+
+        const bool is_read     = is_stage_read(in_key.first);
+
+        result = (has_texture &&
+                  is_read);
     }
 
     return result;
@@ -219,6 +244,20 @@ bool Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::set_light_enable(
     }
 
     return result;
+}
+
+void Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::set_read_stages(const uint32_t& in_stage_mask)
+{
+    if (in_stage_mask != m_read_stage_mask)
+    {
+        m_read_stage_mask = in_stage_mask;
+
+        /* The states of a sampler are part of the key only while its texture is read. */
+        if (m_rules.first_sampler_state != NO_SAMPLER_STATE)
+        {
+            m_is_state_key_valid = false;
+        }
+    }
 }
 
 bool Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::set_render_state(const uint32_t& in_state,

@@ -40,6 +40,8 @@ namespace Analysis
                                                          FeatureSwitch*  out_switch_ptr);
                 typedef bool (*IsValueIrrelevantFuncPtr)(const uint32_t& in_state);
 
+                static constexpr uint32_t ALL_STAGES = UINT32_MAX;
+
                 /* The value of Rules::first_sampler_state for an API whose key takes every texture stage state. */
                 static constexpr uint32_t NO_SAMPLER_STATE = UINT32_MAX;
 
@@ -87,6 +89,11 @@ namespace Analysis
                 bool set_render_state(const uint32_t& in_state,
                                       const uint32_t& in_value);
 
+                /* Which stages a draw can read: bit n is for stage n. A texture that is bound to another stage is left over from earlier draws. The stages
+                 * that have no bit always count. All do until this is called.
+                 */
+                void set_read_stages(const uint32_t& in_stage_mask);
+
                 /* A view whose resource is NONE unbinds the stage. */
                 bool set_texture(const uint32_t&                                in_stage,
                                  const Analysis::APIDumpAnalysis::ResourceView& in_view);
@@ -101,15 +108,17 @@ namespace Analysis
                 uint64_t compute_state_key() const;
 
                 /* Return false for what is left over from earlier draws and cannot change this one: a setting of a feature that is off, and the way
-                 * to sample a texture that is not there.
+                 * to sample a texture that is not there, or that the draw does not read.
                  */
                 bool is_render_state_in_use       (const uint32_t&      in_state) const;
+                bool is_stage_read                (const uint32_t&      in_stage) const;
                 bool is_texture_stage_state_in_use(const StageStateKey& in_key)   const;
 
 
                 std::set<uint32_t>                                          m_enabled_light_set;
                 bool                                                        m_is_state_key_valid;
                 std::map<uint32_t, uint32_t>                                m_light_type_map;           /* by light index */
+                uint32_t                                                    m_read_stage_mask;
                 std::map<uint32_t, uint32_t>                                m_render_state_map;
                 Rules                                                       m_rules;
                 uint64_t                                                    m_state_key;
