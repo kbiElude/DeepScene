@@ -8,6 +8,7 @@
 #define CONVERTERDLL_TYPES_H
 
 #include "stereo/core/types.h"
+#include <array>
 #include <stdint.h>
 
 namespace Stereo
@@ -20,6 +21,23 @@ namespace Stereo
             uint32_t                frame_height = 0;
             uint32_t                frame_width  = 0;
             Stereo::Core::PixelRect picture;
+        };
+
+        /* The image of one eye, in memory that the processor can read while its surface is locked. */
+        struct LockedEyeImage
+        {
+            uint32_t       format    = 0; /* of Direct3D 8 (see D3DFormatBgra8Converter) */
+            uint32_t       height    = 0;
+            uint32_t       pitch     = 0; /* the bytes from one row to the next          */
+            const uint8_t* pixel_ptr = nullptr;
+            uint32_t       width     = 0;
+        };
+
+        /* The images of a frame. Follows LockedEyeImage, which it depends on. */
+        struct LockedEyeImages
+        {
+            std::array<LockedEyeImage, 2> eye_array;
+            uint32_t                      n_eyes    = 0; /* 1: only the left image is there */
         };
 
         /* Where the vertices of a draw are stored. */

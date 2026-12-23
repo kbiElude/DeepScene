@@ -5,6 +5,7 @@
 #include "D3D9/d3d9_side_by_side_target.h"
 
 #include "common/vtable.h"
+#include "D3D9/d3d9_readback_surface.h"
 #include "pixel_row_writer.h"
 #include "stereo/D3D9/d3d9_readable_depth_binder.h"
 #include <algorithm>
@@ -187,63 +188,40 @@ bool Stereo::ConverterDLL::D3D9SideBySideTarget::is_back_buffer(const void* in_s
 
 bool Stereo::ConverterDLL::D3D9SideBySideTarget::read_pixels(std::vector<uint8_t>* out_pixel_u8_vec_ptr) const
 {
-    Interception::Hooks::D3D9::D3DLOCKED_RECT     locked_rect = {};
-    bool                                          result      = false;
-    std::vector<uint8_t>                          scratch_u8_vec;
-    Interception::Hooks::D3D9::IDirect3DSurface9* staging_ptr = nullptr;
-    const uint32_t                                width       = m_eye_width * 2;
+    const uint32_t       format           = static_cast<uint32_t>(m_format); /* a format that a back buffer can have is the same in Direct3D 8 */
+    bool                 is_locked        = false;
+    uint32_t             pitch            = 0;
+    const uint8_t*       pixel_ptr        = nullptr;
+    D3D9ReadbackSurface  readback_surface;
+    bool                 result           = false;
+    std::vector<uint8_t> scratch_u8_vec;
+    const uint32_t       width            = m_eye_width * 2;
 
-    HRESULT hresult = m_functions.create_offscreen_plain_surface_func_ptr(m_device_ptr,
-                                                                          width,
-                                                                          m_eye_height,
-                                                                          m_format,
-                                                                          Interception::Hooks::D3D9::D3DPOOL_SYSTEMMEM,
-                                                                         &staging_ptr,
-                                                                          nullptr); /* pSharedHandle */
+    const bool is_requested = readback_surface.request_copy(m_functions,
+                                                            m_device_ptr,
+                                                            m_color_surface_ptr);
 
-    if (FAILED(hresult) )
+    if (is_requested)
     {
-        goto end;
+        is_locked = readback_surface.lock(&pixel_ptr,
+                                          &pitch);
     }
 
-    hresult = m_functions.get_render_target_data_func_ptr(m_device_ptr,
-                                                          m_color_surface_ptr,
-                                                          staging_ptr);
-
-    if (SUCCEEDED(hresult) )
+    if (is_locked)
     {
-        hresult = APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DSURFACE9_LOCKRECT>(staging_ptr,
-                                                                                                            Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DSURFACE9_LOCKRECT)(staging_ptr,
-                                                                                                                                                                               &locked_rect,
-                                                                                                                                                                                nullptr, /* pRect */
-                                                                                                                                                                                Interception::Hooks::D3D9::D3DLOCK_READONLY);
-    }
+        const uint32_t output_pitch = width * static_cast<uint32_t>(sizeof(uint32_t) );
 
-    if (SUCCEEDED(hresult) )
-    {
-        const uint32_t pitch = width * static_cast<uint32_t>(sizeof(uint32_t) );
+        out_pixel_u8_vec_ptr->resize(static_cast<size_t>(output_pitch) * m_eye_height);
 
-        out_pixel_u8_vec_ptr->resize(static_cast<size_t>(pitch) * m_eye_height);
-
-        /* The formats of Direct3D 9 that a back buffer can have are those of Direct3D 8. */
-        result = PixelRowWriter::write_eye(static_cast<uint32_t>(m_format),
+        result = PixelRowWriter::write_eye(format,
                                            width,
                                            m_eye_height,
-                                           static_cast<const uint8_t*>(locked_rect.pBits),
-                                           static_cast<uint32_t>      (locked_rect.Pitch),
+                                           pixel_ptr,
+                                           pitch,
                                            0, /* in_eye */
                                            out_pixel_u8_vec_ptr->data(),
-                                           pitch,
+                                           output_pitch,
                                           &scratch_u8_vec);
-
-        APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DSURFACE9_UNLOCKRECT>(staging_ptr,
-                                                                                                    Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DSURFACE9_UNLOCKRECT)(staging_ptr);
-    }
-
-end:
-    if (staging_ptr != nullptr)
-    {
-        APIInterceptor::release_object(staging_ptr);
     }
 
     return result;

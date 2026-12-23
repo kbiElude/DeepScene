@@ -343,9 +343,7 @@ TEST_F(CatalogLoaderTest, TheCatalogWhichComesWithTheRepositoryListsTheAppsOfThe
     EXPECT_NE(m_catalog.app_vec.at(0).install_spec.install_directory.find("\\apps\\chaos_theory"),
               std::string::npos);
 
-    /* Debris (Direct3D 9): Full screen and Wait for VSync unticked, Demo pressed, and an archive to download. The replay uses its
-     * recipe, but the converter does not support the API, so it is listed as unavailable.
-     */
+    /* Debris (Direct3D 9): Full screen and Wait for VSync unticked, Demo pressed, and an archive to download. */
     EXPECT_EQ(m_catalog.app_vec.at(1).id,
               "debris");
     EXPECT_EQ(m_catalog.app_vec.at(1).name,
@@ -354,8 +352,7 @@ TEST_F(CatalogLoaderTest, TheCatalogWhichComesWithTheRepositoryListsTheAppsOfThe
               "Demo");
     EXPECT_EQ(m_catalog.app_vec.at(1).untick_checkbox_text_vec,
               (std::vector<std::string>{"Full screen", "Wait for VSync"}) );
-    EXPECT_EQ(m_catalog.app_vec.at(1).unavailable_reason,
-              "The converter does not support Direct3D 9.");
+    EXPECT_TRUE(m_catalog.app_vec.at(1).unavailable_reason.empty() ) << m_catalog.app_vec.at(1).unavailable_reason;
     EXPECT_GE(m_catalog.app_vec.at(1).install_spec.url_vec.size(),
               2u);
     EXPECT_EQ(m_catalog.app_vec.at(1).install_spec.sha256_hex.size(),

@@ -156,7 +156,6 @@
       "recipe": "recipes/debris.json",
       "thumbnail": "https://content.pouet.net/files/screenshots/00030/00030244.jpg",
       "executable": "debris/fr-041_debris.exe",
-      "unavailable_reason": "The converter does not support Direct3D 9.",
       "download": {
         "urls": [
           "https://archive.scene.org/pub/parties/2007/breakpoint07/demo/fr-041_debris.zip",

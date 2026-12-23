@@ -63,6 +63,14 @@ namespace Stereo
             /* The frames that the depth of a report lags behind its scene. */
             static uint32_t get_depth_lag();
 
+            /* nullptr until the application has made its device. */
+            Interception::Hooks::D3D9::IDirect3DDevice9* get_device_ptr() const;
+
+            /* The surface with the images of both eyes, side by side. It holds the finished frame when the call that presents it is made. The caller must not release it. nullptr if there
+             * is no device.
+             */
+            Interception::Hooks::D3D9::IDirect3DSurface9* get_picture_surface_ptr() const;
+
             Statistics get_statistics() const;
 
             /* Whether the renderer, or the analyzer, is to be given the calls of the function. */

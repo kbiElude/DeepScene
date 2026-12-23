@@ -29,10 +29,7 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
 {
     const auto write_failure_func = [this](const std::string& in_message)
     {
-        m_log.write_failure("The application cannot be converted: " + in_message);
-
-        ::TerminateProcess(::GetCurrentProcess(),
-                           Stereo::Session::SessionEnvironment::get_converter_failed_exit_code() );
+        write_failure_and_exit(in_message);
     };
 
     /* If the converter finds that it cannot convert the application correctly, it ends the application and writes the reason to the log. */
@@ -274,6 +271,8 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
                                                                                                         frame_pacing) );
         std::unique_ptr<Stereo::Transport::IFrameExporter> d3d8_exporter_ptr(new D3D8HostMemoryExporter(m_channel_ptr.get(),
                                                                                                         frame_pacing) );
+        std::unique_ptr<Stereo::Transport::IFrameExporter> d3d9_exporter_ptr(new D3D9HostMemoryExporter(m_channel_ptr.get(),
+                                                                                                        frame_pacing) );
 
         /* The picture inside the eye images. The Direct3D 8 scaler exists only with an eye size. */
         const auto get_d3d7_picture_func = [this]()
@@ -291,6 +290,9 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
                                                                        m_log) );
         m_d3d7_paced_frame_publisher_ptr.reset(new PacedFramePublisher(std::move(d3d7_exporter_ptr),
                                                                        get_d3d7_picture_func,
+                                                                       m_log) );
+        m_d3d9_paced_frame_publisher_ptr.reset(new PacedFramePublisher(std::move(d3d9_exporter_ptr),
+                                                                       nullptr, /* in_picture_func: the picture fills the images */
                                                                        m_log) );
     }
 
@@ -335,6 +337,7 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
         m_live_state.d3d7_windowed_mode.set_target_eye_size(target_width,
                                                             target_height);
         m_live_state.d3d7_windowed_mode.set_is_enabled     (is_shown_elsewhere);
+        m_live_state.d3d9_window_hider.set_is_enabled      (is_shown_elsewhere);
 
         m_live_state.gl_renderer_ptr.reset(new GLEyeRenderer(m_live_state.core_ptr.get(),
                                                              is_shown_elsewhere,
@@ -806,13 +809,40 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_d3d9_post(const APIIntercepto
                                                              const APIInterceptor::APIFunctionArgument* in_arguments_ptr,
                                                              const APIInterceptor::APIFunctionArgument& in_returned_value)
 {
-    const HRESULT                                     hresult = (in_returned_value.type == APIInterceptor::ARGTYPE_I32) ? static_cast<HRESULT>(in_returned_value.get_i32() )
-                                                                                                                        : static_cast<HRESULT>(in_returned_value.get_u32() );
-    const std::unique_lock<Utils::Parallel::SrwMutex> lock    = lock_state_for_call(in_api_func);
+    const HRESULT hresult = (in_returned_value.type == APIInterceptor::ARGTYPE_I32) ? static_cast<HRESULT>(in_returned_value.get_i32() )
+                                                                                    : static_cast<HRESULT>(in_returned_value.get_u32() );
 
-    m_live_state.d3d9_renderer_ptr->on_post(in_api_func,
-                                            in_arguments_ptr,
-                                            hresult);
+    {
+        const std::unique_lock<Utils::Parallel::SrwMutex> lock = lock_state_for_call(in_api_func);
+
+        m_live_state.d3d9_renderer_ptr->on_post(in_api_func,
+                                                in_arguments_ptr,
+                                                hresult);
+    }
+
+    /* The lock is not held for the rest: a window that is hidden sends messages to the application, which can make calls of its own, and the wait can last a whole frame. */
+    if (in_api_func == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_PRESENT)
+    {
+        m_live_state.d3d9_window_hider.keep_windows_invisible();
+
+        m_d3d9_paced_frame_publisher_ptr->wait_for_pace();
+    }
+    else
+    if (SUCCEEDED(hresult)                                                      &&
+        (in_api_func == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3D9_CREATEDEVICE ||
+         in_api_func == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_RESET) )
+    {
+        auto* const device_ptr = m_live_state.d3d9_renderer_ptr->get_device_ptr();
+        std::string error;
+
+        const bool are_windows_hidden = m_live_state.d3d9_window_hider.hide_windows_of(device_ptr,
+                                                                                      &error);
+
+        if (are_windows_hidden == false)
+        {
+            write_failure_and_exit(error);
+        }
+    }
 
     release_chunks(in_n_arguments,
                    in_arguments_ptr);
@@ -823,12 +853,13 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_d3d9_pre(const APIInterceptor
                                                             const APIInterceptor::APIFunctionArgument* in_arguments_ptr,
                                                             bool*                                      out_should_pass_through_ptr)
 {
+    const bool               is_present   = (in_api_func == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_PRESENT);
     std::vector<std::string> log_line_vec;
 
     {
         const std::unique_lock<Utils::Parallel::SrwMutex> lock = lock_state_for_call(in_api_func);
 
-        if (in_api_func == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_PRESENT)
+        if (is_present)
         {
             std::string dump_path;
 
@@ -861,7 +892,7 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_d3d9_pre(const APIInterceptor
                                                                               in_n_arguments,
                                                                               in_arguments_ptr);
 
-        if (in_api_func == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_PRESENT)
+        if (is_present)
         {
             on_d3d9_frame_ended();
         }
@@ -870,6 +901,16 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_d3d9_pre(const APIInterceptor
     for (const auto& log_line : log_line_vec)
     {
         m_log.write(log_line);
+    }
+
+    if (is_present)
+    {
+        void* const device_ptr          = m_live_state.d3d9_renderer_ptr->get_device_ptr         ();
+        void* const picture_surface_ptr = m_live_state.d3d9_renderer_ptr->get_picture_surface_ptr();
+
+        m_d3d9_paced_frame_publisher_ptr->on_present(device_ptr,
+                                                     picture_surface_ptr,
+                                                     nullptr); /* in_right_surface_ptr: the picture has both eyes */
     }
 
     release_chunks(in_n_arguments,
@@ -1712,4 +1753,12 @@ void Stereo::ConverterDLL::LiveStereoConverter::release_chunks(const uint32_t&  
             APIInterceptor::release_data_chunk(in_arguments_ptr[n_argument].get_data_chunk_id() );
         }
     }
+}
+
+void Stereo::ConverterDLL::LiveStereoConverter::write_failure_and_exit(const std::string& in_message)
+{
+    m_log.write_failure("The application cannot be converted: " + in_message);
+
+    ::TerminateProcess(::GetCurrentProcess(),
+                       Stereo::Session::SessionEnvironment::get_converter_failed_exit_code() );
 }

@@ -72,7 +72,7 @@
 <tr><td><code>LiveCallAnalyzer</code></td><td>Gives the analysis each call as a dump would, for Direct3D 7, Direct3D 8 and OpenGL alike; keeps the calls that wait for results in per-thread pools, which hand their vectors back to the next call.</td></tr>
 <tr><td><code>RecipeStereoPlanner</code></td><td>The decisions: the class of a draw from the recipe and the view matrix, unknown draws and frames. Owns <code>SceneDepthTracker</code> (which follows the depth of the scenes and has a <code>ConvergenceModel</code> say where the eyes converge and how far apart they are) and <code>MatrixSlots</code> (the matrices a rule is about, and which to put in before a draw).</td></tr>
 <tr><td>The adapter for an API</td><td>Renders the second eye, scales the resolution, shows the program in a window or hides it, and exports the frames. The classes are listed below.</td></tr>
-<tr><td><code>PacedFramePublisher</code>, <code>SessionLog</code></td><td>What the adapters share: pass the presented frame on to the channel (at most one in 8 ms) and wait for the headset to want the next (<code>HostMemoryExporterBase::pace()</code>, in the base of the three exporters, does the waiting and the hold to a rate); one log line per event.</td></tr>
+<tr><td><code>PacedFramePublisher</code>, <code>SessionLog</code></td><td>What the adapters share: pass the presented frame on to the channel (at most one in 8 ms) and wait for the headset to want the next (<code>HostMemoryExporterBase::pace()</code>, in the base of every exporter, does the waiting and the hold to a rate); one log line per event.</td></tr>
 <tr><td><code>InvisibleWindowManager</code>, <code>EnvironmentVariableReader</code></td><td>Also shared: make the windows of the program invisible and keep them so; read the <code>APISTEREO_*</code> switches (see <a href="#switches">the switches</a>).</td></tr>
 </table>
 
@@ -89,7 +89,7 @@
 <tr><th>API</th><th>Folder</th><th>Classes</th></tr>
 <tr><td>Direct3D 8</td><td><code>runtime/converter_dll/D3D8</code></td><td><code>D3D8EyeRenderer</code>, <code>D3D8ResolutionScaler</code>, <code>D3D8WindowedMode</code>, <code>D3D8HostMemoryExporter</code></td></tr>
 <tr><td>Direct3D 7</td><td><code>runtime/converter_dll/D3D7</code></td><td><code>D3D7EyeRenderer</code>, <code>D3D7SurfaceTwins</code>, <code>D3D7WindowedMode</code>, <code>D3D7HostMemoryExporter</code></td></tr>
-<tr><td>Direct3D 9</td><td><code>runtime/converter_dll/D3D9</code></td><td><code>D3D9EyeRenderer</code>, <code>D3D9SideBySideTarget</code>, <code>D3D9TextureTwinTable</code>, <code>D3D9SceneDepthReader</code>, <code>D3D9ShaderDrawAnalyzer</code>, <code>D3D9DriverFunctions</code></td></tr>
+<tr><td>Direct3D 9</td><td><code>runtime/converter_dll/D3D9</code></td><td><code>D3D9EyeRenderer</code>, <code>D3D9SideBySideTarget</code>, <code>D3D9TextureTwinTable</code>, <code>D3D9SceneDepthReader</code>, <code>D3D9ShaderDrawAnalyzer</code>, <code>D3D9DriverFunctions</code>, <code>D3D9ReadbackSurface</code>, <code>D3D9HostMemoryExporter</code>, <code>D3D9WindowHider</code></td></tr>
 <tr><td>OpenGL</td><td><code>runtime/converter_dll/OpenGL</code></td><td><code>GLEyeRenderer</code>, <code>GLEyeTargets</code>, <code>GLFrameReader</code>, <code>GLResolutionScaler</code>, <code>GLFrameExporter</code>, <code>GLSharedImageWriter</code>, <code>GLDriverFunctions</code>, <code>GLExtensionFunctions</code></td></tr>
 </table>
 
@@ -110,6 +110,7 @@
   <li>has a multisampled back buffer, more than one render target at a time, an additional swap chain or a second device;</li>
   <li>uses state blocks or patches, or draws vertices that the call carries;</li>
   <li>draws its scene without a depth buffer;</li>
+  <li>fills the screen while its images are shown elsewhere: it has to run in a window;</li>
   <li>asks for its render target or depth buffer, draws into a copy of its picture, or writes to the picture or a copy of it from memory.</li>
 </ul></td></tr>
 <tr><td>OpenGL</td><td><ul class="tight" style="margin:0">
@@ -124,7 +125,7 @@
 <tr><th>Adapter</th><th>When the program is hidden</th><th>How</th></tr>
 <tr><td>Direct3D 8</td><td>Always.</td><td><code>D3D8WindowedMode</code> changes the parameters of the device: a window, the desktop format, one back buffer, a swap effect that a window supports.</td></tr>
 <tr><td>Direct3D 7</td><td>When the channel has an eye size (see below).</td><td><code>D3D7WindowedMode</code>, described under <a href="#d3d7">Vertices in pixels</a>.</td></tr>
-<tr><td>Direct3D 9</td><td>Never.</td><td></td></tr>
+<tr><td>Direct3D 9</td><td>When the channel has an eye size.</td><td><code>D3D9WindowHider</code> makes the windows of the device invisible when the device is made or reset. It does not change the parameters of the device.</td></tr>
 <tr><td>OpenGL</td><td>When the channel has an eye size.</td><td>The program renders to the framebuffers of <code>GLEyeTargets</code> and never to its window.</td></tr>
 </table>
 <ul>
@@ -231,7 +232,7 @@
 <p>Without a headset (the preview window alone) these choices are disabled, and the list starts at 1920 x 1080.</p>
 
 <h3 id="eyelayout">A size per eye</h3>
-<p>The VR player can instead ask for a size per eye (<code>FrameChannel::set_target_eye_size()</code>; <code>StereoPresenter --eye-size</code> does the same), with or without a headset. The image of each eye has exactly that size. The program is rendered at its own proportions with the scale above, and <code>RenderScalePlanner::choose_layout</code> places that picture in the middle of the image. A program whose picture does not fit (it would have to be smaller than it asks, or the API cannot make the surface) is made as large as it asks, and the image is that size.</p>
+<p>The VR player can instead ask for a size per eye (<code>FrameChannel::set_target_eye_size()</code>; <code>StereoPresenter --eye-size</code> does the same), with or without a headset. The image of each eye has exactly that size. (Direct3D 9 is the exception: see <a href="#d3d9">Direct3D 9</a>.) The program is rendered at its own proportions with the scale above, and <code>RenderScalePlanner::choose_layout</code> places that picture in the middle of the image. A program whose picture does not fit (it would have to be smaller than it asks, or the API cannot make the surface) is made as large as it asks, and the image is that size.</p>
 <table>
 <tr><th>Piece</th><th>What it does</th></tr>
 <tr><td><code>EyeLayout</code></td><td>The size of the image (the frame) and the rectangle of it that the program renders to (the picture).</td></tr>
@@ -422,8 +423,11 @@
 <tr><td>Draws to another target</td><td>Makes the draw once, without a shift.</td></tr>
 <tr><td>Clears or fills the picture</td><td>Does it in both halves.</td></tr>
 <tr><td>Copies the picture to a texture</td><td>Copies the half of each eye. The right eye's goes to a twin of the texture (<code>D3D9TextureTwinTable</code>), which the right eye samples from in place of it.</td></tr>
-<tr><td>Presents</td><td>Copies the left eye to the back buffer, for the window of the program. The images are not passed on to the frame channel; the switches <code>APISTEREO_DUMP_*</code> write them to files. Then it places the eyes for the next frame.</td></tr>
+<tr><td>Presents</td><td>Copies the left eye to the back buffer, for the window of the program. Places the eyes for the next frame, and passes the images on to the frame channel (<code>D3D9HostMemoryExporter</code>). After the present it waits for the headset to want the next frame.</td></tr>
 </table>
+
+<h3>The size of the images</h3>
+<p>The program renders at the size that it asks for, and the image of each eye has that size: the size that the VR player asks for is not followed. A program with a setting for its screen size can be given a larger one there.</p>
 
 <h3>What a draw is</h3>
 <p>The renderer asks an <code>ILiveDrawAnalyzer</code> what a draw is, and does not know how the answer is found. The recipe names the analysis (<code>live_analysis</code>), so a program that is harder to understand can have another one. <code>D3D9ShaderDrawAnalyzer</code> follows only the calls that set a vertex shader: every draw belongs to the scene, and its shaders say whether it is shifted.</p>

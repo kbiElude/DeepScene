@@ -21,6 +21,8 @@
 #include "D3D8/d3d8_resolution_scaler.h"
 #include "D3D8/d3d8_windowed_mode.h"
 #include "D3D9/d3d9_eye_renderer.h"
+#include "D3D9/d3d9_host_memory_exporter.h"
+#include "D3D9/d3d9_window_hider.h"
 #include "paced_frame_publisher.h"
 #include "OpenGL/gl_eye_renderer.h"
 #include "OpenGL/gl_frame_exporter.h"
@@ -136,6 +138,9 @@ namespace Stereo
              */
             void read_channel_settings(std::vector<std::string>* out_log_line_vec_ptr);
 
+            /* Writes to the log why the application cannot be converted, and ends the application. */
+            void write_failure_and_exit(const std::string& in_message);
+
 
             /* A call that sets a color, a normal or a texture coordinate, or gives a vertex that the recorder holds: a block that is being recorded keeps it. No other part of the converter looks at these calls. */
             static void on_attribute_callback(APIInterceptor::APIFunction                in_api_func,
@@ -221,11 +226,13 @@ namespace Stereo
  */
                 std::unique_ptr<D3D8EyeRenderer>          d3d8_renderer_ptr;
                 std::unique_ptr<D3D9EyeRenderer>          d3d9_renderer_ptr; /* nullptr if the recipe has no shader edits: Direct3D 9 is left alone then */
+                D3D9WindowHider                           d3d9_window_hider;
                 std::unique_ptr<D3D8ResolutionScaler>     scaler_ptr;
             };
 
             std::unique_ptr<Stereo::Transport::FrameChannel> m_channel_ptr;
             std::unique_ptr<PacedFramePublisher>             m_d3d7_paced_frame_publisher_ptr;
+            std::unique_ptr<PacedFramePublisher>             m_d3d9_paced_frame_publisher_ptr;
             std::unique_ptr<PacedFramePublisher>             m_gl_paced_frame_publisher_ptr;
             std::unique_ptr<PacedFramePublisher>             m_paced_frame_publisher_ptr;
             LiveState                                        m_live_state;

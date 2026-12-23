@@ -453,6 +453,16 @@ Stereo::ConverterDLL::D3D9EyeRenderer::Statistics Stereo::ConverterDLL::D3D9EyeR
     return result;
 }
 
+Interception::Hooks::D3D9::IDirect3DDevice9* Stereo::ConverterDLL::D3D9EyeRenderer::get_device_ptr() const
+{
+    return m_device_ptr;
+}
+
+Interception::Hooks::D3D9::IDirect3DSurface9* Stereo::ConverterDLL::D3D9EyeRenderer::get_picture_surface_ptr() const
+{
+    return m_side_by_side_target.get_color_surface_ptr();
+}
+
 bool Stereo::ConverterDLL::D3D9EyeRenderer::is_followed(const APIInterceptor::APIFunction& in_function) const
 {
     bool result = false;
@@ -515,6 +525,7 @@ bool Stereo::ConverterDLL::D3D9EyeRenderer::is_followed(const APIInterceptor::AP
 bool Stereo::ConverterDLL::D3D9EyeRenderer::is_followed_after_the_call(const APIInterceptor::APIFunction& in_function)
 {
     return (in_function == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3D9_CREATEDEVICE           ||
+            in_function == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_PRESENT          ||
             in_function == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_RESET            ||
             in_function == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETSCISSORRECT   ||
             in_function == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETVIEWPORT);
