@@ -267,7 +267,7 @@
 <table>
 <tr><th>Option</th><th>Where the eyes are</th></tr>
 <tr><td><code>--eye-separation</code></td><td>The distance that is given, for every frame. The eyes converge at the distance that the recipe has for the scene, within the scene's limit.</td></tr>
-<tr><td><code>--depth-strength</code></td><td>Where live playback has them: the converter's own <code>SceneDepthTracker</code> follows the scene frame by frame, and with <code>measure_depth</code> in the recipe the depth buffer is measured (<code>PassDepthMeasurer</code>, <code>GLDepthSampler</code>). See <a href="stereo.html#convergence">Stereo</a>.</td></tr>
+<tr><td><code>--depth-strength</code></td><td>Where live playback has them: the converter's own <code>SceneDepthTracker</code> follows the scene frame by frame, and with <code>measure_depth</code> in the recipe the depth buffer is measured (<code>PassDepthMeasurer</code>, with <code>GLDepthSampler</code> or <code>D3D9DepthSampler</code>). See <a href="stereo.html#convergence">Stereo</a>.</td></tr>
 </table>
 <p>With a depth strength, <code>ReplaySceneDepth</code> keeps to the rules of live playback:</p>
 <ul>
@@ -275,6 +275,13 @@
   <li>The measured depth of a frame arrives when the next frame ends.</li>
   <li>The eyes ease by the time that the dumped program took between its frames, whatever the speed of the replay.</li>
 </ul>
+<p>Direct3D 9 needs two things more than OpenGL to measure a depth buffer:</p>
+<table>
+<tr><th>What is missing</th><th>What the replay does</th></tr>
+<tr><td>An ordinary depth buffer cannot be read.</td><td><code>D3D9ReadableDepthBinder</code> binds a texture of the same size in its place (the format <code>INTZ</code>, 24 bits of depth and 8 of stencil). The program keeps its own surface, which nothing is drawn to. The replay stops if the graphics card has no such format, if the depth buffer is multisampled, or if the program asks the device for its depth buffer.</td></tr>
+<tr><td>The device does not know the projection, which is in the constants of the shaders.</td><td>The analysis has it for each draw with a position matrix (<code>CompletedFrame::draw_projection_vec</code>), and <code>DepthRangeMeasurer::make_opengl_projection</code> turns it into the one that the measuring code of OpenGL reads a depth buffer with.</td></tr>
+</table>
+<p>Only the part of the depth buffer that the scene is drawn to is measured: the viewport of the first affected draw of the pass.</p>
 <p>The pictures can still differ from those of a live run:</p>
 <table>
 <tr><th>Difference</th><th>Why</th></tr>

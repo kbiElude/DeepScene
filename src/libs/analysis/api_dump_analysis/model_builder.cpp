@@ -332,17 +332,25 @@ uint64_t Analysis::APIDumpAnalysis::ModelBuilder::get_last_draw_signature_key() 
     return m_last_draw_signature_key;
 }
 
-float Analysis::APIDumpAnalysis::ModelBuilder::get_median(std::vector<float>* inout_value_vec_ptr)
+float Analysis::APIDumpAnalysis::ModelBuilder::get_median_x_scale(const std::vector<DrawProjection>& in_projection_vec)
 {
-    float result = 0.0f;
+    float              result = 0.0f;
+    std::vector<float> x_scale_vec;
 
-    if (inout_value_vec_ptr->empty() == false)
+    x_scale_vec.reserve(in_projection_vec.size() );
+
+    for (const auto& projection : in_projection_vec)
     {
-        const auto median_iterator = inout_value_vec_ptr->begin() + inout_value_vec_ptr->size() / 2;
+        x_scale_vec.push_back(projection.x_scale);
+    }
 
-        std::nth_element(inout_value_vec_ptr->begin(),
+    if (x_scale_vec.empty() == false)
+    {
+        const auto median_iterator = x_scale_vec.begin() + x_scale_vec.size() / 2;
+
+        std::nth_element(x_scale_vec.begin(),
                          median_iterator,
-                         inout_value_vec_ptr->end  () );
+                         x_scale_vec.end  () );
 
         result = *median_iterator;
     }
@@ -558,6 +566,8 @@ void Analysis::APIDumpAnalysis::ModelBuilder::on_draw(const DrawDescription& in_
     if (in_draw.vertex_transform_source == VertexTransformSource::POSITION_MATRIX)
     {
         constexpr size_t PROJECTION_SCALE_X = 0;
+        constexpr size_t PROJECTION_Z_SCALE = 10;
+        constexpr size_t PROJECTION_Z_SHIFT = 14;
 
         DrawMatrices matrices;
 
@@ -567,7 +577,14 @@ void Analysis::APIDumpAnalysis::ModelBuilder::on_draw(const DrawDescription& in_
 
         if (matrices.is_perspective)
         {
-            m_frame.projection_scale_x_vec.push_back(matrices.projection_f32mat.at(PROJECTION_SCALE_X) );
+            DrawProjection projection;
+
+            projection.call_index = m_call_index;
+            projection.x_scale    = matrices.projection_f32mat.at(PROJECTION_SCALE_X);
+            projection.z_scale    = matrices.projection_f32mat.at(PROJECTION_Z_SCALE);
+            projection.z_shift    = matrices.projection_f32mat.at(PROJECTION_Z_SHIFT);
+
+            m_frame.draw_projection_vec.push_back(projection);
         }
     }
 
@@ -790,10 +807,11 @@ void Analysis::APIDumpAnalysis::ModelBuilder::on_frame_presented()
     m_completed_frame.pass_is_presented_vec = m_frame.pass_is_presented_vec;
 
     /* The swap hands the old draw instances of the completed frame to m_frame, which is cleared with the rest of the frame at the end. */
-    m_completed_frame.draw_instance_vec.swap(m_frame.draw_instance_vec);
+    m_completed_frame.draw_instance_vec.swap  (m_frame.draw_instance_vec);
+    m_completed_frame.draw_projection_vec.swap(m_frame.draw_projection_vec);
 
     m_completed_frame.pass_key_vec       = pass_key_vec;
-    m_completed_frame.projection_scale_x = get_median(&m_frame.projection_scale_x_vec);
+    m_completed_frame.projection_scale_x = get_median_x_scale(m_completed_frame.draw_projection_vec);
     m_completed_frame.shape_key          = shape_key;
 
     if (m_keeps_history)
@@ -832,10 +850,10 @@ void Analysis::APIDumpAnalysis::ModelBuilder::on_frame_presented()
 
     m_frame.depth_histogram_vec.clear        ();
     m_frame.draw_instance_vec.clear          ();
+    m_frame.draw_projection_vec.clear        ();
     m_frame.pass_instance_vec.clear          ();
     m_frame.pass_is_presented_vec.clear      ();
     m_frame.projection_scale_vec.clear       ();
-    m_frame.projection_scale_x_vec.clear     ();
     m_frame.surface_depth_histogram_vec.clear();
     m_frame.transfer_record_vec.clear        ();
     m_pending_forget_vec.clear       ();

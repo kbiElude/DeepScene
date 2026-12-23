@@ -25,6 +25,29 @@ float Stereo::Core::DepthRangeMeasurer::get_distance(const float& in_depth,
                                                  : 0.0f;
 }
 
+Stereo::Core::PixelRect Stereo::Core::DepthRangeMeasurer::get_sample_rect(const PixelRect& in_picture)
+{
+    /* A copy of this width is enough to measure how deep a scene is. */
+    constexpr uint32_t MAX_SAMPLE_WIDTH = 320;
+
+    PixelRect result;
+
+    if (in_picture.height > 0 &&
+        in_picture.width  > 0)
+    {
+        result.width  = (in_picture.width < MAX_SAMPLE_WIDTH) ? in_picture.width
+                                                              : MAX_SAMPLE_WIDTH;
+        result.height = static_cast<uint32_t>(static_cast<uint64_t>(in_picture.height) * result.width / in_picture.width);
+
+        if (result.height == 0)
+        {
+            result.height = 1;
+        }
+    }
+
+    return result;
+}
+
 Stereo::Core::DepthSelection Stereo::Core::DepthRangeMeasurer::get_selection(const size_t& in_n_drawn,
                                                                              const size_t& in_n_looked_at,
                                                                              const size_t& in_n_sky,
@@ -51,6 +74,26 @@ Stereo::Core::DepthSelection Stereo::Core::DepthRangeMeasurer::get_selection(con
         result.n_edge    = std::min(in_n_drawn - 1,
                                     static_cast<size_t>(static_cast<double>(in_n_drawn) * static_cast<double>(in_fraction) ) );
     }
+
+    return result;
+}
+
+std::array<float, 16> Stereo::Core::DepthRangeMeasurer::make_opengl_projection(const float& in_x_scale,
+                                                                               const float& in_z_scale,
+                                                                               const float& in_z_shift)
+{
+    constexpr size_t PROJECTION_WZ      = 11;
+    constexpr size_t PROJECTION_X_SCALE = 0;
+    constexpr size_t PROJECTION_Z_SCALE = 10;
+    constexpr size_t PROJECTION_Z_SHIFT = 14;
+
+    std::array<float, 16> result = {};
+
+    /* Direct3D: depth = z_scale + z_shift / distance. OpenGL: 2 * depth - 1 = -z_scale + z_shift / distance, for a camera that looks down minus z. */
+    result.at(PROJECTION_WZ)      = -1.0f;
+    result.at(PROJECTION_X_SCALE) = in_x_scale;
+    result.at(PROJECTION_Z_SCALE) = 1.0f - 2.0f * in_z_scale;
+    result.at(PROJECTION_Z_SHIFT) = 2.0f * in_z_shift;
 
     return result;
 }

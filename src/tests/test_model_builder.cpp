@@ -107,6 +107,26 @@ TEST(ModelBuilder, TheScaleOfTheCameraOfAFrameIsWhatMostOfItsPositionMatricesSay
     EXPECT_FLOAT_EQ(helper.get_builder().get_completed_frame().projection_scale_x,
                     1.25f);
 
+    /* The projections are those of the perspective draws. In them the depth is 1 - 1 / distance. */
+    const auto& frame = helper.get_builder().get_completed_frame();
+
+    ASSERT_EQ(frame.draw_projection_vec.size(),
+              3u);
+
+    for (size_t n_projection = 0;
+                n_projection < frame.draw_projection_vec.size();
+              ++n_projection)
+    {
+        const auto& projection = frame.draw_projection_vec.at(n_projection);
+
+        EXPECT_EQ      (projection.call_index,
+                        frame.draw_instance_vec.at(n_projection).call_index);
+        EXPECT_FLOAT_EQ(projection.z_scale,
+                        1.0f);
+        EXPECT_FLOAT_EQ(projection.z_shift,
+                        -1.0f);
+    }
+
     /* The next frame does not remember them. */
     helper.bind     (swapchain_image);
     draw_func       (9.0f,

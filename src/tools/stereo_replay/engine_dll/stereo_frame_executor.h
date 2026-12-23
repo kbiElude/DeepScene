@@ -214,8 +214,8 @@ namespace Stereo
                 bool is_skipped_by_variant(const uint64_t& in_pass_key,
                                            const uint64_t& in_draw_key) const;
 
-                /* Reads the depth of the pass that ends, if it is to be measured, for the scene depth. */
-                void measure_pass_depth();
+                /* Reads the depth of the pass that ends, if it is to be measured, for the scene depth. False, with the replay stopped, if reading should have worked. */
+                bool measure_pass_depth();
                 /* Makes m_frame_eye_shift_array. The shift is that of the whole frame, not of a draw: a draw can be tested for the very depth that another one has left, and both have to be at the
                  * same place.
                  */
@@ -233,8 +233,10 @@ namespace Stereo
                  */
                 bool read_frame       ();
                 bool read_next_call   (const Capture::APIDumpLoader::DumpedAPICall**    out_call_ptr_ptr);
-                /* What a call does to the pass whose depth is measured: a clear of the depth ends it, and a block begins. */
-                void read_pass_state  (const Capture::APIDumpLoader::DumpedAPICall&     in_call);
+                /* What a call does to the pass whose depth is measured: a clear of the depth, or another depth buffer, ends it, and a block begins. False: see
+                 * measure_pass_depth().
+                 */
+                bool read_pass_state  (const Capture::APIDumpLoader::DumpedAPICall&     in_call);
                 /* Reads the model-view matrix of the device, unless the one that was read last still holds (see ModelviewKeeper); false if no executor can. in_thread_id: of
                  * the call that needs it.
                  */
@@ -248,7 +250,9 @@ namespace Stereo
                 bool remove_eye_shift (const Analysis::APIDumpAnalysis::DrawInstance&   in_draw,
                                        const Analysis::Recipe::Eye&                     in_eye);
                 /* Reports an affected draw, with its projection, to the scene depth. */
-                void report_affected_draw(const Capture::APIDumpLoader::DumpedAPICall&  in_call);
+                void report_affected_draw(const Capture::APIDumpLoader::DumpedAPICall&     in_call,
+                                          const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
+                                          const Analysis::APIDumpAnalysis::DrawInstance&   in_draw);
                 /* Puts back the view matrix that remove_eye_shift() kept for the draw made by the call; true also if it kept none. */
                 bool restore_view_matrix(const uint64_t&                                in_draw_call_index);
                 /* Starts the analysis over, with what the recipe says of the shaders: the keys of the draws depend on it. */
@@ -260,8 +264,16 @@ namespace Stereo
 
                 bool write_back_buffer(const std::vector<uint8_t>& in_pixel_u8_vec);
 
+                /* Whether the call clears the depth buffer, or gives the device another one. */
+                static bool is_depth_replaced(const Capture::APIDumpLoader::DumpedAPICall& in_call);
+
                 /* Whether the replay can keep a copy of a texture for each eye. in_group: of the call that ends the frame. */
                 static bool can_copy_textures_per_eye(const Capture::APIDumpLoader::APIGroup& in_group);
+
+                /* The projection of a Direct3D 9 draw as OpenGL has it (see DepthRangeMeasurer::make_opengl_projection() ). False if the analysis does not know a perspective one. */
+                static bool find_draw_projection(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
+                                                 const uint64_t&                                  in_call_index,
+                                                 std::array<float, 16>*                           out_projection_f32mat_ptr);
 
                 /* The draws that a call makes are the ones from find_call_begin() of any of them up to, not including, find_call_end() of the first. */
                 static size_t find_call_begin(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
@@ -294,6 +306,7 @@ namespace Stereo
                 std::unique_ptr<EyeMatrixBinder>                                       m_matrix_binder_ptr;
                 DrawStartList                                                          m_draw_start_list; /* current execution: first call of a draw -> index of the last draw of its call */
                 ModelviewKeeper                                                        m_modelview_keeper;
+                Core::PixelRect                                                        m_pass_picture; /* where the pass whose depth is measured is drawn: the viewport of its first affected draw */
                 std::unique_ptr<Analysis::Recipe::RecipeApplier>                       m_recipe_applier_ptr;
                 std::unique_ptr<FrameRewriter>                                         m_rewriter_ptr;
                 std::map<uint64_t, Analysis::APIDumpAnalysis::Viewport>                m_saved_viewport_by_draw_call_map; /* current frame: own call of a pushed draw -> the viewport put back after it */

@@ -265,8 +265,9 @@ void Stereo::Replay::EngineDLL::StereoReplayEngine::set_frame_image_sink(IFrameI
 
 void Stereo::Replay::EngineDLL::StereoReplayEngine::set_recipe(const Analysis::Recipe::Recipe& in_recipe)
 {
-    m_d3d9_executor_ptr->set_shader_edit_set(in_recipe.shader_edit_set);
-    m_stereo_executor.set_recipe            (in_recipe);
+    m_d3d9_executor_ptr->set_is_depth_measured(in_recipe.comfort.measures_depth);
+    m_d3d9_executor_ptr->set_shader_edit_set  (in_recipe.shader_edit_set);
+    m_stereo_executor.set_recipe              (in_recipe);
 }
 
 void Stereo::Replay::EngineDLL::StereoReplayEngine::set_segment_starts_of_workload()

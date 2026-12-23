@@ -526,6 +526,17 @@ namespace Analysis
             float y         = 0.0f;
         };
 
+        /* The perspective projection of a draw with a position matrix (see VertexTransformSource), as Direct3D has it: the depth buffer value is the z scale, plus the
+         * z shift over the distance.
+         */
+        struct DrawProjection
+        {
+            uint64_t call_index = 0; /* of the draw */
+            float    x_scale    = 0.0f;
+            float    z_scale    = 0.0f;
+            float    z_shift    = 0.0f;
+        };
+
         /* The matrices that a draw is made with, as given by the constants. */
         struct DrawMatrices
         {
@@ -692,16 +703,17 @@ namespace Analysis
          */
         struct CompletedFrame
         {
-            std::vector<DrawInstance> draw_instance_vec; /* in call order */
-            uint64_t                  first_call_index = 0;
-            uint64_t                  frame_index      = 0; /* counted from 0 */
-            uint64_t                  last_call_index  = 0; /* the call of the present */
-            std::vector<ResourceId>   loop_carried_resource_id_vec; /* resources that the frame reads before it writes, and also writes */
-            std::vector<PassInstance> pass_instance_vec;
-            std::vector<bool>         pass_is_presented_vec; /* whether each pass above renders to what is presented */
-            std::vector<uint64_t>     pass_key_vec;         /* match key of each pass above                             */
-            float                     projection_scale_x = 0.0f; /* the x scale of the camera: the median over the perspective draws with a position matrix; 0: there are none */
-            uint64_t                  shape_key        = 0; /* match key of the frame's shape                           */
+            std::vector<DrawInstance>   draw_instance_vec; /* in call order */
+            std::vector<DrawProjection> draw_projection_vec; /* in call order: of the perspective draws with a position matrix */
+            uint64_t                    first_call_index = 0;
+            uint64_t                    frame_index      = 0; /* counted from 0 */
+            uint64_t                    last_call_index  = 0; /* the call of the present */
+            std::vector<ResourceId>     loop_carried_resource_id_vec; /* resources that the frame reads before it writes, and also writes */
+            std::vector<PassInstance>   pass_instance_vec;
+            std::vector<bool>           pass_is_presented_vec; /* whether each pass above renders to what is presented */
+            std::vector<uint64_t>       pass_key_vec;         /* match key of each pass above                             */
+            float                       projection_scale_x = 0.0f; /* the x scale of the camera: the median over the perspective draws with a position matrix; 0: there are none */
+            uint64_t                    shape_key        = 0; /* match key of the frame's shape                           */
         };
 
         /* What the model builder has collected so far for the frame that is not over. It is read when the frame is presented, and then
@@ -712,13 +724,13 @@ namespace Analysis
             uint64_t                     begin_timestamp_qpc = 0;
             std::vector<DepthHistogram>  depth_histogram_vec;
             std::vector<DrawInstance>    draw_instance_vec;
+            std::vector<DrawProjection>  draw_projection_vec;
             uint64_t                     first_call_index    = 0;
             bool                         has_calls           = false; /* a call has arrived since the last present */
             bool                         has_seen_3d_draw    = false; /* a perspective draw was made this frame */
             std::vector<PassInstance>    pass_instance_vec;
             std::vector<bool>            pass_is_presented_vec;
             std::vector<ProjectionScale> projection_scale_vec;
-            std::vector<float>           projection_scale_x_vec; /* of each perspective draw with a position matrix */
             std::vector<DepthHistogram>  surface_depth_histogram_vec;
             std::vector<TransferRecord>  transfer_record_vec;
         };

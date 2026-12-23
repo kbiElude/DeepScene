@@ -10,7 +10,6 @@
 #include <array>
 #include <functional>
 #include <stdint.h>
-#include <vector>
 
 namespace Stereo
 {
@@ -39,17 +38,6 @@ namespace Stereo
                 {
                     (void) in_matrix;
                     (void) out_previous_matrix_ptr;
-
-                    return false;
-                }
-
-                /* Reads the depth of what was drawn (0 near, 1 far) as live playback measures it: of a small copy of the picture where one can be
-                 * made (see GLDepthSampler), else of the whole of it. Returns false if the executor cannot, which is what the default
-                 * implementation does.
-                 */
-                virtual bool read_depth(std::vector<float>* out_depth_f32_vec_ptr)
-                {
-                    (void) out_depth_f32_vec_ptr;
 
                     return false;
                 }

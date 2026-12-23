@@ -8,12 +8,15 @@
 #include "capture/api_dump_loader/api_info.h"
 #include "capture/api_dump_names/function_names.h"
 #include "common/macros.h"
+#include "stereo/core/depth_range_measurer.h"
 #include "stereo/core/eye_shift_planner.h"
 #include "stereo/core/push_shift_planner.h"
 #include "stereo/core/screen_parallax_planner.h"
 #include "D3D7/d3d7_draw_rewriter.h"
 #include "frame_runner.h"
+#include "i_depth_reader.h"
 #include "i_eye_executor.h"
+#include "interception/hooks/D3D9/types.h"
 #include "stereo_frame_executor.h"
 #include "stereo_gl_call_executor.h"
 #include "common/argument_reader.h"
@@ -687,15 +690,22 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
         const auto capture_execution_func = [this, in_n_frame, is_rewritten, uses_history](const uint32_t& in_n_execution)
         {
             /* The depth of a frame is that of one of its executions, the first. */
+            bool result = true;
+
             if (is_rewritten   &&
                 in_n_execution == 0)
             {
-                measure_pass_depth();
+                result = measure_pass_depth();
             }
 
-            return capture_execution(in_n_frame,
-                                     in_n_execution,
-                                     uses_history);
+            if (result)
+            {
+                result = capture_execution(in_n_frame,
+                                           in_n_execution,
+                                           uses_history);
+            }
+
+            return result;
         };
 
         const auto&            executor_ptr_vec = m_host_ptr->get_call_executor_ptr_vec();
@@ -937,10 +947,8 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
                                m_frame_depth_strength >  0.0f &&
                                m_scene_depth_ptr      != nullptr);
 
-    if (is_measuring)
-    {
-        read_pass_state(in_call);
-    }
+    const bool is_pass_state_read = (is_measuring) ? read_pass_state(in_call)
+                                                   : true;
 
     const auto is_draw_before_call_func = [](const Analysis::APIDumpAnalysis::DrawInstance& in_draw,
                                              const uint64_t&                                in_call_index)
@@ -960,7 +968,8 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
     const bool is_draw_start   = m_draw_start_list.find(call_index,
                                                        &n_starting_draw);
 
-    if (is_draw_start)
+    if (is_draw_start &&
+        is_pass_state_read)
     {
         is_draw_ready = begin_draw(in_call,
                                    frame,
@@ -968,7 +977,8 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
                                    eye);
     }
 
-    if (is_draw_ready == false)
+    if (is_draw_ready      == false ||
+        is_pass_state_read == false)
     {
         result = false;
     }
@@ -1011,7 +1021,9 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
             if (is_measuring &&
                 is_of_scene)
             {
-                report_affected_draw(in_call);
+                report_affected_draw(in_call,
+                                     frame,
+                                     last_draw);
             }
 
             /* A draw attached to the camera is made the same for both eyes (see begin_draw()). */
@@ -1331,6 +1343,34 @@ Analysis::APIDumpAnalysis::Viewport Stereo::Replay::EngineDLL::StereoFrameExecut
                 break;
             }
         }
+    }
+
+    return result;
+}
+
+bool Stereo::Replay::EngineDLL::StereoFrameExecutor::find_draw_projection(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
+                                                                          const uint64_t&                                  in_call_index,
+                                                                          std::array<float, 16>*                           out_projection_f32mat_ptr)
+{
+    const auto is_before_call_func = [](const Analysis::APIDumpAnalysis::DrawProjection& in_projection,
+                                        const uint64_t&                                  in_searched_call_index)
+    {
+        return (in_projection.call_index < in_searched_call_index);
+    };
+
+    const auto projection_iterator = std::lower_bound(in_frame.draw_projection_vec.begin(),
+                                                      in_frame.draw_projection_vec.end  (),
+                                                      in_call_index,
+                                                      is_before_call_func);
+    const bool result              = (projection_iterator             != in_frame.draw_projection_vec.end() &&
+                                      projection_iterator->call_index == in_call_index);
+
+    if (result)
+    {
+        /* The x scale is that of the camera, as for the shift of the eyes: the one of a draw can have the scale of its model in it. */
+        *out_projection_f32mat_ptr = Core::DepthRangeMeasurer::make_opengl_projection(in_frame.projection_scale_x,
+                                                                                      projection_iterator->z_scale,
+                                                                                      projection_iterator->z_shift);
     }
 
     return result;
@@ -1875,6 +1915,61 @@ Analysis::Recipe::DrawDecision Stereo::Replay::EngineDLL::StereoFrameExecutor::d
     return result;
 }
 
+bool Stereo::Replay::EngineDLL::StereoFrameExecutor::is_depth_replaced(const Capture::APIDumpLoader::DumpedAPICall& in_call)
+{
+    uint32_t depth_flag       = 0;
+    size_t   n_flags_argument = 0;
+    bool     result           = false;
+
+    switch (in_call.func)
+    {
+        /* Clear(self, Count, pRects, Flags, Color, Z, Stencil) */
+        case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_CLEAR:
+        {
+            depth_flag       = Interception::Hooks::D3D9::D3DCLEAR_ZBUFFER;
+            n_flags_argument = 3;
+
+            break;
+        }
+
+        case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETDEPTHSTENCILSURFACE:
+        {
+            result = true;
+
+            break;
+        }
+
+        /* glClear(mask) */
+        case APIInterceptor::APIFUNCTION_GL_GLCLEAR:
+        {
+            constexpr uint32_t DEPTH_BUFFER_BIT = 0x00000100;
+
+            depth_flag = DEPTH_BUFFER_BIT;
+
+            break;
+        }
+
+        default:
+        {
+            break;
+        }
+    }
+
+    if (depth_flag                != 0                &&
+        in_call.arg_in_vec.size() >  n_flags_argument)
+    {
+        uint32_t flags = 0;
+
+        const bool is_read = APIInterceptor::read_number(in_call.arg_in_vec.at(n_flags_argument),
+                                                        &flags);
+
+        result = (is_read                    &&
+                  (flags & depth_flag) != 0);
+    }
+
+    return result;
+}
+
 bool Stereo::Replay::EngineDLL::StereoFrameExecutor::is_skipped_by_variant(const uint64_t& in_pass_key,
                                                                            const uint64_t& in_draw_key) const
 {
@@ -1929,8 +2024,11 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::is_per_eye_texture(const Ca
     return result;
 }
 
-void Stereo::Replay::EngineDLL::StereoFrameExecutor::measure_pass_depth()
+bool Stereo::Replay::EngineDLL::StereoFrameExecutor::measure_pass_depth()
 {
+    std::string error;
+    bool        result = true;
+
     if (m_frame_depth_strength > 0.0f    &&
         m_scene_depth_ptr      != nullptr)
     {
@@ -1940,23 +2038,38 @@ void Stereo::Replay::EngineDLL::StereoFrameExecutor::measure_pass_depth()
         {
             for (const auto executor_ptr : m_host_ptr->get_call_executor_ptr_vec() )
             {
-                IEyeExecutor* const eye_executor_ptr = dynamic_cast<IEyeExecutor*>(executor_ptr);
+                IDepthReader* const reader_ptr = dynamic_cast<IDepthReader*>(executor_ptr);
 
-                if (eye_executor_ptr != nullptr)
+                if (reader_ptr != nullptr)
                 {
-                    const bool is_read = eye_executor_ptr->read_depth(&m_depth_f32_vec);
+                    const bool is_read = reader_ptr->read_depth(m_pass_picture,
+                                                               &m_depth_f32_vec,
+                                                               &error);
 
                     if (is_read)
                     {
                         m_scene_depth_ptr->add_pass_depths(m_depth_f32_vec.data(),
                                                            m_depth_f32_vec.size() );
+                    }
 
+                    if (is_read                ||
+                        error.empty() == false)
+                    {
                         break;
                     }
                 }
             }
         }
     }
+
+    if (error.empty() == false)
+    {
+        m_host_ptr->fail(error);
+
+        result = false;
+    }
+
+    return result;
 }
 
 void Stereo::Replay::EngineDLL::StereoFrameExecutor::on_frame_presented()
@@ -2167,9 +2280,9 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::read_next_call(const Captur
     return result;
 }
 
-void Stereo::Replay::EngineDLL::StereoFrameExecutor::read_pass_state(const Capture::APIDumpLoader::DumpedAPICall& in_call)
+bool Stereo::Replay::EngineDLL::StereoFrameExecutor::read_pass_state(const Capture::APIDumpLoader::DumpedAPICall& in_call)
 {
-    constexpr uint32_t DEPTH_BUFFER_BIT = 0x00000100;
+    bool result = true;
 
     if (in_call.func == APIInterceptor::APIFUNCTION_GL_GLBEGIN)
     {
@@ -2184,21 +2297,13 @@ void Stereo::Replay::EngineDLL::StereoFrameExecutor::read_pass_state(const Captu
         }
     }
     else
-    if (in_call.func == APIInterceptor::APIFUNCTION_GL_GLCLEAR &&
-        in_call.arg_in_vec.empty() == false)
+    if (is_depth_replaced(in_call) )
     {
-        uint32_t mask = 0;
-
-        const bool is_read = APIInterceptor::read_number(in_call.arg_in_vec.at(0),
-                                                        &mask);
-
-        /* What the pass drew stays in the depth buffer until the buffer is cleared. */
-        if (is_read                        &&
-            (mask & DEPTH_BUFFER_BIT) != 0)
-        {
-            measure_pass_depth();
-        }
+        /* What the pass drew stays in the depth buffer until then. */
+        result = measure_pass_depth();
     }
+
+    return result;
 }
 
 bool Stereo::Replay::EngineDLL::StereoFrameExecutor::read_projection(std::array<float, 16>* out_projection_f32mat_ptr) const
@@ -2268,20 +2373,49 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::remove_eye_shift(const Anal
     return result;
 }
 
-void Stereo::Replay::EngineDLL::StereoFrameExecutor::report_affected_draw(const Capture::APIDumpLoader::DumpedAPICall& in_call)
+void Stereo::Replay::EngineDLL::StereoFrameExecutor::report_affected_draw(const Capture::APIDumpLoader::DumpedAPICall&     in_call,
+                                                                          const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
+                                                                          const Analysis::APIDumpAnalysis::DrawInstance&   in_draw)
 {
     const bool needs_projection = m_scene_depth_ptr->needs_projection();
 
     if (needs_projection)
     {
+        const auto            api_group         = Capture::APIDumpLoader::get_api_group(in_call.func);
+        bool                  is_known          = false;
         std::array<float, 16> projection_f32mat = m_block_projection_f32mat;
 
-        const bool is_block_end = (in_call.func == APIInterceptor::APIFUNCTION_GL_GLEND);
-        const bool is_known     = (is_block_end) ? m_has_block_projection
-                                                 : read_projection(&projection_f32mat);
+        if (api_group == Capture::APIDumpLoader::APIGroup::D3D9)
+        {
+            /* The shaders have the projection, so it comes from the analysis. */
+            is_known = find_draw_projection(in_frame,
+                                            in_draw.call_index,
+                                           &projection_f32mat);
+        }
+        else
+        if (in_call.func == APIInterceptor::APIFUNCTION_GL_GLEND)
+        {
+            is_known = m_has_block_projection;
+        }
+        else
+        {
+            is_known = read_projection(&projection_f32mat);
+        }
 
         if (is_known)
         {
+            const auto* const viewport_ptr = get_pass_viewport_ptr(in_frame,
+                                                                   in_draw);
+
+            m_pass_picture.height = static_cast<uint32_t>( (std::max)(viewport_ptr->height,
+                                                                         0.0f) );
+            m_pass_picture.width  = static_cast<uint32_t>( (std::max)(viewport_ptr->width,
+                                                                         0.0f) );
+            m_pass_picture.x      = static_cast<uint32_t>( (std::max)(viewport_ptr->x,
+                                                                         0.0f) );
+            m_pass_picture.y      = static_cast<uint32_t>( (std::max)(viewport_ptr->y,
+                                                                         0.0f) );
+
             m_scene_depth_ptr->on_affected_draw(projection_f32mat);
         }
     }

@@ -12,6 +12,7 @@
     "ease_by_time": true,
     "max_far_parallax": 0.02,
     "max_near_parallax": 0.03,
+    "measure_depth": true,
     "near_fraction": 0.02
   },
   "rules": [],

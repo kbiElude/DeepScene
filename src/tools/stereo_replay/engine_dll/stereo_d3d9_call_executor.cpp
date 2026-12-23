@@ -8,18 +8,50 @@
 #include "analysis/recipe/shader_bytecode_patcher.h"
 #include "common/vtable.h"
 #include "overlay_chunk_source.h"
+#include <algorithm>
 #include <cinttypes>
 #include <cstdio>
 #include <cstring>
 
 Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::StereoD3D9CallExecutor(::Replay::ReplayEngineDLL::ObjectRemapper* in_remapper_ptr)
     :D3D9CallExecutor       (in_remapper_ptr),
+     m_is_depth_measured    (false),
      m_is_draw_shift_known  (false),
      m_is_draw_shifted      (true),
      m_n_frame              (0),
      m_needs_drawing_shaders(false)
 {
     /* Stub */
+}
+
+bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::bind_readable_depth(const Capture::APIDumpLoader::DumpedAPICall& in_call,
+                                                                            std::string*                                 out_error_ptr)
+{
+    void* const device_ptr = get_context().get_device_ptr();
+    bool        result     = true;
+
+    switch (in_call.func)
+    {
+        case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3D9_CREATEDEVICE:
+        case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_RESET:
+        case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETDEPTHSTENCILSURFACE:
+        {
+            if (device_ptr != nullptr)
+            {
+                result = m_readable_depth_binder.bind(static_cast<Interception::Hooks::D3D9::IDirect3DDevice9*>(device_ptr),
+                                                      out_error_ptr);
+            }
+
+            break;
+        }
+
+        default:
+        {
+            break;
+        }
+    }
+
+    return result;
 }
 
 bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::check_constant_write(const Capture::APIDumpLoader::DumpedAPICall& in_call,
@@ -181,7 +213,16 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::execute(const Capture::A
     bool is_executed = false;
     bool result      = true;
 
-    if (m_edit_set.is_enabled)
+    if (m_is_depth_measured                                                                             &&
+        in_call.func        == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETDEPTHSTENCILSURFACE)
+    {
+        /* The application would get the surface of the replay. */
+        *out_error_ptr = "The application asks for its depth buffer, which the replay cannot give it while the depth is measured.";
+        result         = false;
+    }
+
+    if (m_edit_set.is_enabled &&
+        result)
     {
         switch (in_call.func)
         {
@@ -266,6 +307,13 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::execute(const Capture::A
         result = D3D9CallExecutor::execute(in_call,
                                            in_chunk_source,
                                            out_error_ptr);
+    }
+
+    if (m_is_depth_measured &&
+        result)
+    {
+        result = bind_readable_depth(in_call,
+                                     out_error_ptr);
     }
 
     return result;
@@ -448,6 +496,68 @@ void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::on_frame_presented()
     ++m_n_frame;
 }
 
+bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::read_depth(const Stereo::Core::PixelRect& in_picture,
+                                                                   std::vector<float>*            out_depth_f32_vec_ptr,
+                                                                   std::string*                   out_error_ptr)
+{
+    Interception::Hooks::D3D9::D3DSURFACE_DESC          description = {};
+    auto* const                                         device_ptr  = static_cast<Interception::Hooks::D3D9::IDirect3DDevice9*>(get_context().get_device_ptr() );
+    Stereo::Core::PixelRect                             picture     = in_picture;
+    bool                                                result      = false;
+    Interception::Hooks::D3D9::IDirect3DTexture9*       texture_ptr = nullptr;
+
+    if (device_ptr          == nullptr ||
+        m_is_depth_measured == false)
+    {
+        goto end;
+    }
+
+    texture_ptr = m_readable_depth_binder.find_bound_texture_ptr(device_ptr,
+                                                                &description);
+
+    if (texture_ptr == nullptr)
+    {
+        *out_error_ptr = "The device has no depth buffer that can be read at the end of a pass whose depth is to be measured.";
+
+        goto end;
+    }
+
+    /* The viewport of the application can reach past the depth buffer. */
+    picture.x      = (std::min)(picture.x,
+                                description.Width);
+    picture.y      = (std::min)(picture.y,
+                                description.Height);
+    picture.height = (std::min)(picture.height,
+                                description.Height - picture.y);
+    picture.width  = (std::min)(picture.width,
+                                description.Width - picture.x);
+
+    result = m_depth_sampler.sample(device_ptr,
+                                    texture_ptr,
+                                    description.Width,
+                                    description.Height,
+                                    picture,
+                                    out_error_ptr);
+
+    if (result)
+    {
+        result = m_depth_sampler.read(device_ptr,
+                                      out_depth_f32_vec_ptr,
+                                      out_error_ptr);
+    }
+
+end:
+    return result;
+}
+
+void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::release_device_objects()
+{
+    m_depth_sampler.release        ();
+    m_readable_depth_binder.release();
+
+    D3D9CallExecutor::release_device_objects();
+}
+
 void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::reset()
 {
     D3D9CallExecutor::reset();
@@ -473,6 +583,11 @@ void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::restore_state()
 void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::set_eye_shift(const Core::EyeShift& in_eye_shift)
 {
     m_eye_shift = in_eye_shift;
+}
+
+void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::set_is_depth_measured(const bool& in_is_depth_measured)
+{
+    m_is_depth_measured = in_is_depth_measured;
 }
 
 void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::set_shader_edit_set(const Analysis::Recipe::ShaderEditSet& in_edit_set)

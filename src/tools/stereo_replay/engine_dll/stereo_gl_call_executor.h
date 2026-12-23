@@ -6,6 +6,7 @@
 #define STEREO_REPLAY_ENGINEDLL_STEREO_GL_CALL_EXECUTOR_H
 
 #include "gl_call_executor.h"
+#include "i_depth_reader.h"
 #include "i_eye_executor.h"
 #include "stereo/OpenGL/gl_depth_sampler.h"
 #include "stereo/OpenGL/types.h"
@@ -29,6 +30,7 @@ namespace Stereo
              * the current eye: the remapper maps that name to a different GL name for each eye, and so does the texture binding.
              */
             class StereoGLCallExecutor : public ::Replay::ReplayEngineDLL::GLCallExecutor,
+                                         public IDepthReader,
                                          public IEyeExecutor
             {
             public:
@@ -39,7 +41,9 @@ namespace Stereo
                                              std::string*                                   out_error_ptr)           override;
                 bool premultiply_view_matrix(const std::array<float, 16>&                   in_matrix,
                                              std::array<float, 16>*                         out_previous_matrix_ptr) override;
-                bool read_depth             (std::vector<float>*                            out_depth_f32_vec_ptr)   override;
+                bool read_depth             (const Stereo::Core::PixelRect&                 in_picture,
+                                             std::vector<float>*                            out_depth_f32_vec_ptr,
+                                             std::string*                                   out_error_ptr)           override;
                 bool read_modelview         (std::array<float, 16>*                         out_modelview_f32mat_ptr)  override;
                 bool read_projection        (std::array<float, 16>*                         out_projection_f32mat_ptr) override;
                 bool read_viewport          (Analysis::APIDumpAnalysis::Viewport*           out_viewport_ptr)        override;

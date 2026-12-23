@@ -6,6 +6,7 @@
 #define STEREO_CORE_DEPTH_RANGE_MEASURER_H
 
 #include "stereo/core/types.h"
+#include <array>
 #include <stddef.h>
 
 namespace Stereo
@@ -34,6 +35,11 @@ namespace Stereo
                                       const float& in_projection_z_scale,
                                       const float& in_projection_z_shift);
 
+            /* The size of the small copy of a picture that is enough to measure how deep a scene is, for any API: at most 320 pixels wide, and as many rows as
+             * keep the shape (at least one).
+             */
+            static PixelRect get_sample_rect(const PixelRect& in_picture);
+
             /* Decides what measure() looks for among the pixels that were drawn to. in_n_looked_at pixels were examined, in_n_drawn of them
              * were drawn to and in_n_sky were not. The nearest and the farthest in_fraction of the drawn pixels are the edges of the scene.
              * The result has is_enough set to false if too little was drawn to measure anything.
@@ -44,6 +50,13 @@ namespace Stereo
                                                 const float&  in_projection_z_scale,
                                                 const float&  in_projection_z_shift,
                                                 const float&  in_fraction);
+
+            /* The OpenGL projection with which measure() reads a depth buffer that Direct3D made. in_z_scale and in_z_shift are elements 10 and 14 of the Direct3D
+             * projection matrix; the x scale is the same in both.
+             */
+            static std::array<float, 16> make_opengl_projection(const float& in_x_scale,
+                                                                const float& in_z_scale,
+                                                                const float& in_z_shift);
 
             /* The depths are OpenGL depth buffer values (0 at the near plane, 1 at the far plane) of a perspective projection. The projection
              * enters through its z scale and z shift, which are elements 10 and 14 of an OpenGL projection matrix. A pixel at the far end of the

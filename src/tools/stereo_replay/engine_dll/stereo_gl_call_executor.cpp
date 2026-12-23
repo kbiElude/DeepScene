@@ -509,8 +509,13 @@ bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::premultiply_view_matrix(co
     return result;
 }
 
-bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::read_depth(std::vector<float>* out_depth_f32_vec_ptr)
+bool Stereo::Replay::EngineDLL::StereoGLCallExecutor::read_depth(const Stereo::Core::PixelRect& in_picture,
+                                                                 std::vector<float>*            out_depth_f32_vec_ptr,
+                                                                 std::string*                   out_error_ptr)
 {
+    (void) in_picture;
+    (void) out_error_ptr;
+
     constexpr unsigned int DRAW_FRAMEBUFFER          = 0x8CA9;
     constexpr unsigned int DRAW_FRAMEBUFFER_BINDING  = 0x8CA6;
     constexpr unsigned int PIXEL_PACK_BUFFER         = 0x88EB;

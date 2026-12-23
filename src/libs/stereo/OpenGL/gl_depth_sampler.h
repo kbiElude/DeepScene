@@ -29,12 +29,9 @@ namespace Stereo
                         const uint32_t&                in_color_internal_format,
                         const Stereo::Core::PixelRect& in_picture);
 
-            /* The size of the small copy; 0 if there is none. */
+            /* The size of the small copy (see DepthRangeMeasurer::get_sample_rect() ); 0 if there is none. */
             uint32_t get_height() const;
             uint32_t get_width () const;
-
-            /* The size of the small copy of a picture: at most 320 pixels wide, and as many rows as keep the shape (at least one). */
-            static Stereo::Core::PixelRect get_sample_rect(const Stereo::Core::PixelRect& in_picture);
 
             bool is_ready() const;
 

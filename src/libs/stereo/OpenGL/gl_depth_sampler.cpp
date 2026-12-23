@@ -3,6 +3,8 @@
  * This code is licensed under MIT license (see LICENSE.txt for details)
  */
 #include "stereo/OpenGL/gl_depth_sampler.h"
+
+#include "stereo/core/depth_range_measurer.h"
 #include "stereo/OpenGL/gl_render_target_operations.h"
 
 Stereo::OpenGL::GLDepthSampler::GLDepthSampler()
@@ -17,7 +19,7 @@ bool Stereo::OpenGL::GLDepthSampler::ensure(const GLRenderTargetFunctions& in_fu
                                             const uint32_t&                in_color_internal_format,
                                             const Stereo::Core::PixelRect& in_picture)
 {
-    const auto sample_rect = get_sample_rect(in_picture);
+    const auto sample_rect = Stereo::Core::DepthRangeMeasurer::get_sample_rect(in_picture);
 
     if (m_is_ready             == true               &&
         m_sample_rect.height   == sample_rect.height &&
@@ -104,27 +106,4 @@ void Stereo::OpenGL::GLDepthSampler::sample(const GLRenderTargetFunctions& in_fu
                                    m_sample_rect.width,
                                    m_sample_rect.height,
                                    DEPTH_BUFFER_BIT);
-}
-
-Stereo::Core::PixelRect Stereo::OpenGL::GLDepthSampler::get_sample_rect(const Stereo::Core::PixelRect& in_picture)
-{
-    /* A copy of this width is enough to measure how deep a scene is. */
-    constexpr uint32_t MAX_SAMPLE_WIDTH = 320;
-
-    Stereo::Core::PixelRect result;
-
-    if (in_picture.height > 0 &&
-        in_picture.width  > 0)
-    {
-        result.width  = (in_picture.width < MAX_SAMPLE_WIDTH) ? in_picture.width
-                                                              : MAX_SAMPLE_WIDTH;
-        result.height = static_cast<uint32_t>(static_cast<uint64_t>(in_picture.height) * result.width / in_picture.width);
-
-        if (result.height == 0)
-        {
-            result.height = 1;
-        }
-    }
-
-    return result;
 }

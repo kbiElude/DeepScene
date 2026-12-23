@@ -171,3 +171,35 @@ TEST_F(StereoD3D9CallExecutorTest, WithoutShaderEditsTheRegisterIsFree)
     EXPECT_EQ(execute(make_constant_write(255, 1) ).find("The application writes"),
               std::string::npos);
 }
+
+TEST_F(StereoD3D9CallExecutorTest, TheApplicationDoesNotGetTheDepthBufferOfTheReplay)
+{
+    Capture::APIDumpLoader::DumpedAPICall call;
+    const std::string                     refusal = "The application asks for its depth buffer";
+
+    call.func       = APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETDEPTHSTENCILSURFACE;
+    call.arg_in_vec = {APIInterceptor::APIFunctionArgument::create_void_ptr(reinterpret_cast<const void*>(0x1000) ),
+                       APIInterceptor::APIFunctionArgument::create_void_ptr(reinterpret_cast<const void*>(0x2000) )};
+
+    EXPECT_EQ(execute(call).find(refusal),
+              std::string::npos);
+
+    m_executor.set_is_depth_measured(true);
+
+    EXPECT_NE(execute(call).find(refusal),
+              std::string::npos);
+}
+
+TEST_F(StereoD3D9CallExecutorTest, WithoutADeviceThereIsNoDepthToRead)
+{
+    std::vector<float>      depth_f32_vec;
+    std::string             error;
+    Stereo::Core::PixelRect picture;
+
+    m_executor.set_is_depth_measured(true);
+
+    EXPECT_FALSE(m_executor.read_depth(picture,
+                                      &depth_f32_vec,
+                                      &error) );
+    EXPECT_TRUE (error.empty() );
+}

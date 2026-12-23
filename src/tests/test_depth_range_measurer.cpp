@@ -23,6 +23,19 @@ namespace
 
         return (device_z + 1.0f) * 0.5f;
     }
+
+    Stereo::Core::PixelRect make_picture(const uint32_t& in_width,
+                                         const uint32_t& in_height)
+    {
+        Stereo::Core::PixelRect result;
+
+        result.height = in_height;
+        result.width  = in_width;
+        result.x      = 7;
+        result.y      = 9;
+
+        return result;
+    }
 }
 
 TEST(DepthRangeMeasurer, ADepthIsTurnedBackIntoTheDistanceItWasMadeFrom)
@@ -144,4 +157,80 @@ TEST(DepthRangeMeasurer, ABufferWithNothingDrawnInItSaysNothing)
                                                            Z_SCALE,
                                                            Z_SHIFT,
                                                            0.01f).has_depth);
+}
+
+TEST(DepthRangeMeasurer, AWidePictureIsCopiedAt320PixelsKeepingItsShape)
+{
+    const auto sample_rect = Stereo::Core::DepthRangeMeasurer::get_sample_rect(make_picture(1280,
+                                                                                          720) );
+
+    EXPECT_EQ(sample_rect.width,
+              320u);
+    EXPECT_EQ(sample_rect.height,
+              180u);
+    EXPECT_EQ(sample_rect.x,
+              0u);
+    EXPECT_EQ(sample_rect.y,
+              0u);
+}
+
+TEST(DepthRangeMeasurer, ANarrowPictureIsNotEnlargedAndAFlatOneKeepsARow)
+{
+    const auto small_rect = Stereo::Core::DepthRangeMeasurer::get_sample_rect(make_picture(200,
+                                                                                         100) );
+    const auto flat_rect  = Stereo::Core::DepthRangeMeasurer::get_sample_rect(make_picture(4000,
+                                                                                         2) );
+
+    EXPECT_EQ(small_rect.width,
+              200u);
+    EXPECT_EQ(small_rect.height,
+              100u);
+    EXPECT_EQ(flat_rect.height,
+              1u);
+}
+
+TEST(DepthRangeMeasurer, AnEmptyPictureHasNoCopy)
+{
+    const auto sample_rect = Stereo::Core::DepthRangeMeasurer::get_sample_rect(make_picture(0,
+                                                                                          100) );
+
+    EXPECT_EQ(sample_rect.width,
+              0u);
+    EXPECT_EQ(sample_rect.height,
+              0u);
+}
+
+TEST(DepthRangeMeasurer, ADirect3DDepthIsReadWithTheProjectionThatIsMadeForIt)
+{
+    constexpr float  DISTANCE     = 12.5f;
+    constexpr size_t PROJECTION_X = 0;
+    constexpr size_t PROJECTION_W = 11;
+    constexpr size_t Z_SCALE_AT   = 10;
+    constexpr size_t Z_SHIFT_AT   = 14;
+    constexpr float  X_SCALE      = 1.3f;
+
+    /* Elements 10 and 14 of the projection of Direct3D that has the planes at 1 and 100. */
+    constexpr float D3D_Z_SCALE = FAR_PLANE / (FAR_PLANE - NEAR_PLANE);
+    constexpr float D3D_Z_SHIFT = -NEAR_PLANE * D3D_Z_SCALE;
+
+    const float depth             = D3D_Z_SCALE + D3D_Z_SHIFT / DISTANCE;
+    const auto  projection_f32mat = Stereo::Core::DepthRangeMeasurer::make_opengl_projection(X_SCALE,
+                                                                                             D3D_Z_SCALE,
+                                                                                             D3D_Z_SHIFT);
+
+    EXPECT_FLOAT_EQ(projection_f32mat.at(PROJECTION_X),
+                    X_SCALE);
+    EXPECT_FLOAT_EQ(projection_f32mat.at(PROJECTION_W),
+                    -1.0f);
+    EXPECT_NEAR(projection_f32mat.at(Z_SCALE_AT),
+                Z_SCALE,
+                0.0001f);
+    EXPECT_NEAR(projection_f32mat.at(Z_SHIFT_AT),
+                Z_SHIFT,
+                0.0001f);
+    EXPECT_NEAR(Stereo::Core::DepthRangeMeasurer::get_distance(depth,
+                                                               projection_f32mat.at(Z_SCALE_AT),
+                                                               projection_f32mat.at(Z_SHIFT_AT) ),
+                DISTANCE,
+                DISTANCE * 0.001f);
 }
