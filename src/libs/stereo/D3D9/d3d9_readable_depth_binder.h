@@ -7,6 +7,7 @@
 
 #include "interception/hooks/D3D9/types.h"
 #include <map>
+#include <stdint.h>
 #include <string>
 
 namespace Stereo
@@ -40,6 +41,16 @@ namespace Stereo
                                                                                  Interception::Hooks::D3D9::D3DSURFACE_DESC*  out_description_ptr) const;
 
             void release();
+
+            /* Makes a depth buffer that is a texture: 24 bits of depth and 8 of stencil. The caller releases the texture and its surface. Returns false, with the reason in the error, if
+             * the graphics card cannot make it.
+             */
+            static bool create_readable_depth_buffer(Interception::Hooks::D3D9::IDirect3DDevice9*   in_device_ptr,
+                                                     const uint32_t&                                in_width,
+                                                     const uint32_t&                                in_height,
+                                                     Interception::Hooks::D3D9::IDirect3DSurface9** out_surface_ptr_ptr,
+                                                     Interception::Hooks::D3D9::IDirect3DTexture9** out_texture_ptr_ptr,
+                                                     std::string*                                   out_error_ptr);
 
         private:
             struct Twin

@@ -5,10 +5,10 @@
 #include "common/vtable.h"
 #include "interception/core/D3D7Utils/constants.h"
 #include "interception/hooks/D3D8/types.h"
+#include "bitmap_file_writer.h"
 #include "d3d7_host_memory_exporter.h"
 #include "environment_variable_reader.h"
 #include "pixel_row_writer.h"
-#include <stdio.h>
 #include <string.h>
 
 Stereo::ConverterDLL::D3D7HostMemoryExporter::D3D7HostMemoryExporter(Stereo::Transport::FrameChannel*     inout_channel_ptr,
@@ -211,10 +211,6 @@ bool Stereo::ConverterDLL::D3D7HostMemoryExporter::write_debug_image(void*      
                                                                      const std::string& in_path)
 {
     constexpr uint32_t BYTES_PER_PIXEL = sizeof(uint32_t);
-    constexpr uint32_t HEADER_N_BYTES  = 54;
-    constexpr uint32_t N_BITS_PER_PIXEL = 32;
-    constexpr uint32_t N_PLANES        = 1;
-    constexpr uint32_t INFO_N_BYTES    = 40;
 
     std::array<LockedSurface, N_EYES> locked_array;
     uint32_t                          n_eyes            = (in_right_surface_ptr != nullptr) ? 2 : 1;
@@ -278,48 +274,11 @@ bool Stereo::ConverterDLL::D3D7HostMemoryExporter::write_debug_image(void*      
         }
     }
 
-    {
-        FILE* const file_ptr = ::fopen(in_path.c_str(),
-                                       "wb");
-
-        if (file_ptr != nullptr)
-        {
-            uint8_t        header_u8vec54[HEADER_N_BYTES] = {'B', 'M'};
-            const uint32_t file_n_bytes                    = HEADER_N_BYTES + static_cast<uint32_t>(pixel_u8_vec.size() );
-            const uint32_t pixel_offset                    = HEADER_N_BYTES;
-            const uint32_t total_width                     = width * n_eyes;
-            const int32_t  top_down_height                 = -static_cast<int32_t>(height); /* the top row first */
-            const uint16_t n_planes                        = N_PLANES;
-            const uint16_t n_bits                          = N_BITS_PER_PIXEL;
-
-            ::memcpy(header_u8vec54 + 2,  &file_n_bytes,     sizeof(file_n_bytes) );
-            ::memcpy(header_u8vec54 + 10, &pixel_offset,     sizeof(pixel_offset) );
-            ::memcpy(header_u8vec54 + 14, &INFO_N_BYTES,     sizeof(INFO_N_BYTES) );
-            ::memcpy(header_u8vec54 + 18, &total_width,      sizeof(total_width) );
-            ::memcpy(header_u8vec54 + 22, &top_down_height,  sizeof(top_down_height) );
-            ::memcpy(header_u8vec54 + 26, &n_planes,         sizeof(n_planes) );
-            ::memcpy(header_u8vec54 + 28, &n_bits,           sizeof(n_bits) );
-
-            const size_t n_header_written = ::fwrite(header_u8vec54,
-                                                     1,
-                                                     sizeof(header_u8vec54),
-                                                     file_ptr);
-
-            if (n_header_written == sizeof(header_u8vec54) )
-            {
-                const size_t   n_pixel_bytes   = pixel_u8_vec.size();
-                const uint8_t* pixel_ptr       = pixel_u8_vec.data();
-                const size_t   n_pixel_written = ::fwrite         (pixel_ptr,
-                                                                   1,
-                                                                   n_pixel_bytes,
-                                                                   file_ptr);
-
-                result = (n_pixel_written == n_pixel_bytes);
-            }
-
-            ::fclose(file_ptr);
-        }
-    }
+    result = BitmapFileWriter::write(in_path,
+                                     width * n_eyes,
+                                     height,
+                                     true, /* in_is_top_row_first */
+                                     pixel_u8_vec.data() );
 
 end:
     for (uint32_t n_eye = 0;

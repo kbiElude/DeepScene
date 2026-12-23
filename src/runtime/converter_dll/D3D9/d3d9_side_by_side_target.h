@@ -1,0 +1,80 @@
+/* API Interceptor (c) 2025 Dominik Witczak
+ *
+ * This code is licensed under MIT license (see LICENSE.txt for details)
+ */
+#ifndef STEREO_CONVERTERDLL_D3D9_SIDE_BY_SIDE_TARGET_H
+#define STEREO_CONVERTERDLL_D3D9_SIDE_BY_SIDE_TARGET_H
+
+#include "D3D9/d3d9_driver_functions.h"
+#include "interception/hooks/D3D9/types.h"
+#include <map>
+#include <stdint.h>
+#include <string>
+#include <vector>
+
+namespace Stereo
+{
+    namespace ConverterDLL
+    {
+        /* The surface that stands in for the back buffer of a Direct3D 9 application: twice as wide, the left half for the left eye and the right half for the right eye. A depth buffer
+         * of the application gets a stand-in as well, a texture, so that its depth can be read.
+         *
+         * All of it belongs to the device: release() must be called before the device is reset.
+         */
+        class D3D9SideBySideTarget
+        {
+        public:
+            D3D9SideBySideTarget();
+            ~D3D9SideBySideTarget();
+
+            D3D9SideBySideTarget           (const D3D9SideBySideTarget&) = delete;
+            D3D9SideBySideTarget& operator=(const D3D9SideBySideTarget&) = delete;
+
+            /* Copies the image of the left eye to the back buffer, for the window of the application. */
+            bool copy_to_back_buffer() const;
+
+            /* Makes the surface for the back buffer that the device has. Returns false, with the reason in the error, if it cannot be made. */
+            bool create(const D3D9DriverFunctions&                   in_functions,
+                        Interception::Hooks::D3D9::IDirect3DDevice9* in_device_ptr,
+                        std::string*                                 out_error_ptr);
+
+            Interception::Hooks::D3D9::IDirect3DSurface9* get_color_surface_ptr() const;
+            uint32_t                                      get_eye_height       () const;
+            uint32_t                                      get_eye_width        () const;
+
+            /* The stand-in for a depth buffer of the application, which is made if there is none. The surface must not be released by the caller. nullptr, with the reason in the error, if
+             * it cannot be made.
+             */
+            Interception::Hooks::D3D9::IDirect3DSurface9* get_depth_surface_ptr(Interception::Hooks::D3D9::IDirect3DSurface9* in_depth_surface_ptr,
+                                                                                std::string*                                  out_error_ptr);
+
+            /* Whether the surface is the back buffer of the device. */
+            bool is_back_buffer(const void* in_surface_ptr) const;
+
+            /* Reads the images of both eyes: 8 bits for each of B, G, R and A, the top row first. It waits for the graphics card, so it is a debugging aid. */
+            bool read_pixels(std::vector<uint8_t>* out_pixel_u8_vec_ptr) const;
+
+            void release();
+
+        private:
+            /* The stand-in for one depth buffer. */
+            struct DepthTwin
+            {
+                Interception::Hooks::D3D9::IDirect3DSurface9* original_ptr = nullptr; /* of the application; held, so that no other surface gets its address */
+                Interception::Hooks::D3D9::IDirect3DSurface9* surface_ptr  = nullptr; /* of the texture                                                     */
+                Interception::Hooks::D3D9::IDirect3DTexture9* texture_ptr  = nullptr;
+            };
+
+            Interception::Hooks::D3D9::IDirect3DSurface9* m_back_buffer_ptr;   /* not held: the device keeps it until it is reset */
+            Interception::Hooks::D3D9::IDirect3DSurface9* m_color_surface_ptr;
+            std::map<void*, DepthTwin>                    m_depth_twin_map;    /* by the surface of the application */
+            Interception::Hooks::D3D9::IDirect3DDevice9*  m_device_ptr;
+            uint32_t                                      m_eye_height;
+            uint32_t                                      m_eye_width;
+            Interception::Hooks::D3D9::D3DFORMAT          m_format;
+            D3D9DriverFunctions                           m_functions;
+        };
+    }
+}
+
+#endif /* STEREO_CONVERTERDLL_D3D9_SIDE_BY_SIDE_TARGET_H */

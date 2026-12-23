@@ -176,6 +176,7 @@
 <tr><td><code>comfort</code></td><td>Optional. <a href="#format-comfort">Comfort</a>.</td></tr>
 <tr><td><code>screen_parallax</code>, <code>view_anchor_shift</code></td><td>Optional. The eyes of a program without matrices: <a href="#format-pixels">vertices in pixels</a> and <a href="#format-opengl">the camera of an OpenGL program</a>.</td></tr>
 <tr><td><code>shader_edits</code></td><td>Optional. Direct3D 9: how the vertex shaders are changed (<a href="#format-shaders">Positions computed in shaders</a>).</td></tr>
+<tr><td><code>live_analysis</code></td><td>Optional. Direct3D 9: how the live converter finds out what the draws are. <code>calls</code> (the default): all calls are analyzed, which the converter does not do for Direct3D 9, so it ends the program. <code>shaders</code>: only the shaders of a draw say what it is, which is fast; it needs <code>shader_edits</code>, and a recipe that also has rules or names draws is refused.</td></tr>
 <tr><td><code>baked</code></td><td>Written by <code>RecipeBake</code> (<a href="#format-baked">below</a>).</td></tr>
 </table>
 

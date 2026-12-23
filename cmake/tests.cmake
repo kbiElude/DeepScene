@@ -19,6 +19,11 @@ if (DEMOVRPLAYER_BUILD_TESTS)
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D7/d3d7_eye_renderer.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D7/d3d7_surface_twins.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D7/d3d7_windowed_mode.cpp"
+                                     "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D9/d3d9_driver_functions.cpp"
+                                     "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D9/d3d9_eye_renderer.cpp"
+                                     "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D9/d3d9_shader_draw_analyzer.cpp"
+                                     "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D9/d3d9_side_by_side_target.cpp"
+                                     "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D9/d3d9_texture_twin_table.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/OpenGL/gl_color_target_formats.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/OpenGL/gl_list_texture_tracker.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/OpenGL/gl_resolution_scaler.cpp"
@@ -102,7 +107,7 @@ if (DEMOVRPLAYER_BUILD_TESTS)
     target_compile_definitions(DemoVRPlayerTests PRIVATE DEMOVRPLAYER_APPS_DIR="${DemoVRPlayer_SOURCE_DIR}/apps"
                                                          DEMOVRPLAYER_REPOSITORY_ROOT="${DemoVRPlayer_SOURCE_DIR}"
                                                          DEMOVRPLAYER_TESTS_DATA_DIR="${DemoVRPlayer_SOURCE_DIR}/src/tests/data")
-    target_link_libraries(DemoVRPlayerTests gtest_main APIInterceptorTestSupport APIDumpLoader APIDumpNames Analysis D3D7Utils D3D8Utils Headset InjectionLauncher ReplayEngineCore Stereo StereoReplayEngineDLL Utils VRPlayerBackend d3d11 windowscodecs ws2_32)
+    target_link_libraries(DemoVRPlayerTests gtest_main APIInterceptorTestSupport APIDumpLoader APIDumpNames Analysis D3D7Utils D3D8Utils D3D9Utils Headset HooksCommon InjectionLauncher ReplayEngineCore Stereo StereoReplayEngineDLL Utils VRPlayerBackend d3d11 windowscodecs ws2_32)
 
     enable_testing()
     add_test(NAME DemoVRPlayerTests COMMAND DemoVRPlayerTests)

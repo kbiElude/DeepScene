@@ -190,7 +190,7 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
     }
 
     if (check_keys(root,
-                   {"affected", "baked", "cache_pixel_reads", "comfort", "fixed_depth_draws", "frame_pacing","key_scheme_version", "known_shape_keys", "on_carried_texture", "on_unknown_frame", "pushed", "recipe_version", "record_immediate_mode_blocks", "render_left_then_right_eye", "rules", "screen_parallax", "shader_edits", "skipped", "target", "unaffected", "view_anchor_shift"},
+                   {"affected", "baked", "cache_pixel_reads", "comfort", "fixed_depth_draws", "frame_pacing","key_scheme_version", "known_shape_keys", "live_analysis", "on_carried_texture", "on_unknown_frame", "pushed", "recipe_version", "record_immediate_mode_blocks", "render_left_then_right_eye", "rules", "screen_parallax", "shader_edits", "skipped", "target", "unaffected", "view_anchor_shift"},
                    "",
                    out_error_ptr) == false)
     {
@@ -206,6 +206,7 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
         const auto* frame_pacing_ptr                 = root.find_ptr("frame_pacing");
         const auto* key_scheme_version_ptr           = root.find_ptr("key_scheme_version");
         const auto* known_shape_keys_ptr             = root.find_ptr("known_shape_keys");
+        const auto* live_analysis_ptr                = root.find_ptr("live_analysis");
         const auto* on_carried_texture_ptr           = root.find_ptr("on_carried_texture");
         const auto* on_unknown_frame_ptr             = root.find_ptr("on_unknown_frame");
         const auto* pushed_ptr                       = root.find_ptr("pushed");
@@ -602,6 +603,26 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
             out_recipe_ptr->renders_left_then_right_eye = render_left_then_right_eye_ptr->bool_value;
         }
 
+        if (live_analysis_ptr != nullptr)
+        {
+            /* The text of a value that is not a string is empty. */
+            if (live_analysis_ptr->string_value == "calls")
+            {
+                out_recipe_ptr->live_analysis_kind = LiveAnalysisKind::CALLS;
+            }
+            else
+            if (live_analysis_ptr->string_value == "shaders")
+            {
+                out_recipe_ptr->live_analysis_kind = LiveAnalysisKind::SHADERS;
+            }
+            else
+            {
+                *out_error_ptr = "live_analysis: expected \"calls\" or \"shaders\"";
+
+                goto end;
+            }
+        }
+
         if (on_carried_texture_ptr != nullptr)
         {
             /* The text of a value that is not a string is empty. */
@@ -700,6 +721,14 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
             }
 
             out_recipe_ptr->rule_vec.push_back(rule);
+        }
+
+        if (out_recipe_ptr->live_analysis_kind         == LiveAnalysisKind::SHADERS &&
+            out_recipe_ptr->shader_edit_set.is_enabled == false)
+        {
+            *out_error_ptr = "live_analysis: \"shaders\" needs the shader_edits section, which says what the shaders do";
+
+            goto end;
         }
 
         if (out_recipe_ptr->carried_texture_policy      == CarriedTexturePolicy::MONO &&

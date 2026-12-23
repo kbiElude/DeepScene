@@ -11,6 +11,7 @@
 #include "live_stereo_converter.h"
 #include "stereo/core/call_draw_class_combiner.h"
 #include "stereo/OpenGL/gl_recorded_call_player.h"
+#include "bitmap_file_writer.h"
 #include "environment_variable_reader.h"
 #include "own_call_scope.h"
 #include "scoped_tick_adder.h"
@@ -75,13 +76,43 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
         m_log.write("The immediate-mode blocks are not recorded: the recipe serves pixel reads from one picture (cache_pixel_reads), which needs a callback on every call");
     }
 
+    if (in_recipe.shader_edit_set.is_enabled)
+    {
+        m_live_state.d3d9_renderer_ptr.reset(new D3D9EyeRenderer(in_recipe,
+                                                                 write_failure_func) );
+    }
+
     for (uint32_t n_api_func = 0;
                   n_api_func < APIInterceptor::APIFUNCTION_COUNT;
                 ++n_api_func)
     {
         const auto function    = static_cast<APIInterceptor::APIFunction>(n_api_func);
+        const bool is_d3d9     = (Capture::APIDumpLoader::get_api_group(function) == Capture::APIDumpLoader::APIGroup::D3D9);
         bool       has_handler = false;
 
+        if (is_d3d9)
+        {
+            const bool is_d3d9_call_followed = (m_live_state.d3d9_renderer_ptr != nullptr                  &&
+                                                m_live_state.d3d9_renderer_ptr->is_followed(function) );
+
+            if (is_d3d9_call_followed)
+            {
+                APIInterceptor::register_for_pre_callback(function,
+                                                         &LiveStereoConverter::on_pre_callback,
+                                                          this);
+
+                if (D3D9EyeRenderer::is_followed_after_the_call(function) )
+                {
+                    APIInterceptor::register_for_post_callback(function,
+                                                              &LiveStereoConverter::on_post_callback,
+                                                               this);
+                }
+            }
+
+            /* The hook of a call without a callback makes no data chunks, so there is nothing to release. */
+            has_handler = true;
+        }
+        else
         if (LiveCallAnalyzer::is_followed(function) )
         {
             /* A block that is recorded needs only the renderer to see its calls. The analysis is not given the vertex calls that the recorder holds: it is given how many
@@ -523,6 +554,35 @@ std::unique_ptr<Stereo::ConverterDLL::LiveStereoConverter> Stereo::ConverterDLL:
     return result_ptr;
 }
 
+bool Stereo::ConverterDLL::LiveStereoConverter::find_dump_path(std::string* out_path_ptr) const
+{
+    const uint64_t n_frame         = m_live_state.n_frames;
+    const bool     is_every_dumped = (m_live_state.dump_every           != 0                             &&
+                                      n_frame                           >= m_live_state.dump_first_frame &&
+                                      n_frame % m_live_state.dump_every == 0);
+    const bool     is_one_dumped   = (m_live_state.dump_frame != 0                        &&
+                                      m_live_state.dump_frame == n_frame);
+    bool           result          = false;
+
+    if (is_every_dumped ||
+        is_one_dumped)
+    {
+        char temp_i8vec260[MAX_PATH] = {};
+
+        if (::GetTempPathA(MAX_PATH,
+                           temp_i8vec260) != 0)
+        {
+            *out_path_ptr = std::string(temp_i8vec260) +
+                            "apistereo_frame_"         +
+                            std::to_string(n_frame)    +
+                            ".bmp";
+            result        = true;
+        }
+    }
+
+    return result;
+}
+
 std::unique_lock<Utils::Parallel::SrwMutex> Stereo::ConverterDLL::LiveStereoConverter::lock_state_for_call(const APIInterceptor::APIFunction& in_api_func)
 {
     std::unique_lock<Utils::Parallel::SrwMutex> result;
@@ -605,6 +665,23 @@ std::string Stereo::ConverterDLL::LiveStereoConverter::make_statistics_line() co
                                                                                     " mismatches)"
                                                                                   : std::string();
 
+    std::string d3d9_text;
+
+    if (m_live_state.d3d9_renderer_ptr != nullptr)
+    {
+        const auto d3d9_stats = m_live_state.d3d9_renderer_ptr->get_statistics();
+
+        d3d9_text = ", Direct3D 9: "                        +
+                    std::to_string(d3d9_stats.n_scene_draws)  +
+                    " draws made for each eye, "              +
+                    std::to_string(d3d9_stats.n_single_draws) +
+                    " made once, "                            +
+                    std::to_string(d3d9_stats.n_failed_draws) +
+                    " refused by the device, "                +
+                    std::to_string(d3d9_stats.n_twins)        +
+                    " twin textures";
+    }
+
     return "After "                                                       +
            std::to_string(m_live_state.n_frames)                          +
            " frames: "                                                    +
@@ -622,6 +699,7 @@ std::string Stereo::ConverterDLL::LiveStereoConverter::make_statistics_line() co
            " matrices kept"                                               +
            twin_text                                                      +
            gl_text                                                        +
+           d3d9_text                                                      +
            cost_text;
 }
 
@@ -657,6 +735,76 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_d3d7_frame_ending(const APIIn
     }
 
     count_frame(out_log_line_vec_ptr);
+}
+
+void Stereo::ConverterDLL::LiveStereoConverter::on_d3d9_post(const APIInterceptor::APIFunction&         in_api_func,
+                                                             const uint32_t&                            in_n_arguments,
+                                                             const APIInterceptor::APIFunctionArgument* in_arguments_ptr,
+                                                             const APIInterceptor::APIFunctionArgument& in_returned_value)
+{
+    const HRESULT                                     hresult = (in_returned_value.type == APIInterceptor::ARGTYPE_I32) ? static_cast<HRESULT>(in_returned_value.get_i32() )
+                                                                                                                        : static_cast<HRESULT>(in_returned_value.get_u32() );
+    const std::unique_lock<Utils::Parallel::SrwMutex> lock    = lock_state_for_call(in_api_func);
+
+    m_live_state.d3d9_renderer_ptr->on_post(in_api_func,
+                                            in_arguments_ptr,
+                                            hresult);
+
+    release_chunks(in_n_arguments,
+                   in_arguments_ptr);
+}
+
+void Stereo::ConverterDLL::LiveStereoConverter::on_d3d9_pre(const APIInterceptor::APIFunction&         in_api_func,
+                                                            const uint32_t&                            in_n_arguments,
+                                                            const APIInterceptor::APIFunctionArgument* in_arguments_ptr,
+                                                            bool*                                      out_should_pass_through_ptr)
+{
+    std::vector<std::string> log_line_vec;
+
+    {
+        const std::unique_lock<Utils::Parallel::SrwMutex> lock = lock_state_for_call(in_api_func);
+
+        if (in_api_func == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_PRESENT)
+        {
+            std::string dump_path;
+
+            count_frame(&log_line_vec);
+
+            if (find_dump_path(&dump_path) )
+            {
+                uint32_t             height       = 0;
+                std::vector<uint8_t> pixel_u8_vec;
+                uint32_t             width        = 0;
+                bool                 is_written   = m_live_state.d3d9_renderer_ptr->read_eyes(&width,
+                                                                                              &height,
+                                                                                              &pixel_u8_vec);
+
+                if (is_written)
+                {
+                    is_written = BitmapFileWriter::write(dump_path,
+                                                         width,
+                                                         height,
+                                                         true, /* in_is_top_row_first */
+                                                         pixel_u8_vec.data() );
+                }
+
+                log_line_vec.push_back((is_written) ? "A frame is written to a file"
+                                                    : "A frame cannot be written to a file");
+            }
+        }
+
+        *out_should_pass_through_ptr = m_live_state.d3d9_renderer_ptr->on_pre(in_api_func,
+                                                                              in_n_arguments,
+                                                                              in_arguments_ptr);
+    }
+
+    for (const auto& log_line : log_line_vec)
+    {
+        m_log.write(log_line);
+    }
+
+    release_chunks(in_n_arguments,
+                   in_arguments_ptr);
 }
 
 bool Stereo::ConverterDLL::LiveStereoConverter::on_gl_draws(Analysis::Recipe::DrawClass* out_draw_class_ptr,
@@ -746,6 +894,16 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_post_callback(APIInterceptor:
     {
         release_chunks(in_n_arguments_out,
                        in_arguments_out_ptr);
+    }
+    else
+    if (D3D9EyeRenderer::is_followed_after_the_call(in_api_func) )
+    {
+        this_ptr->on_d3d9_post(in_api_func,
+                               in_n_arguments_out,
+                               in_arguments_out_ptr,
+                              *in_returned_value_ptr);
+
+        goto end;
     }
 
     if (is_own_call == false)
@@ -1224,10 +1382,20 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_pre_callback(APIInterceptor::
             ::QueryPerformanceCounter(&start_qpc);
         }
 
-        static_cast<LiveStereoConverter*>(in_user_arg_ptr)->on_pre(in_api_func,
-                                                                   in_n_arguments,
-                                                                   in_arguments_ptr,
-                                                                   out_should_pass_through_ptr);
+        if (Capture::APIDumpLoader::get_api_group(in_api_func) == Capture::APIDumpLoader::APIGroup::D3D9)
+        {
+            static_cast<LiveStereoConverter*>(in_user_arg_ptr)->on_d3d9_pre(in_api_func,
+                                                                            in_n_arguments,
+                                                                            in_arguments_ptr,
+                                                                            out_should_pass_through_ptr);
+        }
+        else
+        {
+            static_cast<LiveStereoConverter*>(in_user_arg_ptr)->on_pre(in_api_func,
+                                                                       in_n_arguments,
+                                                                       in_arguments_ptr,
+                                                                       out_should_pass_through_ptr);
+        }
 
         if (is_timed)
         {
@@ -1363,29 +1531,16 @@ void Stereo::ConverterDLL::LiveStereoConverter::pass_d3d7_frame(void* in_primary
     {
         void* const back_buffer_twin_ptr = m_live_state.d3d7_renderer_ptr->get_twin_ptr(back_buffer_ptr);
 
-        /* A debugging aid: writes the eye images of one frame to a file. */
-        if ( (m_live_state.dump_frame                           != 0                             &&
-              m_live_state.n_frames                             == m_live_state.dump_frame)      ||
-             (m_live_state.dump_every                           != 0                             &&
-              m_live_state.n_frames                             >= m_live_state.dump_first_frame &&
-              m_live_state.n_frames   % m_live_state.dump_every == 0) )
+        std::string dump_path;
+
+        if (find_dump_path(&dump_path) )
         {
-            char temp_i8vec260[MAX_PATH] = {};
+            const bool is_written = D3D7HostMemoryExporter::write_debug_image(back_buffer_ptr,
+                                                                              back_buffer_twin_ptr,
+                                                                              dump_path);
 
-            if (::GetTempPathA(MAX_PATH,
-                               temp_i8vec260) != 0)
-            {
-                const std::string filename   = std::string(temp_i8vec260)            +
-                                               "apistereo_frame_"                    +
-                                               std::to_string(m_live_state.n_frames) +
-                                               ".bmp";
-                const bool        is_written = D3D7HostMemoryExporter::write_debug_image(back_buffer_ptr,
-                                                                                         back_buffer_twin_ptr,
-                                                                                         filename);
-
-                m_log.write((is_written) ? "A frame is written to a file"
-                                         : "A frame cannot be written to a file");
-            }
+            m_log.write((is_written) ? "A frame is written to a file"
+                                     : "A frame cannot be written to a file");
         }
 
         m_d3d7_paced_frame_publisher_ptr->on_present(nullptr, /* in_device_ptr */
@@ -1404,28 +1559,15 @@ void Stereo::ConverterDLL::LiveStereoConverter::pass_d3d7_frame(void* in_primary
 
 void Stereo::ConverterDLL::LiveStereoConverter::pass_gl_frame(const GLFrameImages& in_images)
 {
-    /* A debugging aid: writes the eye images of one frame to a file (the same environment variables as for Direct3D 7). */
-    if ( (m_live_state.dump_frame                           != 0                             &&
-          m_live_state.n_frames                             == m_live_state.dump_frame)      ||
-         (m_live_state.dump_every                           != 0                             &&
-          m_live_state.n_frames                             >= m_live_state.dump_first_frame &&
-          m_live_state.n_frames   % m_live_state.dump_every == 0) )
+    std::string dump_path;
+
+    if (find_dump_path(&dump_path) )
     {
-        char temp_i8vec260[MAX_PATH] = {};
+        const bool is_written = GLFrameExporter::write_debug_image(in_images,
+                                                                   dump_path);
 
-        if (::GetTempPathA(MAX_PATH,
-                           temp_i8vec260) != 0)
-        {
-            const std::string filename   = std::string(temp_i8vec260)            +
-                                           "apistereo_frame_"                    +
-                                           std::to_string(m_live_state.n_frames) +
-                                           ".bmp";
-            const bool        is_written = GLFrameExporter::write_debug_image(in_images,
-                                                                              filename);
-
-            m_log.write((is_written) ? "A frame is written to a file"
-                                     : "A frame cannot be written to a file");
-        }
+        m_log.write((is_written) ? "A frame is written to a file"
+                                 : "A frame cannot be written to a file");
     }
 
     m_gl_paced_frame_publisher_ptr->on_present(nullptr,

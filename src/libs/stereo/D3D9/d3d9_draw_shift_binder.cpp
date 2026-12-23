@@ -46,6 +46,29 @@ bool Stereo::D3D9::D3D9DrawShiftBinder::bind(Interception::Hooks::D3D9::IDirect3
     return result;
 }
 
+bool Stereo::D3D9::D3D9DrawShiftBinder::check_shift_is_kept(Interception::Hooks::D3D9::IDirect3DDevice9* in_device_ptr,
+                                                            const uint32_t&                              in_n_frame,
+                                                            std::string*                                 out_error_ptr) const
+{
+    const auto     get_func_ptr   = APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_GETVERTEXSHADERCONSTANTF>(in_device_ptr,
+                                                                                                                                             Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETVERTEXSHADERCONSTANTF);
+    const uint32_t shift_register = m_shader_table.get_shift_register();
+    const bool     result         = m_constant_writer.check_is_kept(get_func_ptr,
+                                                                    in_device_ptr,
+                                                                    shift_register);
+
+    if (result == false)
+    {
+        *out_error_ptr = "The application writes the vertex shader constant c"             +
+                         std::to_string(shift_register)                                    +
+                         " in frame "                                                      +
+                         std::to_string(in_n_frame)                                        +
+                         ". The recipe needs a register that the application does not use.";
+    }
+
+    return result;
+}
+
 bool Stereo::D3D9::D3D9DrawShiftBinder::find_is_shifted(Interception::Hooks::D3D9::IDirect3DDevice9* in_device_ptr,
                                                         const uint32_t&                              in_n_frame,
                                                         std::string*                                 out_error_ptr)

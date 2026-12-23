@@ -22,6 +22,11 @@ namespace Stereo
         public:
             D3D9EyeShiftConstantWriter();
 
+            /* Whether the constant still has the shift that was written last: an application that writes the constant itself would undo the shift. True if nothing was written yet. */
+            bool check_is_kept(const Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_GETVERTEXSHADERCONSTANTF& in_get_constants_func_ptr,
+                               Interception::Hooks::D3D9::IDirect3DDevice9*                                    in_device_ptr,
+                               const uint32_t&                                                                 in_shift_register) const;
+
             /* To be called when something else may have changed the constant: a reset or a new device, or a state block that was applied. */
             void forget();
 

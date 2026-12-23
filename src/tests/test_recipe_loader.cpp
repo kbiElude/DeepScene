@@ -263,6 +263,38 @@ TEST_F(RecipeLoaderTest, ThePolicyForCarriedTexturesIsRead)
                    "baked.per_eye_textures must be empty");
 }
 
+TEST_F(RecipeLoaderTest, TheKindOfTheLiveAnalysisIsRead)
+{
+    const char* const shader_edits_text_ptr = "\"shader_edits\": {\"format\": \"d3d9_bytecode\", \"eye_shift\": {\"binding\": \"vs_float_constant\", \"register\": 255}, \"shaders\": [{\"hash\": \"0x0000000000000001\", \"shift\": \"always\", \"edits\": [{\"op\": \"insert\", \"at_word\": 1, \"words\": [\"00000000\"], \"note\": \"nop\"}]}]},";
+
+    const std::pair<std::string, Analysis::Recipe::LiveAnalysisKind> case_array[] =
+    {
+        {shader_edits_text_ptr,                                                     Analysis::Recipe::LiveAnalysisKind::CALLS},
+        {std::string("\"live_analysis\": \"calls\",")   + shader_edits_text_ptr, Analysis::Recipe::LiveAnalysisKind::CALLS},
+        {std::string("\"live_analysis\": \"shaders\",") + shader_edits_text_ptr, Analysis::Recipe::LiveAnalysisKind::SHADERS}
+    };
+
+    for (const auto& kind_case : case_array)
+    {
+        std::string              error;
+        Analysis::Recipe::Recipe recipe;
+
+        ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(get_recipe_text(kind_case.first.c_str(),
+                                                                          ""),
+                                                         &recipe,
+                                                         &error) ) << error;
+        EXPECT_EQ  (recipe.live_analysis_kind,
+                    kind_case.second);
+    }
+
+    expect_refused(get_recipe_text("\"live_analysis\": \"guess\",",
+                                   ""),
+                   "live_analysis: expected \"calls\" or \"shaders\"");
+    expect_refused(get_recipe_text("\"live_analysis\": \"shaders\",",
+                                   ""),
+                   "needs the shader_edits section");
+}
+
 TEST_F(RecipeLoaderTest, EveryPolicyForUnknownFramesIsRead)
 {
     const struct

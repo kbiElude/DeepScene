@@ -457,16 +457,22 @@
   <rect class="box2" x="10" y="298" width="880" height="90" rx="8"/><text class="title" x="450" y="320" text-anchor="middle">Helpers the adapters share</text><text class="small" x="450" y="342" text-anchor="middle">RenderScalePlanner, ResolutionHazardGate (decide the scale) · EyeImageLimits · PixelRowWriter</text><text class="small" x="450" y="358" text-anchor="middle">InvisibleWindowManager (hides the application's windows) · OwnCallScope (keeps the converter's own calls apart)</text><text class="small" x="450" y="374" text-anchor="middle">HostMemoryExporterBase (what the exporters share) · EnvironmentVariableReader · ScopedTickAdder</text>
   <path class="arrow" d="M330 35H262"/><path class="arrow" d="M400 60L200 98"/><path class="arrow" d="M450 60V98"/><path class="arrow" d="M500 60L700 98"/><path class="arrow" d="M570 35H638"/><path class="arrow" d="M450 276V296"/>
 </svg>
-<figcaption><code>LiveStereoConverter</code> gives each call to the adapter of its API; the adapters use the shared helpers.</figcaption>
+<figcaption><code>LiveStereoConverter</code> gives each call to the adapter of its API; the adapters use the shared helpers. The adapter of Direct3D 9 (<code>D3D9/</code>, not drawn) gets its calls past the <code>LiveCallAnalyzer</code>.</figcaption>
 </figure>
 <table>
 <tr><th>Group</th><th>Class</th><th>What it does</th></tr>
-<tr><td rowspan="2">Core</td><td><code>LiveStereoConverter</code></td><td>Orders the work of each call: follows the calls as the analysis of a dump does, asks the recipe what each draw is, and passes the frames on to the viewer.</td></tr>
+<tr><td rowspan="3">Core</td><td><code>LiveStereoConverter</code></td><td>Orders the work of each call: follows the calls as the analysis of a dump does, asks the recipe what each draw is, and passes the frames on to the viewer.</td></tr>
 <tr><td><code>LiveCallAnalyzer</code></td><td>Gives the analysis the calls as a dump would.</td></tr>
+<tr><td><code>ILiveDrawAnalyzer</code></td><td>What a renderer asks about a draw, without knowing how the answer is found. The recipe names the implementation (<code>live_analysis</code>). Only the Direct3D 9 adapter uses it.</td></tr>
 <tr><td rowspan="4">Direct3D 8 adapter (<code>D3D8/</code>)</td><td><code>D3D8EyeRenderer</code></td><td>Renders the second eye; also makes the draws of vertices in pixels that the call carries for both eyes.</td></tr>
 <tr><td><code>D3D8ResolutionScaler</code></td><td>Scales the resolution.</td></tr>
 <tr><td><code>D3D8WindowedMode</code></td><td>Forces windowed mode and makes the window invisible.</td></tr>
 <tr><td><code>D3D8HostMemoryExporter</code></td><td>Exports the frame into the channel's memory: copies the frame to the channel and the right eye of it on two <code>JobThread</code>s.</td></tr>
+<tr><td rowspan="5">Direct3D 9 adapter (<code>D3D9/</code>)</td><td><code>D3D9EyeRenderer</code></td><td>Draws both eyes side by side into one surface: makes each draw, clear and copy of the picture once for each eye. Ends the application on what it cannot follow.</td></tr>
+<tr><td><code>D3D9SideBySideTarget</code></td><td>The surface that stands in for the back buffer, twice as wide, and the depth buffers that go with it, which can be read.</td></tr>
+<tr><td><code>D3D9TextureTwinTable</code></td><td>The right eye's copies of the textures that the picture is copied to.</td></tr>
+<tr><td><code>D3D9ShaderDrawAnalyzer</code></td><td>An <code>ILiveDrawAnalyzer</code> for recipes whose shader edits say all there is to say about the draws.</td></tr>
+<tr><td><code>D3D9DriverFunctions</code></td><td>The methods of the device, past the hooks.</td></tr>
 <tr><td rowspan="4">Direct3D 7 adapter (<code>D3D7/</code>)</td><td><code>D3D7EyeRenderer</code></td><td>Renders the right eye, and the draws of vertices in picture space, which the core's plan moves for each eye.</td></tr>
 <tr><td><code>D3D7SurfaceTwins</code></td><td>Holds the right eye's copies of the surfaces that the application renders to.</td></tr>
 <tr><td><code>D3D7WindowedMode</code></td><td>Makes the application render to a window and makes it invisible.</td></tr>
@@ -480,13 +486,14 @@
 <tr><td><code>GLFrameExporter</code></td><td>Passes the frame on: through shared textures, or into the channel's memory on a <code>JobThread</code>.</td></tr>
 <tr><td><code>GLSharedImageWriter</code></td><td>Has the graphics card copy the eye images into the textures that the presenter shares.</td></tr>
 <tr><td><code>GLDriverFunctions</code>, <code>GLExtensionFunctions</code></td><td>The functions that the converter calls straight from the driver, not through the hooks, and the ones that <code>opengl32.dll</code> does not export.</td></tr>
-<tr><td rowspan="11">Shared</td><td><code>PacedFramePublisher</code></td><td>Passes the frames that the application is about to present to the viewer, at the pace at which the viewer shows them.</td></tr>
+<tr><td rowspan="12">Shared</td><td><code>PacedFramePublisher</code></td><td>Passes the frames that the application is about to present to the viewer, at the pace at which the viewer shows them.</td></tr>
 <tr><td><code>SessionLog</code></td><td>The log of the session, which the programs around the application read.</td></tr>
 <tr><td><code>HostMemoryExporterBase</code></td><td>The base of the exporters that pass the images through the host memory of the channel: the transport kind, and <code>pace()</code>, the wait for the viewer and, when no viewer keeps time, the hold to the rate of the recipe's <code>frame_pacing</code>, whose ceiling holds with a viewer too.</td></tr>
 <tr><td><code>RenderScalePlanner</code></td><td>Decides how much larger than requested an application renders, and reports it. Also where the picture sits in an eye image of other proportions (<code>EyeLayout</code>).</td></tr>
 <tr><td><code>ResolutionHazardGate</code></td><td>Stops an application that would be shown wrongly when it renders larger than it asks, or in another place of the image.</td></tr>
 <tr><td><code>EyeImageLimits</code></td><td>The largest image that one eye can have, since both eyes go side by side in one frame of the channel.</td></tr>
 <tr><td><code>PixelRowWriter</code></td><td>Copies the rows of the image of an eye into an image that holds one or two eyes side by side, and makes black what is outside the picture.</td></tr>
+<tr><td><code>BitmapFileWriter</code></td><td>Writes the images of the eyes to a file, for the <code>APISTEREO_DUMP_*</code> switches.</td></tr>
 <tr><td><code>InvisibleWindowManager</code></td><td>Makes the windows of the application invisible, so that its images appear only where the converter shows them.</td></tr>
 <tr><td><code>OwnCallScope</code></td><td>Keeps the converter's own calls apart from the application's.</td></tr>
 <tr><td><code>EnvironmentVariableReader</code></td><td>Reads the environment variables that the converter uses as switches.</td></tr>

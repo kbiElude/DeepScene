@@ -25,7 +25,7 @@
 </nav></header>
 <main>
 <h1>Live conversion</h1>
-<p class="lead">The converter lives inside the program it converts. It watches each call, decides how a draw is treated, renders the second eye, and hands both images to another process. This page covers its structure, the resolution, the pacing, the adapters of Direct3D 7, Direct3D 8 and OpenGL, the frame channel and the log.</p>
+<p class="lead">The converter lives inside the program it converts. It watches each call, decides how a draw is treated, renders the second eye, and hands both images to another process. This page covers its structure, the resolution, the pacing, the adapters of Direct3D 7, Direct3D 8, Direct3D 9 and OpenGL, the frame channel and the log.</p>
 <ol class="toc">
   <li><a href="#inside">Inside the program</a></li>
   <li><a href="#adapters">Decisions and adapters</a></li>
@@ -33,6 +33,7 @@
   <li><a href="#resolution">Resolution</a></li>
   <li><a href="#pacing">Keeping the frames even</a></li>
   <li><a href="#d3d7">Vertices in pixels</a></li>
+  <li><a href="#d3d9">Direct3D 9</a></li>
   <li><a href="#opengl">OpenGL</a></li>
   <li><a href="#channel">The frame channel</a></li>
   <li><a href="#log">The log and the switches</a></li>
@@ -88,6 +89,7 @@
 <tr><th>API</th><th>Folder</th><th>Classes</th></tr>
 <tr><td>Direct3D 8</td><td><code>runtime/converter_dll/D3D8</code></td><td><code>D3D8EyeRenderer</code>, <code>D3D8ResolutionScaler</code>, <code>D3D8WindowedMode</code>, <code>D3D8HostMemoryExporter</code></td></tr>
 <tr><td>Direct3D 7</td><td><code>runtime/converter_dll/D3D7</code></td><td><code>D3D7EyeRenderer</code>, <code>D3D7SurfaceTwins</code>, <code>D3D7WindowedMode</code>, <code>D3D7HostMemoryExporter</code></td></tr>
+<tr><td>Direct3D 9</td><td><code>runtime/converter_dll/D3D9</code></td><td><code>D3D9EyeRenderer</code>, <code>D3D9SideBySideTarget</code>, <code>D3D9TextureTwinTable</code>, <code>D3D9ShaderDrawAnalyzer</code>, <code>D3D9DriverFunctions</code></td></tr>
 <tr><td>OpenGL</td><td><code>runtime/converter_dll/OpenGL</code></td><td><code>GLEyeRenderer</code>, <code>GLEyeTargets</code>, <code>GLFrameReader</code>, <code>GLResolutionScaler</code>, <code>GLFrameExporter</code>, <code>GLSharedImageWriter</code>, <code>GLDriverFunctions</code>, <code>GLExtensionFunctions</code></td></tr>
 </table>
 
@@ -103,6 +105,12 @@
   <li>does what depends on the size of what it renders to, while it is rendered larger or in another place of the image (<code>ResolutionHazardGate</code>); a program that sets a vertex format in pixels is one of these, because its vertices are not scaled by the scaler of Direct3D 8.</li>
 </ul></td></tr>
 <tr><td>Direct3D 7</td><td>Only when it draws vertices in pixels while bars move its picture (see <a href="#eyelayout">Resolution per eye</a>). A call it cannot repeat for the right eye is counted and told in the log, and the right eye shows wrong content there.</td></tr>
+<tr><td>Direct3D 9</td><td><ul class="tight" style="margin:0">
+  <li>uses a shader that the recipe does not know, or writes the constant of the shift;</li>
+  <li>has a multisampled back buffer, more than one render target at a time, an additional swap chain or a second device;</li>
+  <li>uses state blocks or patches, or draws vertices that the call carries;</li>
+  <li>asks for its render target or depth buffer, draws into a copy of its picture, or writes to the picture or a copy of it from memory.</li>
+</ul></td></tr>
 <tr><td>OpenGL</td><td><ul class="tight" style="margin:0">
   <li>does what depends on the size of what it renders to, while it is rendered larger or in another place of the image (see <a href="#opengl">Refused calls</a>);</li>
   <li>would need a texture or framebuffer larger than the driver makes, or an eye image larger than the channel passes on.</li>
@@ -115,6 +123,7 @@
 <tr><th>Adapter</th><th>When the program is hidden</th><th>How</th></tr>
 <tr><td>Direct3D 8</td><td>Always.</td><td><code>D3D8WindowedMode</code> changes the parameters of the device: a window, the desktop format, one back buffer, a swap effect that a window supports.</td></tr>
 <tr><td>Direct3D 7</td><td>When the channel has an eye size (see below).</td><td><code>D3D7WindowedMode</code>, described under <a href="#d3d7">Vertices in pixels</a>.</td></tr>
+<tr><td>Direct3D 9</td><td>Never.</td><td></td></tr>
 <tr><td>OpenGL</td><td>When the channel has an eye size.</td><td>The program renders to the framebuffers of <code>GLEyeTargets</code> and never to its window.</td></tr>
 </table>
 <ul>
@@ -402,6 +411,27 @@
 
 <h3>The images</h3>
 <p>The back buffer is read before a flip, or before the blit of the surface the program rendered to onto the primary surface (how a program in a window shows a frame). It is converted to B, G, R of 8 bits and put into the channel, the two eyes side by side. When no screen keeps time (no program that shows the images, or one that does not say), the converter holds the program to a frame rate (see <a href="#switches">the switches</a>).</p>
+
+<h2 id="d3d9">Direct3D 9</h2>
+<p>A program that computes its positions in vertex shaders has no matrices to change, so <code>D3D9EyeRenderer</code> gives the device the shaders as the recipe edits them (<a href="recipes.html#format-shaders">Positions computed in shaders</a>). Both eyes are drawn side by side into one surface that stands in for the back buffer.</p>
+<table>
+<tr><th>What the program does</th><th>What the converter does</th></tr>
+<tr><td>Makes or resets the device</td><td>Makes the surface for both eyes, twice as wide as the back buffer (<code>D3D9SideBySideTarget</code>). A depth buffer gets a stand-in of the same width, a texture, so that it can be read.</td></tr>
+<tr><td>Draws to the back buffer</td><td>Makes the draw twice, in the viewport of each eye. The next draw starts with the eye that the last one ended with, so the viewport changes once for a draw.</td></tr>
+<tr><td>Draws to another target</td><td>Makes the draw once.</td></tr>
+<tr><td>Clears or fills the picture</td><td>Does it in both halves.</td></tr>
+<tr><td>Copies the picture to a texture</td><td>Copies the half of each eye. The right eye's goes to a twin of the texture (<code>D3D9TextureTwinTable</code>), which the right eye samples from in place of it.</td></tr>
+<tr><td>Presents</td><td>Copies the left eye to the back buffer, for the window of the program. The images are not passed on to the frame channel; the switches <code>APISTEREO_DUMP_*</code> write them to files. Both eyes have the same view.</td></tr>
+</table>
+
+<h3>What a draw is</h3>
+<p>The renderer asks an <code>ILiveDrawAnalyzer</code> what a draw is, and does not know how the answer is found. The recipe names the analysis (<code>live_analysis</code>), so a program that is harder to understand can have another one. <code>D3D9ShaderDrawAnalyzer</code> follows no calls: every draw belongs to the scene, and its shaders say whether it is shifted.</p>
+
+<h3>Only the calls that matter</h3>
+<p>A function that neither the renderer nor the analyzer follows gets no callback, so its hook copies no arguments. The constants that a program writes for its shaders are the largest part of its calls and are among these. The converter therefore does not see a program that writes the constant of the shift itself: it reads that constant back once a frame, and ends the program if it has changed.</p>
+
+<h3>The images of the two eyes</h3>
+<p>With the same view for both eyes, the left half has the picture of the program bit for bit. The right half differs from it by one or two levels in some pixels, and by more in a few, because the graphics card computes the same triangle at a place farther to the right.</p>
 
 <h2 id="opengl">OpenGL</h2>
 <p>A program of OpenGL (fixed function, a camera that is the model-view matrix) is converted by the same pieces with <code>GLEyeRenderer</code>.</p>
@@ -742,7 +772,7 @@
 <tr><td><code>APISTEREO_DEPTH_STRENGTH</code></td><td>1 is natural, and follows the limit of each scene; 0 is none, 2 twice natural.</td></tr>
 <tr><td><code>APISTEREO_PUSH_OVERLAY</code></td><td>Whether what the recipe pushes is pushed (0: no), for every API. The setting of the VR player is then ignored. Without it, and without a VR player to say, the recipe's <code>comfort.push_by_default</code> decides.</td></tr>
 <tr><td><code>APISTEREO_TARGET_EYE_WIDTH</code>, <code>_HEIGHT</code></td><td>The target size of an eye. Both are needed, and they are read only when the channel has no size (the VR player always sets one). They also have the program render to the invisible window.</td></tr>
-<tr><td><code>APISTEREO_DUMP_FRAME</code>, <code>APISTEREO_DUMP_EVERY</code>, <code>APISTEREO_DUMP_FIRST_FRAME</code></td><td>Direct3D 7 and OpenGL: a frame, both eyes, to <code>%TEMP%\apistereo_frame_N.bmp</code>. <code>_FRAME</code> names the one frame, <code>_EVERY</code> writes every that many frames, from <code>_FIRST_FRAME</code> on.</td></tr>
+<tr><td><code>APISTEREO_DUMP_FRAME</code>, <code>APISTEREO_DUMP_EVERY</code>, <code>APISTEREO_DUMP_FIRST_FRAME</code></td><td>Direct3D 7, Direct3D 9 and OpenGL: a frame, both eyes, to <code>%TEMP%\apistereo_frame_N.bmp</code>. <code>_FRAME</code> names the one frame, <code>_EVERY</code> writes every that many frames, from <code>_FIRST_FRAME</code> on.</td></tr>
 <tr><td><code>APISTEREO_SHARE_TEXTURES</code></td><td>OpenGL: 0 sends the images through the memory of the channel instead of shared textures.</td></tr>
 <tr><td><code>APISTEREO_DUMP_SCENES</code></td><td>OpenGL: up to sixty frames of each scene to <code>%TEMP%\apistereo_scene_&lt;key&gt;[_N].bmp</code>. The first is written when the scene has lasted a second and a half, the others half a second apart. The log has the key, the frame, where the eyes converged and how far apart they were (see <a href="recipes.html">Recipes</a>).</td></tr>
 <tr><td><code>APISTEREO_FRAME_RATE</code></td><td>Overrides the <code>frame_pacing</code> of the recipe for a run, for every API: when no screen keeps time, the application is held to that many frames a second. 0 means it is not held. A ceiling of the recipe still holds.</td></tr>

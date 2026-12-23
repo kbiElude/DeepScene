@@ -1,6 +1,6 @@
 # The stereo converter: a DLL which goes into the application and draws each frame for both eyes. The pixel converter of the replay engine
 # is used as it is, to turn a back buffer of any format into BGRA. Built for x86 and for x64 (see build.bat), since the launcher has to be
-# of the architecture of the application. What is of Direct3D 7 is in D3D7/, what is of Direct3D 8 in D3D8/ and what is of OpenGL in OpenGL/;
+# of the architecture of the application. What is of Direct3D 7 is in D3D7/, of Direct3D 8 in D3D8/, of Direct3D 9 in D3D9/ and of OpenGL in OpenGL/;
 # what routes the calls to them and what they share is here.
 file(GLOB_RECURSE Sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
                                             "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
@@ -12,7 +12,7 @@ add_library(StereoConverterDLL SHARED ${Sources}
 target_include_directories(StereoConverterDLL PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
                                                       "${APIInterceptor_SOURCE_DIR}/src/replay/replay_engine_dll")
 
-target_link_libraries(StereoConverterDLL APIInterceptor D3D7Utils D3D8Utils Stereo opengl32 winmm)
+target_link_libraries(StereoConverterDLL APIInterceptor D3D7Utils D3D8Utils D3D9Utils Stereo opengl32 winmm)
 
 set_architecture_name(StereoConverterDLL)
 

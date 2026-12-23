@@ -10,6 +10,30 @@ Stereo::D3D9::D3D9EyeShiftConstantWriter::D3D9EyeShiftConstantWriter()
     /* Stub */
 }
 
+bool Stereo::D3D9::D3D9EyeShiftConstantWriter::check_is_kept(const Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_GETVERTEXSHADERCONSTANTF& in_get_constants_func_ptr,
+                                                             Interception::Hooks::D3D9::IDirect3DDevice9*                                    in_device_ptr,
+                                                             const uint32_t&                                                                 in_shift_register) const
+{
+    bool result = true;
+
+    if (m_is_known)
+    {
+        constexpr UINT N_REGISTERS = 1;
+
+        float         constant_fp32vec4[4] = {};
+        const HRESULT hresult              = in_get_constants_func_ptr(in_device_ptr,
+                                                                       in_shift_register,
+                                                                       constant_fp32vec4,
+                                                                       N_REGISTERS);
+
+        result = (hresult              >= 0                               &&
+                  constant_fp32vec4[0] == m_written_shift.x_offset        &&
+                  constant_fp32vec4[1] == m_written_shift.x_offset_per_w);
+    }
+
+    return result;
+}
+
 void Stereo::D3D9::D3D9EyeShiftConstantWriter::forget()
 {
     m_is_known = false;

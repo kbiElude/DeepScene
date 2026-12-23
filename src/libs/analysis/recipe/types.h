@@ -69,6 +69,13 @@ namespace Analysis
             SCREEN_ONLY   /* only a program that shows the images keeps time; the application runs free */
         };
 
+        /* How the live converter finds out what the draws of a Direct3D 9 application are. */
+        enum class LiveAnalysisKind
+        {
+            CALLS,  /* all calls are analyzed, as for the baking of a recipe               */
+            SHADERS /* only the shaders of a draw say what it is (see ShaderEditSet): fast */
+        };
+
         enum class MatrixKind
         {
             ANY,
@@ -460,6 +467,7 @@ namespace Analysis
             /* Draws the right eye of an OpenGL application once for a run of its calls, after the left eye has been drawn for each block, in place of drawing both eyes for each block (see GLRunRecorder). It changes
              * which framebuffer is bound far less often, which is most of what a program with thousands of blocks a frame costs. Needs records_immediate_mode_blocks. Off unless the recipe asks. */
             bool                          renders_left_then_right_eye = false;
+            LiveAnalysisKind              live_analysis_kind = LiveAnalysisKind::CALLS;
             std::vector<MatrixRule>       rule_vec;
             std::vector<SceneConvergence> scene_convergence_vec;
             ScreenParallaxSettings        screen_parallax;                 /* see ScreenParallaxSettings; not enabled unless the recipe has it */

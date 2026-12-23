@@ -31,6 +31,13 @@ namespace Stereo
                       const uint32_t&                              in_n_frame,
                       std::string*                                 out_error_ptr);
 
+            /* Returns false, with the reason in the error, if the application has written the constant of the shift since the last draw. For a caller that does not see the
+             * constants that the application writes (see D3D9EditedShaderTable::check_constant_write()): once a frame is enough to find out about such an application.
+             */
+            bool check_shift_is_kept(Interception::Hooks::D3D9::IDirect3DDevice9* in_device_ptr,
+                                     const uint32_t&                              in_n_frame,
+                                     std::string*                                 out_error_ptr) const;
+
             /* To be called when the device can have other shaders than at the last draw. */
             void on_shaders_changed();
 

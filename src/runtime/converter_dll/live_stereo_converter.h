@@ -20,6 +20,7 @@
 #include "D3D8/d3d8_host_memory_exporter.h"
 #include "D3D8/d3d8_resolution_scaler.h"
 #include "D3D8/d3d8_windowed_mode.h"
+#include "D3D9/d3d9_eye_renderer.h"
 #include "paced_frame_publisher.h"
 #include "OpenGL/gl_eye_renderer.h"
 #include "OpenGL/gl_frame_exporter.h"
@@ -60,6 +61,9 @@ namespace Stereo
             /* Called when a frame of the application ends. Counts the frame, adds the statistics to the log from time to time and reads the settings from the viewer. */
             void count_frame(std::vector<std::string>* out_log_line_vec_ptr);
 
+            /* A debugging aid: whether the eye images of the frame that ends are to be written to a file, and to which one (see LiveState::dump_every). */
+            bool find_dump_path(std::string* out_path_ptr) const;
+
             /* The lock of the converter, for a call that the application made. A GetDC gets it only if it is free (see owns_lock()); every other
              * call waits for it.
              */
@@ -74,6 +78,16 @@ namespace Stereo
             void on_d3d7_frame_ending(const APIInterceptor::APIFunction&         in_api_func,
                                       const APIInterceptor::APIFunctionArgument* in_arguments_ptr,
                                       std::vector<std::string>*                  out_log_line_vec_ptr);
+
+            /* The parts of the callbacks for the calls to Direct3D 9, which only its renderer follows. */
+            void on_d3d9_post(const APIInterceptor::APIFunction&         in_api_func,
+                              const uint32_t&                            in_n_arguments,
+                              const APIInterceptor::APIFunctionArgument* in_arguments_ptr,
+                              const APIInterceptor::APIFunctionArgument& in_returned_value);
+            void on_d3d9_pre (const APIInterceptor::APIFunction&         in_api_func,
+                              const uint32_t&                            in_n_arguments,
+                              const APIInterceptor::APIFunctionArgument* in_arguments_ptr,
+                              bool*                                      out_should_pass_through_ptr);
 
             /* Handles the OpenGL draws of the call that is being analysed: none, one, or all draws of a display list. Each draw is classified by the
              * recipe and counted. Returns true if the call has draws. Sets the class of the call: AFFECTED if any draw is AFFECTED, otherwise the
@@ -193,6 +207,7 @@ namespace Stereo
                 std::set<uint64_t>                        scene_seen_set;                 /* shape keys of the scenes that were written (see is_scene_dump_enabled)
  */
                 std::unique_ptr<D3D8EyeRenderer>          d3d8_renderer_ptr;
+                std::unique_ptr<D3D9EyeRenderer>          d3d9_renderer_ptr; /* nullptr if the recipe has no shader edits: Direct3D 9 is left alone then */
                 std::unique_ptr<D3D8ResolutionScaler>     scaler_ptr;
             };
 

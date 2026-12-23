@@ -3,8 +3,8 @@
  * This code is licensed under MIT license (see LICENSE.txt for details)
  */
 #include "gl_frame_exporter.h"
+#include "bitmap_file_writer.h"
 #include "pixel_row_writer.h"
-#include <stdio.h>
 #include <string.h>
 #include <vector>
 
@@ -137,11 +137,6 @@ void Stereo::ConverterDLL::GLFrameExporter::wait_for_pace()
 bool Stereo::ConverterDLL::GLFrameExporter::write_debug_image(const GLFrameImages& in_images,
                                                               const std::string&   in_path)
 {
-    constexpr uint32_t HEADER_N_BYTES   = 54;
-    constexpr uint32_t INFO_N_BYTES     = 40;
-    constexpr uint16_t N_BITS_PER_PIXEL = 32;
-    constexpr uint16_t N_PLANES         = 1;
-
     const uint32_t       width   = in_images.width * N_EYES;
     const uint32_t       pitch   = width * BYTES_PER_PIXEL;
     const uint32_t       n_bytes = pitch * in_images.height;
@@ -168,41 +163,11 @@ bool Stereo::ConverterDLL::GLFrameExporter::write_debug_image(const GLFrameImage
                        pixel_u8_vec.data(),
                        pitch);
 
-        FILE* file_ptr = nullptr;
-
-        if (::fopen_s(&file_ptr,
-                      in_path.c_str(),
-                      "wb") == 0)
-        {
-            uint8_t header_u8vec54[HEADER_N_BYTES] = {};
-
-            const uint32_t file_n_bytes   = HEADER_N_BYTES + n_bytes;
-            const uint32_t data_offset    = HEADER_N_BYTES;
-            const int32_t  bmp_width      = static_cast<int32_t>(width);
-            const int32_t  bmp_height     = static_cast<int32_t>(in_images.height);
-
-            header_u8vec54[0] = 'B';
-            header_u8vec54[1] = 'M';
-
-            ::memcpy(header_u8vec54 + 2,  &file_n_bytes,     sizeof(file_n_bytes) );
-            ::memcpy(header_u8vec54 + 10, &data_offset,      sizeof(data_offset) );
-            ::memcpy(header_u8vec54 + 14, &INFO_N_BYTES,     sizeof(INFO_N_BYTES) );
-            ::memcpy(header_u8vec54 + 18, &bmp_width,        sizeof(bmp_width) );
-            ::memcpy(header_u8vec54 + 22, &bmp_height,       sizeof(bmp_height) );
-            ::memcpy(header_u8vec54 + 26, &N_PLANES,         sizeof(N_PLANES) );
-            ::memcpy(header_u8vec54 + 28, &N_BITS_PER_PIXEL, sizeof(N_BITS_PER_PIXEL) );
-
-            result = (::fwrite(header_u8vec54,
-                               1,
-                               HEADER_N_BYTES,
-                               file_ptr) == HEADER_N_BYTES &&
-                      ::fwrite(pixel_u8_vec.data(),
-                               1,
-                               n_bytes,
-                               file_ptr) == n_bytes);
-
-            ::fclose(file_ptr);
-        }
+        result = BitmapFileWriter::write(in_path,
+                                         width,
+                                         in_images.height,
+                                         false, /* in_is_top_row_first */
+                                         pixel_u8_vec.data() );
     }
 
     return result;

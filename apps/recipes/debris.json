@@ -4,6 +4,7 @@
   "target": {
     "name": "debris"
   },
+  "live_analysis": "shaders",
   "on_carried_texture": "mono",
   "frame_pacing": {
     "mode": "screen_only"

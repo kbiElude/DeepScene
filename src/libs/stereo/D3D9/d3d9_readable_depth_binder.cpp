@@ -87,57 +87,68 @@ bool Stereo::D3D9::D3D9ReadableDepthBinder::bind(Interception::Hooks::D3D9::IDir
     return result;
 }
 
-bool Stereo::D3D9::D3D9ReadableDepthBinder::create_twin(Interception::Hooks::D3D9::IDirect3DDevice9*      in_device_ptr,
-                                                        const Interception::Hooks::D3D9::D3DSURFACE_DESC& in_description,
-                                                        Twin*                                             out_twin_ptr,
-                                                        std::string*                                      out_error_ptr) const
+bool Stereo::D3D9::D3D9ReadableDepthBinder::create_readable_depth_buffer(Interception::Hooks::D3D9::IDirect3DDevice9*   in_device_ptr,
+                                                                         const uint32_t&                                in_width,
+                                                                         const uint32_t&                                in_height,
+                                                                         Interception::Hooks::D3D9::IDirect3DSurface9** out_surface_ptr_ptr,
+                                                                         Interception::Hooks::D3D9::IDirect3DTexture9** out_texture_ptr_ptr,
+                                                                         std::string*                                   out_error_ptr)
 {
     /* The format INTZ, which the drivers of all vendors have beside those of Direct3D: 24 bits of depth and 8 of stencil, in a texture. */
     constexpr uint32_t READABLE_DEPTH_FORMAT = MAKEFOURCC('I', 'N', 'T', 'Z');
 
     const auto create_func_ptr = APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_CREATETEXTURE>(in_device_ptr,
                                                                                                                                Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_CREATETEXTURE);
-    HRESULT    hresult         = 0;
-    bool       result          = false;
-
-    if (in_description.MultiSampleType != Interception::Hooks::D3D9::D3DMULTISAMPLE_NONE)
-    {
-        *out_error_ptr = "The depth buffer of the application is multisampled, so its depth cannot be measured.";
-
-        goto end;
-    }
-
-    hresult = create_func_ptr(in_device_ptr,
-                              in_description.Width,
-                              in_description.Height,
-                              1, /* Levels */
-                              Interception::Hooks::D3D9::D3DUSAGE_DEPTHSTENCIL,
-                              static_cast<Interception::Hooks::D3D9::D3DFORMAT>(READABLE_DEPTH_FORMAT),
-                              Interception::Hooks::D3D9::D3DPOOL_DEFAULT,
-                             &out_twin_ptr->texture_ptr,
-                              nullptr); /* pSharedHandle */
+    HRESULT    hresult         = create_func_ptr(in_device_ptr,
+                                                 in_width,
+                                                 in_height,
+                                                 1, /* Levels */
+                                                 Interception::Hooks::D3D9::D3DUSAGE_DEPTHSTENCIL,
+                                                 static_cast<Interception::Hooks::D3D9::D3DFORMAT>(READABLE_DEPTH_FORMAT),
+                                                 Interception::Hooks::D3D9::D3DPOOL_DEFAULT,
+                                                 out_texture_ptr_ptr,
+                                                 nullptr); /* pSharedHandle */
 
     if (hresult >= 0)
     {
-        const auto get_surface_func_ptr = APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DTEXTURE9_GETSURFACELEVEL>(out_twin_ptr->texture_ptr,
+        const auto get_surface_func_ptr = APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DTEXTURE9_GETSURFACELEVEL>(*out_texture_ptr_ptr,
                                                                                                                                            Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DTEXTURE9_GETSURFACELEVEL);
 
-        hresult = get_surface_func_ptr(out_twin_ptr->texture_ptr,
+        hresult = get_surface_func_ptr(*out_texture_ptr_ptr,
                                        0, /* Level */
-                                      &out_twin_ptr->surface_ptr);
+                                       out_surface_ptr_ptr);
     }
 
     if (hresult < 0)
     {
         *out_error_ptr = "The graphics card cannot make a depth buffer that can be read (the format INTZ), so the depth cannot be measured.";
-
-        goto end;
     }
 
-    out_twin_ptr->original_description = in_description;
-    result                             = true;
+    return (hresult >= 0);
+}
 
-end:
+bool Stereo::D3D9::D3D9ReadableDepthBinder::create_twin(Interception::Hooks::D3D9::IDirect3DDevice9*      in_device_ptr,
+                                                        const Interception::Hooks::D3D9::D3DSURFACE_DESC& in_description,
+                                                        Twin*                                             out_twin_ptr,
+                                                        std::string*                                      out_error_ptr) const
+{
+    bool result = false;
+
+    if (in_description.MultiSampleType != Interception::Hooks::D3D9::D3DMULTISAMPLE_NONE)
+    {
+        *out_error_ptr = "The depth buffer of the application is multisampled, so its depth cannot be measured.";
+    }
+    else
+    {
+        out_twin_ptr->original_description = in_description;
+        result                             = create_readable_depth_buffer(in_device_ptr,
+                                                                          in_description.Width,
+                                                                          in_description.Height,
+                                                                         &out_twin_ptr->surface_ptr,
+                                                                         &out_twin_ptr->texture_ptr,
+                                                                          out_error_ptr);
+    }
+
     return result;
 }
 
