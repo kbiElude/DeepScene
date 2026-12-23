@@ -350,6 +350,7 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
 {
     bool         has_boundary = false;
     bool         is_rewritten = false;
+    bool         keeps_order  = false;
     bool         result       = true;
     bool         skips        = false;
     bool         uses_history = false;
@@ -452,6 +453,28 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
         }
     }
 
+    /* A frame whose calls work only once is played as it is, for both eyes. */
+    if (has_boundary &&
+        result)
+    {
+        const auto& call_vec = m_frame_buffer.get_call_vec();
+        const auto  group    = Capture::APIDumpLoader::get_api_group(call_vec.back().func);
+
+        keeps_order = m_host_ptr->get_call_executor_ptr(group)->needs_recorded_order(call_vec);
+    }
+
+    if (keeps_order)
+    {
+        is_rewritten = false;
+
+        if (m_frame_mode == FrameExecution::VARIANTS)
+        {
+            m_host_ptr->fail("Frame " + std::to_string(in_n_frame) + " resets the device or creates an object in place of another, so that it cannot be played once for each of several variants.");
+
+            result = false;
+        }
+    }
+
     m_skipped_call_range_vec.clear();
 
     m_truncate_after_call = UINT64_MAX;
@@ -520,8 +543,9 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
 
         uint32_t n_executions = 1;
 
-        if (has_boundary &&
-            skips == false)
+        if (has_boundary         &&
+            keeps_order == false &&
+            skips       == false)
         {
             if (m_frame_mode == FrameExecution::TWICE)
             {
@@ -609,6 +633,7 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
 
         result = FrameRunner::run(m_frame_buffer,
                                   has_boundary,
+                                  keeps_order,
                                   skips,
                                   run_options,
                                   executor_ptr_vec,

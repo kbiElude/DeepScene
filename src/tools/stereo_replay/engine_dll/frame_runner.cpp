@@ -8,6 +8,7 @@
 
 bool Stereo::Replay::EngineDLL::FrameRunner::run(const FrameBuffer&                                            in_buffer,
                                                  const bool&                                                   in_is_complete,
+                                                 const bool&                                                   in_keeps_order,
                                                  const bool&                                                   in_skips_repeated_calls,
                                                  const FrameExecutionOptions&                                  in_options,
                                                  const std::vector<::Replay::ReplayEngineDLL::ICallExecutor*>& in_executor_ptr_vec,
@@ -15,17 +16,22 @@ bool Stereo::Replay::EngineDLL::FrameRunner::run(const FrameBuffer&             
 {
     std::vector<::Replay::ReplayEngineDLL::ExecutionClass> class_vec;
 
-    /* True if the frame is executed more than once: twice (one execution per eye) or once per variant. */
-    const bool     is_repeated  = (in_is_complete                                    &&
-                                   in_skips_repeated_calls == false                  &&
-                                   (in_options.mode        == FrameExecution::TWICE  ||
-                                    in_options.mode        == FrameExecution::VARIANTS) );
-    const size_t   n_items      = in_buffer.get_item_vec().size();
-    const uint32_t n_executions = (is_repeated) ? ( (in_options.mode == FrameExecution::TWICE) ? 2
-                                                                                                : std::max<uint32_t>(1,
-                                                                                                                     static_cast<uint32_t>(in_options.variant_vec.size() ) ) )
-                                                : 1;
-    bool           result       = false;
+    /* True if more than one image is made of the frame: two (one per eye) or one per variant. Each is of an execution of its own, unless the order is kept. */
+    const bool     has_many_images        = (in_is_complete                                    &&
+                                             in_skips_repeated_calls == false                  &&
+                                             (in_options.mode        == FrameExecution::TWICE  ||
+                                              in_options.mode        == FrameExecution::VARIANTS) );
+    const bool     is_repeated            = (has_many_images         &&
+                                             in_keeps_order == false);
+    const size_t   n_items                = in_buffer.get_item_vec().size();
+    const uint32_t n_images               = (has_many_images) ? ( (in_options.mode == FrameExecution::TWICE) ? 2
+                                                                                                              : std::max<uint32_t>(1,
+                                                                                                                                   static_cast<uint32_t>(in_options.variant_vec.size() ) ) )
+                                                              : 1;
+    const uint32_t n_executions           = (is_repeated) ? n_images
+                                                          : 1;
+    const uint32_t n_images_per_execution = n_images / n_executions;
+    bool           result                 = false;
 
     /* The execution class of a call is the same in every execution, so it is looked up once. The calls of a vertex span draw. */
     class_vec.reserve(n_items);
@@ -42,6 +48,20 @@ bool Stereo::Replay::EngineDLL::FrameRunner::run(const FrameBuffer&             
         }
 
         class_vec.push_back(execution_class);
+    }
+
+    /* There is one execution, so what is executed in the first one is in its place. The present, the last call, stays behind the capture. */
+    if (in_keeps_order)
+    {
+        for (size_t n_item = 0;
+                    n_item + 1 < n_items;
+                  ++n_item)
+        {
+            if (class_vec.at(n_item) == ::Replay::ReplayEngineDLL::ExecutionClass::AFTER_ALL)
+            {
+                class_vec.at(n_item) = ::Replay::ReplayEngineDLL::ExecutionClass::FIRST_TIME_ONLY;
+            }
+        }
     }
 
     if (is_repeated                &&
@@ -155,9 +175,14 @@ bool Stereo::Replay::EngineDLL::FrameRunner::run(const FrameBuffer&             
 
         if (in_is_complete)
         {
-            if (in_functions.capture_func(n_execution) == false)
+            for (uint32_t n_execution_image = 0;
+                          n_execution_image < n_images_per_execution;
+                        ++n_execution_image)
             {
-                goto end;
+                if (in_functions.capture_func(n_execution + n_execution_image) == false)
+                {
+                    goto end;
+                }
             }
         }
     }

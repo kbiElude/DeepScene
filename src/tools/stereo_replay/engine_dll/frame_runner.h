@@ -54,10 +54,13 @@ namespace Stereo
                 /* A frame is complete if it ends with the present. An incomplete frame (the workload ends in the middle of it) is
                  * executed once whatever the options say, and nothing is captured. If in_skips_repeated_calls is set, the frame is executed
                  * once without the calls that repeat. Calls that create or destroy objects still run, so that later frames find the
-                 * objects they need. Returns false if a call fails, or if the begin or capture function does.
+                 * objects they need. If in_keeps_order is set, the frame is executed once with each call in its place (see
+                 * ICallExecutor::needs_recorded_order()), and captured as often as it would have been: every eye gets the same image.
+                 * Returns false if a call fails, or if the begin or capture function does.
                  */
                 static bool run(const FrameBuffer&                                            in_buffer,
                                 const bool&                                                   in_is_complete,
+                                const bool&                                                   in_keeps_order,
                                 const bool&                                                   in_skips_repeated_calls,
                                 const FrameExecutionOptions&                                  in_options,
                                 const std::vector<::Replay::ReplayEngineDLL::ICallExecutor*>& in_executor_ptr_vec,

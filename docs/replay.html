@@ -118,6 +118,7 @@
 <tr><td>Of another shape, with <code>on_unknown_frame</code> <code>mono</code></td><td>Executed twice as it is: both eyes get the same image.</td></tr>
 <tr><td>Of another shape, with <code>skip</code></td><td>Not played.</td></tr>
 <tr><td>Of another shape, with <code>fail</code></td><td>The replay stops and says the shape key.</td></tr>
+<tr><td>That resets the device, or creates an object at the address of one that it has destroyed (Direct3D 8 and 9)</td><td>Executed once as it is, with the calls in their recorded order: both eyes get the same image. A frame that is executed twice destroys objects after the second execution, which is too late for such a frame.</td></tr>
 <tr><td>That carries the picture over from the frame before</td><td>Each eye keeps a picture of its own.</td></tr>
 <tr><td>That carries over another resource, which the recipe does not list in <code>per_eye_textures</code></td><td>The replay stops and names the resource: two eyes cannot share it.</td></tr>
 </table>
@@ -155,7 +156,7 @@
 </figure>
 <table>
 <tr><th>API</th><th>How the state is put back</th></tr>
-<tr><td>Direct3D 8</td><td><code>save_state</code> and <code>restore_state</code> are a state block.</td></tr>
+<tr><td>Direct3D 8 and 9</td><td><code>save_state</code> and <code>restore_state</code> are a state block.</td></tr>
 <tr><td>Direct3D 7</td><td>The executor keeps the render states, texture stage states, transforms, viewport, render target and stage textures that the replayed calls set, and sets them again.</td></tr>
 <tr><td>OpenGL</td><td><code>GLStateSaver</code>; see the next section.</td></tr>
 </table>

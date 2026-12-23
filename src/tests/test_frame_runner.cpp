@@ -119,6 +119,7 @@ protected:
 
         return Stereo::Replay::EngineDLL::FrameRunner::run(m_buffer,
                                                            in_is_complete,
+                                                           m_keeps_order,
                                                            m_skips_repeated_calls,
                                                            m_options,
                                                            {&m_executor},
@@ -162,6 +163,7 @@ protected:
     std::vector<std::string>                         m_event_vec;
     Executor                                         m_executor;
     size_t                                           m_failing_event_count  = 0;
+    bool                                             m_keeps_order          = false;
     bool                                             m_skips_repeated_calls = false;
     Stereo::Replay::EngineDLL::FrameExecutionOptions m_options;
     std::vector<std::pair<size_t, uint32_t> >        m_position_vec; /* of the ordinary calls: the position in the frame, and the execution */
@@ -307,6 +309,41 @@ TEST_F(FrameRunnerTest, DestroyingCallsInTheMiddleOfAFrameWaitForTheLastExecutio
               (std::vector<std::string>{"every", "every", "capture0",
                                         "every", "every", "capture1",
                                         "after", "after"}) );
+}
+
+TEST_F(FrameRunnerTest, AFrameThatKeepsItsOrderIsExecutedOnceAndCapturedForEachEye)
+{
+    m_keeps_order            = true;
+    m_options.mode           = Stereo::Replay::EngineDLL::FrameExecution::TWICE;
+    m_options.restores_state = true;
+
+    add_call(EVERY_TIME_FUNCTION);
+    add_call(AFTER_ALL_FUNCTION); /* the frame destroys an object, say */
+    add_call(FIRST_TIME_FUNCTION);
+    add_call(EVERY_TIME_FUNCTION);
+    add_call(AFTER_ALL_FUNCTION); /* the present */
+
+    ASSERT_TRUE(run(true) );
+
+    EXPECT_EQ(m_event_vec,
+              (std::vector<std::string>{"every", "after", "first", "every", "capture0", "capture1", "after"}) );
+}
+
+TEST_F(FrameRunnerTest, AFrameThatKeepsItsOrderCanSkipTheRepeatedCalls)
+{
+    m_keeps_order          = true;
+    m_options.mode         = Stereo::Replay::EngineDLL::FrameExecution::TWICE;
+    m_skips_repeated_calls = true;
+
+    add_call(EVERY_TIME_FUNCTION);
+    add_call(AFTER_ALL_FUNCTION);
+    add_call(FIRST_TIME_FUNCTION);
+    add_call(AFTER_ALL_FUNCTION);
+
+    ASSERT_TRUE(run(true) );
+
+    EXPECT_EQ(m_event_vec,
+              (std::vector<std::string>{"after", "first", "capture0", "after"}) );
 }
 
 TEST_F(FrameRunnerTest, AnEmptyFrameIsNothing)
