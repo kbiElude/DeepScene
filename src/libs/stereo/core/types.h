@@ -84,7 +84,7 @@ namespace Stereo
             std::array<float, 16>                            matrix_fp32vec16  = {};
         };
 
-        /* Which version of a matrix the device holds, as far as MatrixSlots knows. */
+        /* Which version of a matrix the device holds, as far as its keeper knows (MatrixSlots in live playback, EyeMatrixBinder in the replay). */
         enum class MatrixSlotBinding
         {
             LEFT,

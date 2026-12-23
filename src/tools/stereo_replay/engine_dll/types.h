@@ -36,15 +36,6 @@ namespace Stereo
                 float separation_limit     = 0.0f; /* the most that the eyes of a moved or pushed draw may be apart                     */
             };
 
-            /* Which variant of a matrix is in the device, as far as the binder knows. */
-            enum class EyeMatrixBinding
-            {
-                LEFT,
-                MONO,
-                NOTHING, /* the call has not been executed since it was kept */
-                RIGHT
-            };
-
             /* How the replay executes the calls of a frame. */
             enum class FrameExecution
             {

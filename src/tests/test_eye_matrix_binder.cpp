@@ -459,3 +459,192 @@ TEST_F(EyeMatrixBinderTest, AMatrixThatConvergesTheEyesIsMadeAgainWhenTheDistanc
     EXPECT_FLOAT_EQ(shear_vec.at(1),
                     -0.01f);
 }
+
+/* The push moves the whole picture of the draw: what it adds is in the third row of the projection, which the depth is multiplied by. */
+class PushedMatrixTest : public ::testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        Analysis::Recipe::MatrixRule rule;
+
+        rule.action_kind           = Analysis::Recipe::ActionKind::EYE_CONVERGENCE;
+        rule.function              = APIInterceptor::APIFUNCTION_D3D8_IDIRECT3DDEVICE8_SETTRANSFORM;
+        rule.matrix_argument_index = 2;
+
+        m_recipe.comfort.overlay_parallax = OVERLAY_PARALLAX;
+
+        m_recipe.rule_vec.push_back(rule);
+    }
+
+    void make_binder()
+    {
+        const auto execute_func = [this](const Capture::APIDumpLoader::DumpedAPICall&   in_call,
+                                         const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source)
+        {
+            const auto* chunk_ptr = in_chunk_source.get_data_chunk_ptr(in_call.arg_in_vec.at(2).get_data_chunk_id() );
+            float       matrix_f32vec16[16];
+
+            ::memcpy(matrix_f32vec16,
+                     chunk_ptr->data(),
+                     sizeof(matrix_f32vec16) );
+
+            m_shear_vec.push_back(matrix_f32vec16[8]);
+
+            return true;
+        };
+
+        m_applier_ptr.reset (new Analysis::Recipe::RecipeApplier(m_recipe) );
+        m_rewriter_ptr.reset(new Stereo::Replay::EngineDLL::FrameRewriter(*m_applier_ptr) );
+        m_binder_ptr.reset  (new Stereo::Replay::EngineDLL::EyeMatrixBinder(*m_rewriter_ptr,
+                                                                            execute_func) );
+    }
+
+    /* Gives the binder a perspective projection. Returns whether the binder keeps it. */
+    bool set_projection(const float& in_convergence_distance)
+    {
+        const std::array<float, 16> projection_f32mat = {1, 0,  0, 0,
+                                                         0, 1,  0, 0,
+                                                         0, 0,  1, 1,
+                                                         0, 0, -1, 0};
+
+        Capture::APIDumpLoader::DumpedAPICall call;
+        Capture::APIDumpLoader::DataChunk     chunk(sizeof(projection_f32mat) );
+
+        ::memcpy(chunk.data(),
+                 projection_f32mat.data(),
+                 sizeof(projection_f32mat) );
+
+        m_source.chunk_map[MATRIX_CHUNK_ID] = chunk;
+
+        call.func = APIInterceptor::APIFUNCTION_D3D8_IDIRECT3DDEVICE8_SETTRANSFORM;
+
+        call.arg_in_vec.push_back(APIInterceptor::APIFunctionArgument::create_void_ptr     (nullptr) );
+        call.arg_in_vec.push_back(APIInterceptor::APIFunctionArgument::create_u32          (Interception::Hooks::D3D8::D3DTS_PROJECTION) );
+        call.arg_in_vec.push_back(APIInterceptor::APIFunctionArgument::create_data_chunk_id(MATRIX_CHUNK_ID) );
+
+        return m_binder_ptr->on_call(call,
+                                     m_source,
+                                     {},
+                                     Analysis::Recipe::Eye::LEFT,
+                                     EYE_SEPARATION,
+                                     in_convergence_distance);
+    }
+
+    bool draw(const Analysis::Recipe::Eye& in_eye,
+              const bool&                  in_is_affected,
+              const bool&                  in_is_pushed,
+              const float&                 in_convergence_distance)
+    {
+        return m_binder_ptr->before_draw(in_is_affected,
+                                         in_eye,
+                                         EYE_SEPARATION,
+                                         in_convergence_distance,
+                                         in_is_pushed);
+    }
+
+    static constexpr float CONVERGENCE_DISTANCE = 10.0f;
+    static constexpr float EYE_SEPARATION       = 0.5f;
+    static constexpr float OVERLAY_PARALLAX     = 0.04f;
+
+    Analysis::Recipe::Recipe m_recipe;
+    std::vector<float>       m_shear_vec; /* of every projection that was executed */
+    Tests::MapChunkSource    m_source;
+
+    /* Each one refers to the one before it, so they are made and destroyed in this order. */
+    std::unique_ptr<Analysis::Recipe::RecipeApplier>            m_applier_ptr;
+    std::unique_ptr<Stereo::Replay::EngineDLL::FrameRewriter>   m_rewriter_ptr;
+    std::unique_ptr<Stereo::Replay::EngineDLL::EyeMatrixBinder> m_binder_ptr;
+};
+
+constexpr float PushedMatrixTest::CONVERGENCE_DISTANCE;
+constexpr float PushedMatrixTest::EYE_SEPARATION;
+constexpr float PushedMatrixTest::OVERLAY_PARALLAX;
+
+TEST_F(PushedMatrixTest, APushedDrawIsMovedTowardTheViewerInBothEyes)
+{
+    make_binder();
+
+    ASSERT_TRUE(set_projection(CONVERGENCE_DISTANCE) );
+
+    /* The second draw of an eye needs what the device has already. */
+    for (const auto eye : {Analysis::Recipe::Eye::LEFT, Analysis::Recipe::Eye::LEFT, Analysis::Recipe::Eye::RIGHT})
+    {
+        ASSERT_TRUE(draw(eye,
+                         false, /* in_is_affected */
+                         true,  /* in_is_pushed   */
+                         CONVERGENCE_DISTANCE) );
+    }
+
+    EXPECT_EQ(m_shear_vec,
+              (std::vector<float>{OVERLAY_PARALLAX, -OVERLAY_PARALLAX}) );
+}
+
+TEST_F(PushedMatrixTest, AnAffectedDrawIsNotPushed)
+{
+    make_binder();
+
+    ASSERT_TRUE(set_projection(CONVERGENCE_DISTANCE) );
+
+    for (const bool is_pushed : {true, false})
+    {
+        ASSERT_TRUE(draw(Analysis::Recipe::Eye::LEFT,
+                         true, /* in_is_affected */
+                         is_pushed,
+                         CONVERGENCE_DISTANCE) );
+    }
+
+    /* Both draws need the matrix of the eye, so it is executed once. */
+    ASSERT_EQ(m_shear_vec.size(),
+              1u);
+    EXPECT_NE(m_shear_vec.at(0),
+              OVERLAY_PARALLAX);
+}
+
+TEST_F(PushedMatrixTest, AMatrixGoesBackToWhatTheApplicationMadeAfterAPushedDraw)
+{
+    make_binder();
+
+    ASSERT_TRUE(set_projection(CONVERGENCE_DISTANCE) );
+
+    for (const bool is_pushed : {true, false})
+    {
+        ASSERT_TRUE(draw(Analysis::Recipe::Eye::RIGHT,
+                         false, /* in_is_affected */
+                         is_pushed,
+                         CONVERGENCE_DISTANCE) );
+    }
+
+    EXPECT_EQ(m_shear_vec,
+              (std::vector<float>{-OVERLAY_PARALLAX, 0.0f}) );
+}
+
+TEST_F(PushedMatrixTest, ASceneInWhichTheEyesDoNotConvergeCanHavePushedDraws)
+{
+    make_binder();
+
+    ASSERT_TRUE(set_projection(0.0f) );
+    ASSERT_TRUE(draw(Analysis::Recipe::Eye::LEFT,
+                     false, /* in_is_affected */
+                     true,  /* in_is_pushed   */
+                     0.0f) );
+
+    EXPECT_EQ(m_shear_vec,
+              (std::vector<float>{OVERLAY_PARALLAX}) );
+}
+
+TEST_F(PushedMatrixTest, NothingIsPushedIfTheRecipeGivesNoParallax)
+{
+    m_recipe.comfort.overlay_parallax = 0.0f;
+
+    make_binder();
+
+    ASSERT_TRUE(set_projection(CONVERGENCE_DISTANCE) );
+    ASSERT_TRUE(draw(Analysis::Recipe::Eye::LEFT,
+                     false, /* in_is_affected */
+                     true,  /* in_is_pushed   */
+                     CONVERGENCE_DISTANCE) );
+
+    EXPECT_EQ(m_shear_vec,
+              (std::vector<float>{0.0f}) );
+}

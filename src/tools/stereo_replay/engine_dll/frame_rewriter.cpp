@@ -12,20 +12,11 @@ Stereo::Replay::EngineDLL::FrameRewriter::FrameRewriter(const Analysis::Recipe::
     /* Stub */
 }
 
-bool Stereo::Replay::EngineDLL::FrameRewriter::has_matching_rule(const Capture::APIDumpLoader::DumpedAPICall& in_call,
-                                                                 const Analysis::Recipe::CallPlace&           in_place) const
-{
-    return (m_applier.get_matching_rule_ptr_vec(in_call,
-                                                in_place).empty() == false);
-}
-
-bool Stereo::Replay::EngineDLL::FrameRewriter::rewrite(const Capture::APIDumpLoader::DumpedAPICall& in_call,
-                                                       const Analysis::Recipe::CallPlace&           in_place,
-                                                       const Analysis::Recipe::Eye&                 in_eye,
-                                                       const float&                                 in_eye_separation,
-                                                       OverlayChunkSource*                          inout_overlay_ptr,
-                                                       Capture::APIDumpLoader::DumpedAPICall*       out_call_ptr,
-                                                       const float&                                 in_convergence_distance) const
+bool Stereo::Replay::EngineDLL::FrameRewriter::change_matrix(const Capture::APIDumpLoader::DumpedAPICall& in_call,
+                                                             const Analysis::Recipe::CallPlace&           in_place,
+                                                             const ChangeMatrixFunc&                      in_change_matrix_func,
+                                                             OverlayChunkSource*                          inout_overlay_ptr,
+                                                             Capture::APIDumpLoader::DumpedAPICall*       out_call_ptr) const
 {
     constexpr uint32_t NEW_MATRIX_CHUNK_ID = 0xfffffff0; /* no chunk of a workload has an ID this big */
 
@@ -64,11 +55,10 @@ bool Stereo::Replay::EngineDLL::FrameRewriter::rewrite(const Capture::APIDumpLoa
 
     for (const auto rule_ptr : rule_ptr_vec)
     {
-        result |= Analysis::Recipe::RecipeApplier::apply_rule(*rule_ptr,
-                                                              in_eye,
-                                                              in_eye_separation,
-                                                              &matrix,
-                                                              in_convergence_distance);
+        const bool is_changed = in_change_matrix_func(*rule_ptr,
+                                                      &matrix);
+
+        result |= is_changed;
     }
 
     if (result)
@@ -89,4 +79,66 @@ bool Stereo::Replay::EngineDLL::FrameRewriter::rewrite(const Capture::APIDumpLoa
 
 end:
     return result;
+}
+
+bool Stereo::Replay::EngineDLL::FrameRewriter::has_matching_rule(const Capture::APIDumpLoader::DumpedAPICall& in_call,
+                                                                 const Analysis::Recipe::CallPlace&           in_place) const
+{
+    return (m_applier.get_matching_rule_ptr_vec(in_call,
+                                                in_place).empty() == false);
+}
+
+bool Stereo::Replay::EngineDLL::FrameRewriter::push(const Capture::APIDumpLoader::DumpedAPICall& in_call,
+                                                    const Analysis::Recipe::CallPlace&           in_place,
+                                                    const Analysis::Recipe::Eye&                 in_eye,
+                                                    OverlayChunkSource*                          inout_overlay_ptr,
+                                                    Capture::APIDumpLoader::DumpedAPICall*       out_call_ptr) const
+{
+    const float overlay_parallax   = m_applier.get_overlay_parallax();
+    const auto  change_matrix_func = [&](const Analysis::Recipe::MatrixRule& in_rule,
+                                         std::array<float, 16>*              inout_matrix_ptr)
+    {
+        return Analysis::Recipe::RecipeApplier::apply_overlay_shift(in_rule,
+                                                                    in_eye,
+                                                                    overlay_parallax,
+                                                                    inout_matrix_ptr);
+    };
+
+    bool result = false;
+
+    if (overlay_parallax > 0.0f)
+    {
+        result = change_matrix(in_call,
+                               in_place,
+                               change_matrix_func,
+                               inout_overlay_ptr,
+                               out_call_ptr);
+    }
+
+    return result;
+}
+
+bool Stereo::Replay::EngineDLL::FrameRewriter::rewrite(const Capture::APIDumpLoader::DumpedAPICall& in_call,
+                                                       const Analysis::Recipe::CallPlace&           in_place,
+                                                       const Analysis::Recipe::Eye&                 in_eye,
+                                                       const float&                                 in_eye_separation,
+                                                       OverlayChunkSource*                          inout_overlay_ptr,
+                                                       Capture::APIDumpLoader::DumpedAPICall*       out_call_ptr,
+                                                       const float&                                 in_convergence_distance) const
+{
+    const auto change_matrix_func = [&](const Analysis::Recipe::MatrixRule& in_rule,
+                                        std::array<float, 16>*              inout_matrix_ptr)
+    {
+        return Analysis::Recipe::RecipeApplier::apply_rule(in_rule,
+                                                           in_eye,
+                                                           in_eye_separation,
+                                                           inout_matrix_ptr,
+                                                           in_convergence_distance);
+    };
+
+    return change_matrix(in_call,
+                         in_place,
+                         change_matrix_func,
+                         inout_overlay_ptr,
+                         out_call_ptr);
 }

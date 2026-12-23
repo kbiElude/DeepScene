@@ -107,7 +107,7 @@
 <table>
 <tr><th>Class</th><th>What it does</th></tr>
 <tr><td><code>RecipeApplier</code></td><td>Decides, for each draw, whether it is drawn once, for each eye, or not at all, and whether it is pushed (the next section).</td></tr>
-<tr><td><code>EyeMatrixBinder</code></td><td>Binds the matrices of the eye to the draws that are drawn per eye, by the rules of <a href="stereo.html#matrices">Stereo</a>. A kept matrix is made again when the eye separation or the convergence distance changes.</td></tr>
+<tr><td><code>EyeMatrixBinder</code></td><td>Binds the matrices of the eye to the draws that are drawn per eye, by the rules of <a href="stereo.html#matrices">Stereo</a>. A kept matrix is made again when the eye separation or the convergence distance changes. In Direct3D 7 and 8 it also binds the projection that pushes a draw toward the viewer, with the limits of live playback. The replay stops at a pushed draw in Direct3D 9.</td></tr>
 <tr><td><code>FrameRewriter</code></td><td>Rewrites the calls that set a matrix which a rule changes, before the frame is run. An <code>eye_convergence</code> rule gets the convergence distance of the scene of the frame, as in the live converter.</td></tr>
 <tr><td><code>StereoFrameExecutor</code></td><td>Reads a frame, runs it once for each eye and gives the images to the sink.</td></tr>
 </table>

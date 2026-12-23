@@ -132,9 +132,20 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::begin_draw(const Capture::A
         result = false;
     }
 
-    if (result             &&
-        decision.is_pushed &&
-        decision.draw_class != Analysis::Recipe::DrawClass::SKIPPED)
+    if (decision.is_pushed                                              &&
+        decision.draw_class != Analysis::Recipe::DrawClass::SKIPPED     &&
+        api_group           == Capture::APIDumpLoader::APIGroup::D3D9)
+    {
+        m_host_ptr->fail("The recipe pushes draws toward the viewer, which the replay does not do for Direct3D 9");
+
+        result = false;
+    }
+
+    /* Direct3D 7 and 8 push a draw by its matrices or its vertices, when it is made (see execute_rewritten_call() ). */
+    if (result                                                          &&
+        decision.is_pushed                                              &&
+        decision.draw_class != Analysis::Recipe::DrawClass::SKIPPED     &&
+        api_group           == Capture::APIDumpLoader::APIGroup::GL)
     {
         const Analysis::APIDumpAnalysis::Viewport base_viewport = find_base_viewport(*get_pass_viewport_ptr(in_frame,
                                                                                                             draw) );
@@ -1016,21 +1027,33 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_rewritten_call(cons
                                                                        : Core::EyeShift() );
             }
 
-            const DrawDepth depth = get_draw_depth(frame.shape_key);
+            const DrawDepth depth        = get_draw_depth(frame.shape_key);
+            const auto      api_group    = Capture::APIDumpLoader::get_api_group(in_call.func);
+            const bool      is_covering  = m_recipe_applier_ptr->is_draw_covering(last_draw.cover_key);
+            const bool      is_presented = (draw_iterator->pass_index < frame.pass_is_presented_vec.size() ) ? frame.pass_is_presented_vec.at(draw_iterator->pass_index)
+                                                                                                             : false;
+
+            /* As in live playback: a draw into a texture is not pushed, because the texture is used elsewhere, and neither is one that covers the view, which would
+             * leave a strip bare. OpenGL pushes with the viewport (see begin_draw() ).
+             */
+            const bool is_pushed_by_matrix = (decision.is_pushed                                        &&
+                                              is_covering  == false                                     &&
+                                              is_presented                                              &&
+                                              api_group    != Capture::APIDumpLoader::APIGroup::GL);
 
             /* Put the matrices the draw needs on the device first. */
             result = m_matrix_binder_ptr->before_draw(is_affected,
                                                       eye,
                                                       depth.eye_separation,
-                                                      depth.convergence_distance);
+                                                      depth.convergence_distance,
+                                                      is_pushed_by_matrix);
 
             if (result)
             {
                 result = execute_draw_call(in_call,
                                            in_chunk_source,
                                            is_affected,
-                                           (draw_iterator->pass_index < frame.pass_is_presented_vec.size() ) ? frame.pass_is_presented_vec.at(draw_iterator->pass_index)
-                                                                                                             : false,
+                                           is_presented,
                                            decision.is_pushed,
                                            last_draw.cover_key,
                                            eye,
