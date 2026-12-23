@@ -1773,18 +1773,21 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::Json
                                                          Analysis::APIDumpAnalysis::ShaderPositionMatrixMap* inout_matrix_map_ptr,
                                                          std::string*                                        out_error_ptr)
 {
-    const auto*       edits_ptr   = in_value.find_ptr("edits");
-    const std::string edits_path  = in_path +
-                                    ".edits";
-    const auto*       hash_ptr    = in_value.find_ptr("hash");
-    const std::string hash_path   = in_path +
-                                    ".hash";
-    const auto*       matrix_ptr  = in_value.find_ptr("position_matrix");
-    const std::string matrix_path = in_path +
-                                    ".position_matrix";
-    const auto*       note_ptr    = in_value.find_ptr("note");
-    bool              result      = false;
-    const auto*       shift_ptr   = in_value.find_ptr("shift");
+    const auto*       edits_ptr          = in_value.find_ptr("edits");
+    const std::string edits_path         = in_path +
+                                           ".edits";
+    const auto*       hash_ptr           = in_value.find_ptr("hash");
+    const std::string hash_path          = in_path +
+                                           ".hash";
+    const auto*       matrix_ptr         = in_value.find_ptr("position_matrix");
+    const std::string matrix_path        = in_path +
+                                           ".position_matrix";
+    const auto*       note_ptr           = in_value.find_ptr("note");
+    const auto*       pixel_shaders_ptr  = in_value.find_ptr("pixel_shaders");
+    const std::string pixel_shaders_path = in_path +
+                                           ".pixel_shaders";
+    bool              result             = false;
+    const auto*       shift_ptr          = in_value.find_ptr("shift");
 
     *out_shader_ptr = EditedShader();
 
@@ -1797,7 +1800,7 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::Json
     }
 
     if (check_keys(in_value,
-                   {"edits", "hash", "note", "position_matrix", "shift"},
+                   {"edits", "hash", "note", "pixel_shaders", "position_matrix", "shift"},
                    in_path,
                    out_error_ptr) == false)
     {
@@ -1835,18 +1838,37 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::Json
 
     if (shift_ptr->type          != Utils::Json::JsonValueType::STRING ||
         (shift_ptr->string_value != "always"                           &&
-         shift_ptr->string_value != "by_pass"                          &&
+         shift_ptr->string_value != "by_pixel_shader"                  &&
          shift_ptr->string_value != "never") )
     {
         *out_error_ptr = in_path +
-                         ".shift: expected \"always\", \"by_pass\" or \"never\"";
+                         ".shift: expected \"always\", \"by_pixel_shader\" or \"never\"";
 
         goto end;
     }
 
-    out_shader_ptr->shift_mode = (shift_ptr->string_value == "always")  ? ShaderShiftMode::ALWAYS
-                               : (shift_ptr->string_value == "by_pass") ? ShaderShiftMode::BY_PASS
-                                                                        : ShaderShiftMode::NEVER;
+    out_shader_ptr->shift_mode = (shift_ptr->string_value == "always")          ? ShaderShiftMode::ALWAYS
+                               : (shift_ptr->string_value == "by_pixel_shader") ? ShaderShiftMode::BY_PIXEL_SHADER
+                                                                                : ShaderShiftMode::NEVER;
+
+    if ((out_shader_ptr->shift_mode == ShaderShiftMode::BY_PIXEL_SHADER) != (pixel_shaders_ptr != nullptr) )
+    {
+        *out_error_ptr = pixel_shaders_path +
+                         ": a shader with the shift \"by_pixel_shader\" needs the list, and no other has it";
+
+        goto end;
+    }
+
+    if (pixel_shaders_ptr != nullptr)
+    {
+        if (parse_pixel_shader_shifts(*pixel_shaders_ptr,
+                                      pixel_shaders_path,
+                                     &out_shader_ptr->pixel_shader_shift_map,
+                                      out_error_ptr) == false)
+        {
+            goto end;
+        }
+    }
 
     if (edits_ptr->type != Utils::Json::JsonValueType::ARRAY)
     {
@@ -2446,6 +2468,127 @@ bool Analysis::Recipe::RecipeLoader::parse_per_eye_textures(const Utils::Json::J
         }
 
         out_texture_vec_ptr->push_back(texture);
+    }
+
+    result = true;
+
+end:
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_pixel_shader_shifts(const Utils::Json::JsonValue& in_value,
+                                                               const std::string&            in_path,
+                                                               std::map<uint64_t, bool>*     out_shift_map_ptr,
+                                                               std::string*                  out_error_ptr)
+{
+    bool has_shifted   = false;
+    bool has_unshifted = false;
+    bool result        = false;
+
+    out_shift_map_ptr->clear();
+
+    if (in_value.type != Utils::Json::JsonValueType::ARRAY)
+    {
+        *out_error_ptr = in_path +
+                         ": expected an array";
+
+        goto end;
+    }
+
+    for (size_t n_shader = 0;
+                n_shader < in_value.item_vec.size();
+              ++n_shader)
+    {
+        uint64_t          code_hash    = 0;
+        const auto&       shader_value = in_value.item_vec.at(n_shader);
+        const std::string shader_path  = in_path                  +
+                                         "["                      +
+                                         std::to_string(n_shader) +
+                                         "]";
+
+        if (shader_value.type != Utils::Json::JsonValueType::OBJECT)
+        {
+            *out_error_ptr = shader_path +
+                             ": expected an object";
+
+            goto end;
+        }
+
+        if (check_keys(shader_value,
+                       {"hash", "note", "shift"},
+                       shader_path,
+                       out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        const auto*       hash_ptr  = shader_value.find_ptr("hash");
+        const std::string hash_path = shader_path +
+                                      ".hash";
+        const auto*       note_ptr  = shader_value.find_ptr("note");
+        const auto*       shift_ptr = shader_value.find_ptr("shift");
+
+        if (hash_ptr  == nullptr ||
+            shift_ptr == nullptr)
+        {
+            *out_error_ptr = shader_path +
+                             ": hash and shift are both needed";
+
+            goto end;
+        }
+
+        if (note_ptr != nullptr)
+        {
+            if (note_ptr->type != Utils::Json::JsonValueType::STRING)
+            {
+                *out_error_ptr = shader_path +
+                                 ".note: expected a string";
+
+                goto end;
+            }
+        }
+
+        if (parse_hex_key(*hash_ptr,
+                          hash_path,
+                         &code_hash,
+                          out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        if (shift_ptr->type          != Utils::Json::JsonValueType::STRING ||
+            (shift_ptr->string_value != "always"                           &&
+             shift_ptr->string_value != "never") )
+        {
+            *out_error_ptr = shader_path +
+                             ".shift: expected \"always\" or \"never\"";
+
+            goto end;
+        }
+
+        if (out_shift_map_ptr->find(code_hash) != out_shift_map_ptr->end() )
+        {
+            *out_error_ptr = hash_path +
+                             ": the pixel shader is in the list already";
+
+            goto end;
+        }
+
+        const bool is_shifted = (shift_ptr->string_value == "always");
+
+        (*out_shift_map_ptr)[code_hash] = is_shifted;
+
+        has_shifted   |= is_shifted;
+        has_unshifted |= (is_shifted == false);
+    }
+
+    if (has_shifted   == false ||
+        has_unshifted == false)
+    {
+        *out_error_ptr = in_path +
+                         ": the list needs a pixel shader that is shifted and one that is not; otherwise give the vertex shader the shift";
+
+        goto end;
     }
 
     result = true;

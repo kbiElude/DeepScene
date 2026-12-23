@@ -237,11 +237,12 @@
 <p>A texture that is not carried from frame to frame is shared and needs none of this. For such a program, making its render target a texture for each eye anyway gives the images that one texture gives.</p>
 
 <h3 id="two-eyes-shaders">Direct3D 9: the vertex shaders</h3>
-<p>A recipe with <a href="recipes.html#format-shaders">shader edits</a> changes the vertex shaders of the program when they are created: <code>StereoD3D9CallExecutor</code> replays <code>CreateVertexShader</code> with the changed code, so the shader object of the program is the changed one, and no other call has to change. Before a draw, the executor gives the device the shift that <code>set_eye_shift()</code> set (<code>D3D9EyeShiftConstantWriter</code>). Nothing sets one, so the shift is 0 and both eyes get the same image.</p>
+<p>A recipe with <a href="recipes.html#format-shaders">shader edits</a> changes the vertex shaders of the program when they are created: <code>StereoD3D9CallExecutor</code> replays <code>CreateVertexShader</code> with the changed code, so the shader object of the program is the changed one, and no other call has to change. Before a draw, the executor gives the device the shift that <code>set_eye_shift()</code> set (<code>D3D9EyeShiftConstantWriter</code>), or 0 if the recipe says that a draw with these shaders is not shifted (<code>DrawShiftDecider</code>). Nothing sets one, so the shift is 0 and both eyes get the same image.</p>
 <p>The replay stops, and says the hash of the shader and the frame where it knows them, when</p>
 <ul>
   <li>the code of a shader is not what its edits expect;</li>
   <li>a draw uses a vertex shader that the recipe does not list (creating one is fine: a program may create shaders that it never uses);</li>
+  <li>the shift of a vertex shader depends on the pixel shader, and a draw has a pixel shader that the recipe does not list for it;</li>
   <li>the program writes the constant that the shift is in.</li>
 </ul>
 

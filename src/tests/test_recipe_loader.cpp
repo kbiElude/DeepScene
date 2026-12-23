@@ -2094,7 +2094,8 @@ TEST_F(RecipeLoaderTest, TheWeCellRecipeOfTheRepositoryHoldsTheLayersAtFixedDept
 TEST_F(RecipeLoaderTest, TheShaderEditsAreRead)
 {
     const std::string        text = get_recipe_text("\"shader_edits\": {\"format\": \"d3d9_bytecode\", \"eye_shift\": {\"binding\": \"vs_float_constant\", \"register\": 255}, \"shaders\": ["
-                                                    "{\"hash\": \"0x0123456789abcdef\", \"shift\": \"by_pass\", \"note\": \"lit objects\", \"edits\": ["
+                                                    "{\"hash\": \"0x0123456789abcdef\", \"shift\": \"by_pixel_shader\", \"note\": \"lit objects\", \"pixel_shaders\": ["
+                                                    "{\"hash\": \"0x00000000000000a1\", \"shift\": \"always\"}, {\"hash\": \"0x00000000000000a2\", \"shift\": \"never\", \"note\": \"glow\"}], \"edits\": ["
                                                     "{\"op\": \"replace\", \"at_word\": 8, \"expect\": [\"C00F0000\"], \"words\": [\"800F000B\"], \"note\": \"oPos -> r11\"},"
                                                     "{\"op\": \"insert\", \"at_word\": 14, \"words\": [\"02000001\", \"c00f0000\"], \"note\": \"a move\"}]},"
                                                     "{\"hash\": \"0x0123456789abcdee\", \"shift\": \"never\", \"edits\": []}]},",
@@ -2123,7 +2124,9 @@ TEST_F(RecipeLoaderTest, TheShaderEditsAreRead)
     EXPECT_EQ(shader.code_hash,
               0x0123456789abcdefull);
     EXPECT_EQ(shader.shift_mode,
-              Analysis::Recipe::ShaderShiftMode::BY_PASS);
+              Analysis::Recipe::ShaderShiftMode::BY_PIXEL_SHADER);
+    EXPECT_EQ(shader.pixel_shader_shift_map,
+              (std::map<uint64_t, bool>{{0xa1u, true}, {0xa2u, false} }) );
     ASSERT_EQ(shader.edit_vec.size(),
               2u);
     EXPECT_EQ(shader.edit_vec.at(0).kind,
@@ -2235,6 +2238,18 @@ TEST_F(RecipeLoaderTest, ShaderEditsThatCannotBeUsedAreRefused)
                                 in_message_part);
     };
 
+    const auto expect_pixel_shaders_refused_func = [&](const std::string& in_shift,
+                                                       const std::string& in_pixel_shaders,
+                                                       const std::string& in_message_part)
+    {
+        const std::string shader = "{\"hash\": \"0x0123456789abcdef\", \"shift\": \"" + in_shift + "\", \"pixel_shaders\": " + in_pixel_shaders + ", \"edits\": [" + good_edit + "]}";
+
+        expect_set_refused_func("\"d3d9_bytecode\"",
+                                good_binding,
+                                shader,
+                                in_message_part);
+    };
+
     const std::string good_shader = "{\"hash\": \"0x0123456789abcdef\", \"shift\": \"always\", \"edits\": [" + good_edit + "]}";
 
     expect_set_refused_func("\"glsl\"",          good_binding,                                                    good_shader,                    "shader_edits.format: expected");
@@ -2258,4 +2273,17 @@ TEST_F(RecipeLoaderTest, ShaderEditsThatCannotBeUsedAreRefused)
     expect_edits_refused_func("always",    "{\"op\": \"insert\", \"at_word\": 4, \"words\": [\"1\"], \"note\": \"n\"}",                       "words[0]: expected a word");
     expect_edits_refused_func("always",    good_edit + "," + good_edit,                                                                 "edits[1].at_word: the edits must be in ascending order");
     expect_edits_refused_func("always",    good_replace + ",{\"op\": \"insert\", \"at_word\": 5, \"words\": [\"00000001\"], \"note\": \"n\"}", "edits[1].at_word: the edits must be in ascending order");
+
+    const std::string flat_shader    = "{\"hash\": \"0x00000000000000a2\", \"shift\": \"never\"}";
+    const std::string shifted_shader = "{\"hash\": \"0x00000000000000a1\", \"shift\": \"always\"}";
+
+    expect_edits_refused_func        ("by_pixel_shader", good_edit,                                                             "pixel_shaders: a shader with the shift");
+    expect_pixel_shaders_refused_func("always",          "[" + shifted_shader + "," + flat_shader + "]",                        "pixel_shaders: a shader with the shift");
+    expect_pixel_shaders_refused_func("by_pixel_shader", "{}",                                                                  "pixel_shaders: expected an array");
+    expect_pixel_shaders_refused_func("by_pixel_shader", "[]",                                                                  "one that is not");
+    expect_pixel_shaders_refused_func("by_pixel_shader", "[" + shifted_shader + "]",                                            "one that is not");
+    expect_pixel_shaders_refused_func("by_pixel_shader", "[4]",                                                                 "pixel_shaders[0]: expected an object");
+    expect_pixel_shaders_refused_func("by_pixel_shader", "[{\"hash\": \"0x00000000000000a1\"}]",                                "hash and shift are both needed");
+    expect_pixel_shaders_refused_func("by_pixel_shader", "[{\"hash\": \"0x00000000000000a1\", \"shift\": \"by_pixel_shader\"}]", "pixel_shaders[0].shift: expected");
+    expect_pixel_shaders_refused_func("by_pixel_shader", "[" + shifted_shader + "," + shifted_shader + "]",                     "pixel_shaders[1].hash: the pixel shader is in the list already");
 }

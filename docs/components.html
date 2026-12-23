@@ -340,6 +340,7 @@
 <tr><td><code>types.h</code></td><td>The recipe as data: <code>MatrixRule</code>, <code>DrawSelector</code>, the convergence of scenes and draws, <code>ScreenParallaxSettings</code>, the policy for unknown frames, and <code>Comfort</code> (the parallax limits, <code>ease_by_time</code>, <code>snap_at_cuts</code>, <code>automatic_layers</code>).</td><td>everything below</td></tr>
 <tr><td><code>RecipeLoader</code></td><td>Reads a recipe and checks it.</td><td>everything that reads a recipe: the replay player and inspector, the launcher, the converter, <code>RecipeBake</code> and the catalog loader</td></tr>
 <tr><td><code>RecipeApplier</code></td><td>Applies a recipe (below).</td><td>the replay engine and the converter; neither needs to bake</td></tr>
+<tr><td><code>DrawShiftDecider</code></td><td>Says whether a draw is shifted, from the entry of its vertex shader in the recipe and its pixel shader (<a href="recipes.html#format-shaders">Positions computed in shaders</a>).</td><td>the replay engine</td></tr>
 <tr><td><code>ShaderBytecodePatcher</code></td><td>Applies the shader edits of a recipe to the code of a shader (<a href="recipes.html#format-shaders">Positions computed in shaders</a>), and computes the hash that names a shader.</td><td>the replay engine</td></tr>
 </table>
 <table>

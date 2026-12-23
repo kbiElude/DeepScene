@@ -11,6 +11,7 @@
 #include "analysis/api_dump_analysis/types.h"
 #include "common/types.h"
 #include <array>
+#include <map>
 #include <stdint.h>
 #include <string>
 #include <vector>
@@ -103,9 +104,9 @@ namespace Analysis
         /* Which draws of an edited shader the eyes see from different places. */
         enum class ShaderShiftMode
         {
-            ALWAYS,  /* every draw                             */
-            BY_PASS, /* the recipe says it pass by pass        */
-            NEVER    /* none: the shader is used as it is made */
+            ALWAYS,          /* every draw                                                               */
+            BY_PIXEL_SHADER, /* those with some pixel shaders (see EditedShader::pixel_shader_shift_map) */
+            NEVER            /* none: the shader is used as it is made                                   */
         };
 
         /* What to do with a frame whose shape the recipe does not know. */
@@ -367,9 +368,10 @@ namespace Analysis
         /* A shader of the application, and how it is changed. Uses ShaderEdit. */
         struct EditedShader
         {
-            uint64_t                code_hash  = 0;                       /* names the shader (see ShaderBytecodePatcher::compute_code_hash) */
-            std::vector<ShaderEdit> edit_vec;                             /* in ascending order of position, none inside another             */
-            ShaderShiftMode         shift_mode = ShaderShiftMode::ALWAYS;
+            uint64_t                 code_hash  = 0;                       /* names the shader (see ShaderBytecodePatcher::compute_code_hash)                                              */
+            std::vector<ShaderEdit>  edit_vec;                             /* in ascending order of position, none inside another                                                          */
+            std::map<uint64_t, bool> pixel_shader_shift_map;               /* BY_PIXEL_SHADER only: whether a draw is shifted, by the hash of the code of the pixel shader it is made with */
+            ShaderShiftMode          shift_mode = ShaderShiftMode::ALWAYS;
         };
 
         /* The shaders of an application that computes positions in shaders, where no matrix call can be changed. The edits make a shader add a shift to the position

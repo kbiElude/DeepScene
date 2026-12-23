@@ -9,8 +9,9 @@
 #define RECIPE_RECIPE_LOADER_H
 
 #include "analysis/recipe/types.h"
-#include "utils/json/json_reader.h"
+#include <map>
 #include <string>
+#include "utils/json/json_reader.h"
 #include <vector>
 
 namespace Analysis
@@ -122,6 +123,12 @@ namespace Analysis
                                                  const std::string&            in_path,
                                                  std::array<float, 16>*        out_matrix_ptr,
                                                  std::string*                  out_error_ptr);
+
+            static bool parse_pixel_shader_shifts(const Utils::Json::JsonValue& in_value,
+                                                  const std::string&            in_path,
+                                                  std::map<uint64_t, bool>*     out_shift_map_ptr,
+                                                  std::string*                  out_error_ptr);
+
             static bool parse_rule              (const Utils::Json::JsonValue& in_rule,
                                                  const std::string&            in_path,
                                                  MatrixRule*                   out_rule_ptr,

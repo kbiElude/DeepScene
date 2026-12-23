@@ -60,11 +60,11 @@ namespace
             return result;
         }
 
-        Capture::APIDumpLoader::DumpedAPICall make_shader_creation() const
+        Capture::APIDumpLoader::DumpedAPICall make_shader_creation(const APIInterceptor::APIFunction& in_function) const
         {
             Capture::APIDumpLoader::DumpedAPICall result;
 
-            result.func       = APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_CREATEVERTEXSHADER;
+            result.func       = in_function;
             result.arg_in_vec = {APIInterceptor::APIFunctionArgument::create_void_ptr     (reinterpret_cast<const void*>(0x1000) ),
                                  APIInterceptor::APIFunctionArgument::create_void_ptr     (reinterpret_cast<const void*>(0x2000) ),
                                  APIInterceptor::APIFunctionArgument::create_void_ptr     (reinterpret_cast<const void*>(0x3000) ),
@@ -118,7 +118,7 @@ TEST_F(StereoD3D9CallExecutorTest, CodeThatTheEditsDoNotFitIsRefused)
     set_edits (0xE00F0000u);
     store_code();
 
-    const std::string error = execute(make_shader_creation() );
+    const std::string error = execute(make_shader_creation(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_CREATEVERTEXSHADER) );
 
     EXPECT_NE(error.find("The vertex shader 0x808cf535a85e40a7 cannot be changed"),
               std::string::npos) << error;
@@ -131,7 +131,7 @@ TEST_F(StereoD3D9CallExecutorTest, CodeThatTheEditsFitGetsToTheDevice)
     set_edits (0xC00F0000u);
     store_code();
 
-    const std::string error = execute(make_shader_creation() );
+    const std::string error = execute(make_shader_creation(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_CREATEVERTEXSHADER) );
 
     EXPECT_FALSE(error.empty() );
     EXPECT_EQ   (error.find("cannot be changed"),
@@ -142,10 +142,14 @@ TEST_F(StereoD3D9CallExecutorTest, AShaderWithoutCodeIsRefused)
 {
     set_edits(0xC00F0000u);
 
-    const std::string error = execute(make_shader_creation() );
+    for (const auto& function : {APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_CREATEPIXELSHADER,
+                                 APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_CREATEVERTEXSHADER})
+    {
+        const std::string error = execute(make_shader_creation(function) );
 
-    EXPECT_NE(error.find("does not have the code of a vertex shader"),
-              std::string::npos) << error;
+        EXPECT_NE(error.find("does not have the code of a shader"),
+                  std::string::npos) << error;
+    }
 }
 
 TEST_F(StereoD3D9CallExecutorTest, TheRegisterOfTheShiftIsNotTheApplications)

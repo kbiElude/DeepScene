@@ -4,6 +4,7 @@
  */
 #include "stereo_d3d9_call_executor.h"
 
+#include "analysis/recipe/draw_shift_decider.h"
 #include "analysis/recipe/shader_bytecode_patcher.h"
 #include "common/vtable.h"
 #include "overlay_chunk_source.h"
@@ -12,8 +13,11 @@
 #include <cstring>
 
 Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::StereoD3D9CallExecutor(::Replay::ReplayEngineDLL::ObjectRemapper* in_remapper_ptr)
-    :D3D9CallExecutor(in_remapper_ptr),
-     m_n_frame       (0)
+    :D3D9CallExecutor       (in_remapper_ptr),
+     m_is_draw_shift_known  (false),
+     m_is_draw_shifted      (true),
+     m_n_frame              (0),
+     m_needs_drawing_shaders(false)
 {
     /* Stub */
 }
@@ -44,46 +48,45 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::check_constant_write(con
     return (is_shift_written == false);
 }
 
-bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::check_drawing_shader(std::string* out_error_ptr) const
+bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::create_pixel_shader(const Capture::APIDumpLoader::DumpedAPICall&   in_call,
+                                                                            const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source,
+                                                                            std::string*                                   out_error_ptr)
 {
-    void* const                                        device_ptr = get_context().get_device_ptr();
-    Interception::Hooks::D3D9::IDirect3DVertexShader9* shader_ptr = nullptr;
-    bool                                               result     = true;
+    std::vector<uint32_t> code_word_vec;
+    void*                 live_shader_ptr = nullptr;
+    bool                  result          = false;
 
-    /* Ask the device: a state block can set the shader, too. */
-    if (m_unlisted_shader_hash_map.empty() == false   &&
-        device_ptr                         != nullptr)
+    if (get_code_words(in_call,
+                       in_chunk_source,
+                      &code_word_vec,
+                       out_error_ptr) == false)
     {
-        const auto get_func_ptr = APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_GETVERTEXSHADER>(device_ptr,
-                                                                                                                                  Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETVERTEXSHADER);
-
-        const HRESULT hresult = get_func_ptr(static_cast<Interception::Hooks::D3D9::IDirect3DDevice9*>(device_ptr),
-                                            &shader_ptr);
-
-        if (hresult < 0)
-        {
-            *out_error_ptr = "The device does not say which vertex shader it draws with, and the recipe does not list all of them.";
-            result         = false;
-        }
+        goto end;
     }
 
-    if (shader_ptr != nullptr)
+    if (D3D9CallExecutor::execute(in_call,
+                                  in_chunk_source,
+                                  out_error_ptr) == false)
     {
-        const auto shader_iterator = m_unlisted_shader_hash_map.find(shader_ptr);
-
-        if (shader_iterator != m_unlisted_shader_hash_map.end() )
-        {
-            *out_error_ptr = "A draw of frame "                                       +
-                             std::to_string(m_n_frame)                                +
-                             " uses the vertex shader "                               +
-                             get_hash_text(shader_iterator->second)                   +
-                             ", which is not in the shader_edits list of the recipe.";
-            result         = false;
-        }
-
-        APIInterceptor::release_object(shader_ptr);
+        goto end;
     }
 
+    if (get_created_shader(in_call,
+                          &live_shader_ptr,
+                           out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    /* A new shader can be at the address of one that is gone. */
+    if (live_shader_ptr != nullptr)
+    {
+        m_pixel_shader_hash_map[live_shader_ptr] = Analysis::Recipe::ShaderBytecodePatcher::compute_code_hash(code_word_vec);
+    }
+
+    result = true;
+
+end:
     return result;
 }
 
@@ -91,42 +94,22 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::create_vertex_shader(con
                                                                              const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source,
                                                                              std::string*                                   out_error_ptr)
 {
-    /* CreateVertexShader(self, pFunction, ppShader); the dumper adds the code after the arguments of the method. */
-    constexpr size_t CODE_ARGUMENT   = 3;
-    constexpr size_t SHADER_ARGUMENT = 2;
+    uint64_t                              code_hash        = 0;
+    std::vector<uint32_t>                 code_word_vec;
+    void*                                 live_shader_ptr  = nullptr;
+    OverlayChunkSource                    overlay          (in_chunk_source);
+    std::string                           patch_error;
+    std::vector<uint32_t>                 patched_word_vec;
+    bool                                  result           = false;
+    const Analysis::Recipe::EditedShader* shader_ptr       = nullptr;
 
-    const Capture::APIDumpLoader::DataChunk* chunk_ptr          = nullptr;
-    uint64_t                                 code_hash          = 0;
-    std::vector<uint32_t>                    code_word_vec;
-    void*                                    live_shader_ptr    = nullptr;
-    OverlayChunkSource                       overlay            (in_chunk_source);
-    std::string                              patch_error;
-    std::vector<uint32_t>                    patched_word_vec;
-    bool                                     result             = false;
-    const Analysis::Recipe::EditedShader*    shader_ptr         = nullptr;
-
-    if (in_call.arg_in_vec.size() > CODE_ARGUMENT)
+    if (get_code_words(in_call,
+                       in_chunk_source,
+                      &code_word_vec,
+                       out_error_ptr) == false)
     {
-        const auto& code_argument = in_call.arg_in_vec.at(CODE_ARGUMENT);
-
-        if (code_argument.type == APIInterceptor::ARGTYPE_DATA_CHUNK_ID)
-        {
-            chunk_ptr = in_chunk_source.get_data_chunk_ptr(code_argument.get_data_chunk_id() );
-        }
-    }
-
-    if (chunk_ptr == nullptr)
-    {
-        *out_error_ptr = "The workload does not have the code of a vertex shader.";
-
         goto end;
     }
-
-    code_word_vec.resize(chunk_ptr->size() / sizeof(uint32_t) );
-
-    std::memcpy(code_word_vec.data(),
-                chunk_ptr->data   (),
-                code_word_vec.size() * sizeof(uint32_t) );
 
     code_hash  = Analysis::Recipe::ShaderBytecodePatcher::compute_code_hash(code_word_vec);
     shader_ptr = Analysis::Recipe::ShaderBytecodePatcher::find_shader_ptr  (m_edit_set,
@@ -165,23 +148,24 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::create_vertex_shader(con
         goto end;
     }
 
-    if (in_call.arg_out_vec.size() > SHADER_ARGUMENT)
+    if (get_created_shader(in_call,
+                          &live_shader_ptr,
+                           out_error_ptr) == false)
     {
-        if (get_context().get_live_object(in_call.arg_out_vec.at(SHADER_ARGUMENT),
-                                         &live_shader_ptr,
-                                          out_error_ptr) == false)
-        {
-            goto end;
-        }
+        goto end;
     }
 
     /* A new shader can be at the address of one that is gone. */
-    m_unlisted_shader_hash_map.erase(live_shader_ptr);
-
-    if (live_shader_ptr != nullptr &&
-        shader_ptr      == nullptr)
+    if (live_shader_ptr != nullptr)
     {
-        m_unlisted_shader_hash_map[live_shader_ptr] = code_hash;
+        CreatedVertexShader created_shader;
+
+        created_shader.code_hash         = code_hash;
+        created_shader.edited_shader_ptr = shader_ptr;
+
+        m_vertex_shader_map[live_shader_ptr] = created_shader;
+        m_needs_drawing_shaders              = (m_needs_drawing_shaders ||
+                                                shader_ptr == nullptr);
     }
 
     result = true;
@@ -201,6 +185,16 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::execute(const Capture::A
     {
         switch (in_call.func)
         {
+            case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_CREATEPIXELSHADER:
+            {
+                is_executed = true;
+                result      = create_pixel_shader(in_call,
+                                                  in_chunk_source,
+                                                  out_error_ptr);
+
+                break;
+            }
+
             case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_CREATEVERTEXSHADER:
             {
                 is_executed = true;
@@ -218,7 +212,10 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::execute(const Capture::A
             case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_DRAWRECTPATCH:
             case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_DRAWTRIPATCH:
             {
-                result = check_drawing_shader(out_error_ptr);
+                if (m_is_draw_shift_known == false)
+                {
+                    result = find_draw_shift(out_error_ptr);
+                }
 
                 if (result)
                 {
@@ -228,11 +225,13 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::execute(const Capture::A
                 break;
             }
 
-            /* These can change the constant of the shift. */
+            /* These can change the constant of the shift, and the shaders. */
             case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3D9_CREATEDEVICE:
             case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_RESET:
             case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DSTATEBLOCK9_APPLY:
             {
+                m_is_draw_shift_known = false;
+
                 m_eye_shift_writer.forget();
 
                 break;
@@ -242,6 +241,14 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::execute(const Capture::A
             {
                 result = check_constant_write(in_call,
                                               out_error_ptr);
+
+                break;
+            }
+
+            case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETPIXELSHADER:
+            case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETVERTEXSHADER:
+            {
+                m_is_draw_shift_known = false;
 
                 break;
             }
@@ -264,6 +271,152 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::execute(const Capture::A
     return result;
 }
 
+bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::find_draw_shift(std::string* out_error_ptr)
+{
+    void* const                                        device_ptr        = get_context().get_device_ptr();
+    uint64_t                                           pixel_shader_hash = 0;
+    Interception::Hooks::D3D9::IDirect3DPixelShader9*  pixel_shader_ptr  = nullptr;
+    bool                                               result            = false;
+    Interception::Hooks::D3D9::IDirect3DVertexShader9* vertex_shader_ptr = nullptr;
+
+    m_is_draw_shifted = true;
+
+    /* Ask the device: a state block can set the shaders, too. */
+    if (m_needs_drawing_shaders &&
+        device_ptr != nullptr)
+    {
+        auto* const typed_device_ptr = static_cast<Interception::Hooks::D3D9::IDirect3DDevice9*>(device_ptr);
+
+        const auto    get_pixel_shader_func_ptr  = APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_GETPIXELSHADER>(device_ptr,
+                                                                                                                                             Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETPIXELSHADER);
+        const auto    get_vertex_shader_func_ptr = APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_GETVERTEXSHADER>(device_ptr,
+                                                                                                                                              Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETVERTEXSHADER);
+        const HRESULT pixel_shader_hresult       = get_pixel_shader_func_ptr (typed_device_ptr,
+                                                                             &pixel_shader_ptr);
+        const HRESULT vertex_shader_hresult      = get_vertex_shader_func_ptr(typed_device_ptr,
+                                                                             &vertex_shader_ptr);
+
+        if (pixel_shader_hresult  < 0 ||
+            vertex_shader_hresult < 0)
+        {
+            *out_error_ptr = "The device does not say which shaders it draws with, and the recipe needs to know.";
+
+            goto end;
+        }
+    }
+
+    {
+        const auto pixel_shader_iterator  = m_pixel_shader_hash_map.find(pixel_shader_ptr);
+        const auto vertex_shader_iterator = m_vertex_shader_map.find    (vertex_shader_ptr);
+
+        if (pixel_shader_iterator != m_pixel_shader_hash_map.end() )
+        {
+            pixel_shader_hash = pixel_shader_iterator->second;
+        }
+
+        if (vertex_shader_iterator != m_vertex_shader_map.end() )
+        {
+            const CreatedVertexShader& vertex_shader = vertex_shader_iterator->second;
+
+            if (vertex_shader.edited_shader_ptr == nullptr)
+            {
+                *out_error_ptr = "A draw of frame "                                       +
+                                 std::to_string(m_n_frame)                                +
+                                 " uses the vertex shader "                               +
+                                 get_hash_text(vertex_shader.code_hash)                   +
+                                 ", which is not in the shader_edits list of the recipe.";
+
+                goto end;
+            }
+
+            if (Analysis::Recipe::DrawShiftDecider::decide(*vertex_shader.edited_shader_ptr,
+                                                           pixel_shader_hash,
+                                                          &m_is_draw_shifted) == false)
+            {
+                *out_error_ptr = "A draw of frame "                                                        +
+                                 std::to_string(m_n_frame)                                                 +
+                                 " uses the vertex shader "                                                +
+                                 get_hash_text(vertex_shader.code_hash)                                    +
+                                 " with the pixel shader "                                                 +
+                                 get_hash_text(pixel_shader_hash)                                          +
+                                 ", which is not in the pixel_shaders list of the shader in the recipe.";
+
+                goto end;
+            }
+        }
+    }
+
+    m_is_draw_shift_known = true;
+    result                = true;
+
+end:
+    if (pixel_shader_ptr != nullptr)
+    {
+        APIInterceptor::release_object(pixel_shader_ptr);
+    }
+
+    if (vertex_shader_ptr != nullptr)
+    {
+        APIInterceptor::release_object(vertex_shader_ptr);
+    }
+
+    return result;
+}
+
+bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::get_code_words(const Capture::APIDumpLoader::DumpedAPICall&   in_call,
+                                                                       const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source,
+                                                                       std::vector<uint32_t>*                         out_code_word_vec_ptr,
+                                                                       std::string*                                   out_error_ptr)
+{
+    const Capture::APIDumpLoader::DataChunk* chunk_ptr = nullptr;
+
+    if (in_call.arg_in_vec.size() > CODE_ARGUMENT)
+    {
+        const auto& code_argument = in_call.arg_in_vec.at(CODE_ARGUMENT);
+
+        if (code_argument.type == APIInterceptor::ARGTYPE_DATA_CHUNK_ID)
+        {
+            chunk_ptr = in_chunk_source.get_data_chunk_ptr(code_argument.get_data_chunk_id() );
+        }
+    }
+
+    if (chunk_ptr != nullptr)
+    {
+        out_code_word_vec_ptr->resize(chunk_ptr->size() / sizeof(uint32_t) );
+
+        std::memcpy(out_code_word_vec_ptr->data(),
+                    chunk_ptr->data            (),
+                    out_code_word_vec_ptr->size() * sizeof(uint32_t) );
+    }
+    else
+    {
+        *out_error_ptr = "The workload does not have the code of a shader.";
+    }
+
+    return (chunk_ptr != nullptr);
+}
+
+bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::get_created_shader(const Capture::APIDumpLoader::DumpedAPICall& in_call,
+                                                                           void**                                       out_live_shader_ptr_ptr,
+                                                                           std::string*                                 out_error_ptr) const
+{
+    /* CreatePixelShader(self, pFunction, ppShader) and CreateVertexShader(self, pFunction, ppShader) */
+    constexpr size_t SHADER_ARGUMENT = 2;
+
+    bool result = true;
+
+    *out_live_shader_ptr_ptr = nullptr;
+
+    if (in_call.arg_out_vec.size() > SHADER_ARGUMENT)
+    {
+        result = get_context().get_live_object(in_call.arg_out_vec.at(SHADER_ARGUMENT),
+                                               out_live_shader_ptr_ptr,
+                                               out_error_ptr);
+    }
+
+    return result;
+}
+
 std::string Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::get_hash_text(const uint64_t& in_hash)
 {
     char text[sizeof("0x0123456789abcdef")];
@@ -274,6 +427,18 @@ std::string Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::get_hash_text(con
                   in_hash);
 
     return text;
+}
+
+bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::has_shift_by_pixel_shader(const Analysis::Recipe::ShaderEditSet& in_edit_set)
+{
+    bool result = false;
+
+    for (const auto& shader : in_edit_set.shader_vec)
+    {
+        result |= (shader.shift_mode == Analysis::Recipe::ShaderShiftMode::BY_PIXEL_SHADER);
+    }
+
+    return result;
 }
 
 void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::on_frame_presented()
@@ -287,15 +452,20 @@ void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::reset()
 {
     D3D9CallExecutor::reset();
 
-    m_n_frame = 0;
+    m_is_draw_shift_known   = false;
+    m_n_frame               = 0;
+    m_needs_drawing_shaders = has_shift_by_pixel_shader(m_edit_set);
 
-    m_eye_shift_writer.forget       ();
-    m_unlisted_shader_hash_map.clear();
+    m_eye_shift_writer.forget    ();
+    m_pixel_shader_hash_map.clear();
+    m_vertex_shader_map.clear    ();
 }
 
 void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::restore_state()
 {
     D3D9CallExecutor::restore_state();
+
+    m_is_draw_shift_known = false;
 
     m_eye_shift_writer.forget();
 }
@@ -307,7 +477,12 @@ void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::set_eye_shift(const Core
 
 void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::set_shader_edit_set(const Analysis::Recipe::ShaderEditSet& in_edit_set)
 {
-    m_edit_set = in_edit_set;
+    m_edit_set              = in_edit_set;
+    m_is_draw_shift_known   = false;
+    m_needs_drawing_shaders = has_shift_by_pixel_shader(m_edit_set);
+
+    /* It points to the shaders of the section that is gone. */
+    m_vertex_shader_map.clear();
 }
 
 bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::write_eye_shift(std::string* out_error_ptr)
@@ -320,10 +495,13 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::write_eye_shift(std::str
         const auto set_func_ptr = APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF>(device_ptr,
                                                                                                                                           Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF);
 
+        const Core::EyeShift draw_shift = (m_is_draw_shifted) ? m_eye_shift
+                                                              : Core::EyeShift();
+
         result = m_eye_shift_writer.write(set_func_ptr,
                                           static_cast<Interception::Hooks::D3D9::IDirect3DDevice9*>(device_ptr),
                                           m_edit_set.eye_shift_binding.index,
-                                          m_eye_shift,
+                                          draw_shift,
                                           out_error_ptr);
     }
 
