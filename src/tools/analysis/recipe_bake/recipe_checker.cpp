@@ -39,6 +39,19 @@ Analysis::RecipeBake::CoverageReport Analysis::RecipeBake::RecipeChecker::check(
     result.n_frames = model_ref.frame_record_vec.size();
     result.n_shapes = shape_map.size();
 
+    /* The analysis counts the frames of each texture, not which ones they are. The back buffer does not count: the player keeps one for each eye. */
+    for (const auto& resource : model_ref.resource_vec)
+    {
+        const uint32_t n_resource = Analysis::APIDumpAnalysis::get_resource_id_value(resource.id) - 1;
+        const auto&    access     = model_ref.resource_access_vec.at(n_resource);
+
+        if (resource.description.kind != Analysis::APIDumpAnalysis::ResourceKind::SWAP_CHAIN_IMAGE)
+        {
+            result.n_frames_carrying = std::max(result.n_frames_carrying,
+                                                access.n_frames_loop_carried);
+        }
+    }
+
     for (const auto& facts_pair : OverlayCandidateFinder::get_facts_by_cover_key(in_analysis) )
     {
         if (is_mixed(facts_pair.second) )
@@ -255,6 +268,13 @@ void Analysis::RecipeBake::RecipeChecker::print_report(FILE*                    
                     static_cast<unsigned long long>(shape.n_frames),
                     static_cast<unsigned long long>(shape.first_frame_index) );
         }
+    }
+
+    if (in_recipe.carried_texture_policy == Analysis::Recipe::CarriedTexturePolicy::MONO)
+    {
+        fprintf(in_file_handle,
+                "At least %llu frames use what an earlier one left in a texture; a frame of them is the same for both eyes, as on_carried_texture says.\n",
+                static_cast<unsigned long long>(in_report.n_frames_carrying) );
     }
 
     if (in_report.unknown_signature_vec.empty() )

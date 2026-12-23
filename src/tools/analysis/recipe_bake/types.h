@@ -48,6 +48,7 @@ namespace Analysis
             uint32_t n_scenes_without_depth     = 0; /* scenes in which no affected pass had a draw in front of the camera                 */
             uint32_t n_signatures               = 0;
             uint32_t n_signatures_without_depth = 0; /* affected signatures for which no drawing pass had a draw in front of the camera    */
+            bool     plays_carried_once         = false; /* the recipe has no textures for each eye (see CarriedTexturePolicy::MONO)                 */
             bool     uses_dependencies          = false; /* the textures of each eye are told by the dependencies, not by the totals of the analysis */
         };
 
@@ -175,6 +176,7 @@ namespace Analysis
         struct CoverageReport
         {
             uint64_t                       n_frames                   = 0;
+            uint64_t                       n_frames_carrying          = 0; /* at least so many use what an earlier frame left in a texture, and write to it */
             uint64_t                       n_frames_of_unknown_shapes = 0;
             uint64_t                       n_shapes                   = 0;
             uint64_t                       n_signatures               = 0;

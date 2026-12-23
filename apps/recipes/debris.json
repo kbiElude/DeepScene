@@ -4,6 +4,7 @@
   "target": {
     "name": "debris"
   },
+  "on_carried_texture": "mono",
   "frame_pacing": {
     "mode": "screen_only"
   },
@@ -4651,16 +4652,7 @@
       "0xfd68a57e5b9b88bf",
       "0xfe56656d5e272aa7"
     ],
-    "per_eye_textures": [
-      {
-        "description_key": "0x32609572d8394925",
-        "ordinal": 0
-      },
-      {
-        "description_key": "0xeb74d359ad629e1e",
-        "ordinal": 1
-      }
-    ],
+    "per_eye_textures": [],
     "covering_draws": [],
     "side_reaching_draws": [
       "0x3a050a3557805bae",

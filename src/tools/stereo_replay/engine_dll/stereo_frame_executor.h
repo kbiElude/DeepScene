@@ -167,7 +167,12 @@ namespace Stereo
                  * them for the draw last reported to m_scene_depth_ptr. Needs a recipe.
                  */
                 DrawDepth get_draw_depth(const uint64_t& in_shape_key) const;
+                /* Says what a frame that carries something over from the frame before needs: a back buffer for each eye, or to be played once for both eyes (see
+                 * Analysis::Recipe::CarriedTexturePolicy). in_group: of the call that ends the frame. Returns false if the frame cannot be played for two eyes.
+                 */
                 bool get_eye_history_need    (const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
+                                              const Capture::APIDumpLoader::APIGroup&          in_group,
+                                              bool*                                            out_is_mono_ptr,
                                               bool*                                            out_needs_history_ptr,
                                               std::string*                                     out_error_ptr) const;
 
@@ -246,6 +251,9 @@ namespace Stereo
 
                 bool write_back_buffer(const std::vector<uint8_t>& in_pixel_u8_vec);
 
+                /* Whether the replay can keep a copy of a texture for each eye. in_group: of the call that ends the frame. */
+                static bool can_copy_textures_per_eye(const Capture::APIDumpLoader::APIGroup& in_group);
+
                 /* The draws that a call makes are the ones from find_call_begin() of any of them up to, not including, find_call_end() of the first. */
                 static size_t find_call_begin(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
                                               const size_t&                                    in_n_draw);
@@ -287,6 +295,7 @@ namespace Stereo
                 std::set<uint64_t>                                                     m_view_anchor_call_index_set; /* current frame: calls that begin the affected draws' camera */
                 const FrameVariant*                                                    m_variant_ptr; /* current execution in VARIANTS mode; null otherwise */
                 VertexSpanReader                                                       m_vertex_span_reader; /* current frame */
+                bool                                                                   m_was_carried_frame_mono; /* the frame before was played once because of CarriedTexturePolicy::MONO */
             };
         }
     }

@@ -266,10 +266,17 @@ int main(int   in_argc,
              report.n_scenes_without_depth);
     ::printf("%u of the scenes have a limit of how far apart the eyes may be, from their nearest surfaces\n",
              report.n_scene_limits);
-    ::printf("%u textures have a copy for each eye, %s\n",
-             report.n_per_eye_textures,
-             (report.uses_dependencies) ? "as the dependencies between the frames say"
-                                        : "as the totals of the analysis say (a texture which frames use by turns is missed: give --deps)");
+    if (report.plays_carried_once)
+    {
+        ::printf("No texture has a copy for each eye: a frame that uses what an earlier one left in a texture is the same for both eyes, as on_carried_texture says (--check counts them)\n");
+    }
+    else
+    {
+        ::printf("%u textures have a copy for each eye, %s\n",
+                 report.n_per_eye_textures,
+                 (report.uses_dependencies) ? "as the dependencies between the frames say"
+                                            : "as the totals of the analysis say (a texture which frames use by turns is missed: give --deps)");
+    }
 
 end:
     return result;

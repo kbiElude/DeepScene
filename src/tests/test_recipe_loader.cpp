@@ -228,6 +228,41 @@ TEST_F(RecipeLoaderTest, TheNamesOfTheTransformsAreThoseOfTheAPIOfTheFunction)
                    "rules[0].when.state: \"D3DTRANSFORMSTATE_VIEW\" is not a transform state");
 }
 
+TEST_F(RecipeLoaderTest, ThePolicyForCarriedTexturesIsRead)
+{
+    const std::pair<const char*, Analysis::Recipe::CarriedTexturePolicy> case_array[] =
+    {
+        {"",                                   Analysis::Recipe::CarriedTexturePolicy::FAIL},
+        {"\"on_carried_texture\": \"fail\",", Analysis::Recipe::CarriedTexturePolicy::FAIL},
+        {"\"on_carried_texture\": \"mono\",", Analysis::Recipe::CarriedTexturePolicy::MONO}
+    };
+
+    for (const auto& policy_case : case_array)
+    {
+        std::string              error;
+        Analysis::Recipe::Recipe recipe;
+
+        ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(get_recipe_text(policy_case.first,
+                                                                          ""),
+                                                         &recipe,
+                                                         &error) ) << error;
+        EXPECT_EQ  (recipe.carried_texture_policy,
+                    policy_case.second);
+    }
+
+    for (const char* bad_text_ptr : {"\"on_carried_texture\": \"skip\",", "\"on_carried_texture\": 1,"})
+    {
+        expect_refused(get_recipe_text(bad_text_ptr,
+                                       ""),
+                       "on_carried_texture: expected \"fail\" or \"mono\"");
+    }
+
+    /* The frames that need the copies are played once, so a list of them is left over from another setting. */
+    expect_refused(get_recipe_text("\"on_carried_texture\": \"mono\", \"baked\": {\"signature_scheme_version\": 1, \"draw_rules\": [], \"per_eye_textures\": [{\"description_key\": \"0x14779f78666e20cb\", \"ordinal\": 0}]},",
+                                   ""),
+                   "baked.per_eye_textures must be empty");
+}
+
 TEST_F(RecipeLoaderTest, EveryPolicyForUnknownFramesIsRead)
 {
     const struct

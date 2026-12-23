@@ -62,6 +62,8 @@ namespace Analysis
             /* Whether the recipe serves single-pixel reads from one picture read once (see Recipe::caches_pixel_reads). */
             bool get_caches_pixel_reads() const;
 
+            Analysis::Recipe::CarriedTexturePolicy get_carried_texture_policy() const;
+
             /* Returns the author's comfort settings. */
             const Comfort& get_comfort() const;
 

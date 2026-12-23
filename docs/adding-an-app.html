@@ -230,6 +230,7 @@ marked unclear, with the question that would settle it.</code></pre>
 <tr><td><code>eye_offset</code> rule</td><td>Moves each eye along an axis by half of the separation, which is a setting of the VR player (the depth choice), not of the recipe.</td></tr>
 <tr><td><code>eye_convergence</code> rule</td><td>Shears the projection so that what is at the convergence distance is at the screen; the distance is measured and baked in step 5. See <a href="recipes.html#format">Recipe format</a> for every action.</td></tr>
 <tr><td><code>known_shape_keys</code></td><td>Should be the shapes of the capture. Left out, every frame is known; an empty list is refused.</td></tr>
+<tr><td><code>on_carried_texture</code></td><td>Leave it out, unless a replay stops because a frame uses what an earlier frame left in a texture and nothing is lost if that frame is flat (a loading screen): then <code>mono</code>.</td></tr>
 <tr><td><code>on_unknown_frame</code></td><td><code>mono</code> when left out. <code>skip</code> for screens that must not appear at all; <code>fail</code> for screens that should never occur (it stops the converter with a message, useful while testing).</td></tr>
 <tr><td><code>target</code></td><td>Optional. <code>name</code> is the title in the catalog when the entry has none; <code>description</code> is optional and is shown under the title in the VR player.</td></tr>
 <tr><td><code>rules</code></td><td>Required; <code>[]</code> for a program with no matrix call to follow (below).</td></tr>

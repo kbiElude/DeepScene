@@ -138,9 +138,16 @@ bool Analysis::RecipeBake::RecipeBaker::bake(const std::string&                 
 
         writer.write_key("baked");
 
-        const PerEyeTextureVector per_eye_texture_vec = get_per_eye_texture_vec(in_analysis,
-                                                                                in_dependencies_ptr);
-        DrawKeyLists              draw_key_lists      = get_automatic_layers   (in_analysis);
+        DrawKeyLists        draw_key_lists      = get_automatic_layers(in_analysis);
+        PerEyeTextureVector per_eye_texture_vec;
+        const bool          plays_carried_once  = (recipe.carried_texture_policy == Analysis::Recipe::CarriedTexturePolicy::MONO);
+
+        /* No frame needs the copies if those that would are played once. */
+        if (plays_carried_once == false)
+        {
+            per_eye_texture_vec = get_per_eye_texture_vec(in_analysis,
+                                                          in_dependencies_ptr);
+        }
 
         /* Only a recipe that asks for automatic layers gets them, so other recipes bake as before. */
         draw_key_lists.covering_draw_key_vec      = get_covering_draw_key_vec     (recipe,
@@ -149,6 +156,7 @@ bool Analysis::RecipeBake::RecipeBaker::bake(const std::string&                 
         draw_key_lists.side_reaching_draw_key_vec = get_side_reaching_draw_key_vec(in_analysis);
 
         out_report_ptr->n_per_eye_textures = static_cast<uint32_t>(per_eye_texture_vec.size() );
+        out_report_ptr->plays_carried_once = plays_carried_once;
         out_report_ptr->uses_dependencies  = (in_dependencies_ptr != nullptr);
 
         write_baked(draw_key_lists,

@@ -190,7 +190,7 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
     }
 
     if (check_keys(root,
-                   {"affected", "baked", "cache_pixel_reads", "comfort", "fixed_depth_draws", "frame_pacing","key_scheme_version", "known_shape_keys", "on_unknown_frame", "pushed", "recipe_version", "record_immediate_mode_blocks", "render_left_then_right_eye", "rules", "screen_parallax", "shader_edits", "skipped", "target", "unaffected", "view_anchor_shift"},
+                   {"affected", "baked", "cache_pixel_reads", "comfort", "fixed_depth_draws", "frame_pacing","key_scheme_version", "known_shape_keys", "on_carried_texture", "on_unknown_frame", "pushed", "recipe_version", "record_immediate_mode_blocks", "render_left_then_right_eye", "rules", "screen_parallax", "shader_edits", "skipped", "target", "unaffected", "view_anchor_shift"},
                    "",
                    out_error_ptr) == false)
     {
@@ -206,6 +206,7 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
         const auto* frame_pacing_ptr                 = root.find_ptr("frame_pacing");
         const auto* key_scheme_version_ptr           = root.find_ptr("key_scheme_version");
         const auto* known_shape_keys_ptr             = root.find_ptr("known_shape_keys");
+        const auto* on_carried_texture_ptr           = root.find_ptr("on_carried_texture");
         const auto* on_unknown_frame_ptr             = root.find_ptr("on_unknown_frame");
         const auto* pushed_ptr                       = root.find_ptr("pushed");
         const auto* recipe_version_ptr               = root.find_ptr("recipe_version");
@@ -601,6 +602,26 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
             out_recipe_ptr->renders_left_then_right_eye = render_left_then_right_eye_ptr->bool_value;
         }
 
+        if (on_carried_texture_ptr != nullptr)
+        {
+            /* The text of a value that is not a string is empty. */
+            if (on_carried_texture_ptr->string_value == "fail")
+            {
+                out_recipe_ptr->carried_texture_policy = CarriedTexturePolicy::FAIL;
+            }
+            else
+            if (on_carried_texture_ptr->string_value == "mono")
+            {
+                out_recipe_ptr->carried_texture_policy = CarriedTexturePolicy::MONO;
+            }
+            else
+            {
+                *out_error_ptr = "on_carried_texture: expected \"fail\" or \"mono\"";
+
+                goto end;
+            }
+        }
+
         if (on_unknown_frame_ptr != nullptr)
         {
             if (on_unknown_frame_ptr->type != Utils::Json::JsonValueType::STRING)
@@ -679,6 +700,14 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
             }
 
             out_recipe_ptr->rule_vec.push_back(rule);
+        }
+
+        if (out_recipe_ptr->carried_texture_policy      == CarriedTexturePolicy::MONO &&
+            out_recipe_ptr->per_eye_texture_vec.empty() == false)
+        {
+            *out_error_ptr = "on_carried_texture: \"mono\" plays the frames that would need them as they are, so baked.per_eye_textures must be empty; bake the recipe again";
+
+            goto end;
         }
     }
 

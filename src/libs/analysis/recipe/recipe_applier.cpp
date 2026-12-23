@@ -350,6 +350,11 @@ bool Analysis::Recipe::RecipeApplier::get_caches_pixel_reads() const
     return m_recipe.caches_pixel_reads;
 }
 
+Analysis::Recipe::CarriedTexturePolicy Analysis::Recipe::RecipeApplier::get_carried_texture_policy() const
+{
+    return m_recipe.carried_texture_policy;
+}
+
 const Analysis::Recipe::Comfort& Analysis::Recipe::RecipeApplier::get_comfort() const
 {
     return m_recipe.comfort;

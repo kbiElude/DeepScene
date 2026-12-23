@@ -120,7 +120,8 @@
 <tr><td>Of another shape, with <code>fail</code></td><td>The replay stops and says the shape key.</td></tr>
 <tr><td>That resets the device, or creates an object at the address of one that it has destroyed (Direct3D 8 and 9)</td><td>Executed once as it is, with the calls in their recorded order: both eyes get the same image. A frame that is executed twice destroys objects after the second execution, which is too late for such a frame.</td></tr>
 <tr><td>That carries the picture over from the frame before</td><td>Each eye keeps a picture of its own.</td></tr>
-<tr><td>That carries over another resource, which the recipe does not list in <code>per_eye_textures</code></td><td>The replay stops and names the resource: two eyes cannot share it.</td></tr>
+<tr><td>That carries over another resource, which the recipe lists in <code>per_eye_textures</code></td><td>Each eye has a copy. The replay can make them for Direct3D 7 and OpenGL; for Direct3D 8 and 9 it stops and says so.</td></tr>
+<tr><td>That carries over a resource which is not listed</td><td>The replay stops and names the resource, since two eyes cannot share it. With <code>on_carried_texture</code> <code>mono</code> the frame is executed once as it is: both eyes get the same image.</td></tr>
 </table>
 
 <h3 id="two-eyes-decision">Deciding a draw</h3>

@@ -36,7 +36,8 @@ Stereo::Replay::EngineDLL::StereoFrameExecutor::StereoFrameExecutor()
      m_image_sink_ptr            (nullptr),
      m_slice_skipper_ptr         (nullptr),
      m_truncate_after_call       (UINT64_MAX),
-     m_variant_ptr               (nullptr)
+     m_variant_ptr               (nullptr),
+     m_was_carried_frame_mono    (false)
 {
     /* Stub */
 }
@@ -286,6 +287,40 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::begin_frame_execution(const
     return result;
 }
 
+bool Stereo::Replay::EngineDLL::StereoFrameExecutor::can_copy_textures_per_eye(const Capture::APIDumpLoader::APIGroup& in_group)
+{
+    bool result = false;
+
+    switch (in_group)
+    {
+        /* The group is that of the call that presents the image, which GDI32 or WGL has for an OpenGL application. */
+        case Capture::APIDumpLoader::APIGroup::D3D7:
+        case Capture::APIDumpLoader::APIGroup::GDI32:
+        case Capture::APIDumpLoader::APIGroup::GL:
+        case Capture::APIDumpLoader::APIGroup::WGL:
+        {
+            result = true;
+
+            break;
+        }
+
+        case Capture::APIDumpLoader::APIGroup::D3D8:
+        case Capture::APIDumpLoader::APIGroup::D3D9:
+        {
+            break;
+        }
+
+        default:
+        {
+            AI_FAIL_UNSUPPORTED(in_group);
+
+            break;
+        }
+    }
+
+    return result;
+}
+
 bool Stereo::Replay::EngineDLL::StereoFrameExecutor::capture_execution(const uint32_t& in_n_frame,
                                                                        const uint32_t& in_n_execution,
                                                                        const bool&     in_uses_history)
@@ -349,6 +384,7 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
                                                                             bool*           out_has_workload_ended_ptr)
 {
     bool         has_boundary = false;
+    bool         is_mono      = false; /* a texture that is carried over makes it so */
     bool         is_rewritten = false;
     bool         keeps_order  = false;
     bool         result       = true;
@@ -382,16 +418,28 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
 
         if (m_recipe_applier_ptr->is_frame_known(frame.shape_key) )
         {
+            /* One eye alone is played as it is in the pair, so it asks too if the recipe can make the frame the same for both. */
+            const bool has_many_images = (m_frame_mode == FrameExecution::TWICE   ||
+                                          m_frame_mode == FrameExecution::VARIANTS);
+            const auto policy          = m_recipe_applier_ptr->get_carried_texture_policy();
+
             is_rewritten = true;
 
-            if (m_frame_mode == FrameExecution::TWICE ||
-                m_frame_mode == FrameExecution::VARIANTS)
+            if (has_many_images                                                 ||
+                policy          == Analysis::Recipe::CarriedTexturePolicy::MONO)
             {
                 std::string error;
+                const auto  group         = Capture::APIDumpLoader::get_api_group(m_frame_buffer.get_call_vec().back().func);
+                bool        needs_history = false;
 
                 result = get_eye_history_need(frame,
-                                             &uses_history,
+                                              group,
+                                             &is_mono,
+                                             &needs_history,
                                              &error);
+
+                uses_history = (has_many_images &&
+                                needs_history);
 
                 if (result == false)
                 {
@@ -453,6 +501,17 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
         }
     }
 
+    /* Tell of the first frame of a run. */
+    if (is_mono                           &&
+        m_was_carried_frame_mono == false)
+    {
+        ::fprintf(stderr,
+                  "Frame %u uses what an earlier frame left in a texture. This frame, and those after it that do, are played the same for both eyes, as the recipe says.\n",
+                  in_n_frame);
+    }
+
+    m_was_carried_frame_mono = is_mono;
+
     /* A frame whose calls work only once is played as it is, for both eyes. */
     if (has_boundary &&
         result)
@@ -463,13 +522,16 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
         keeps_order = m_host_ptr->get_call_executor_ptr(group)->needs_recorded_order(call_vec);
     }
 
+    /* So is a frame that starts from what the frame before left: a second execution would start from what the first one left. */
+    keeps_order |= is_mono;
+
     if (keeps_order)
     {
         is_rewritten = false;
 
         if (m_frame_mode == FrameExecution::VARIANTS)
         {
-            m_host_ptr->fail("Frame " + std::to_string(in_n_frame) + " resets the device or creates an object in place of another, so that it cannot be played once for each of several variants.");
+            m_host_ptr->fail("Frame " + std::to_string(in_n_frame) + " resets the device, creates an object in place of another or uses what an earlier frame left in a texture, so that it cannot be played once for each of several variants.");
 
             result = false;
         }
@@ -1482,12 +1544,17 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::find_view_anchor_calls(cons
 
 
 bool Stereo::Replay::EngineDLL::StereoFrameExecutor::get_eye_history_need(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
+                                                                          const Capture::APIDumpLoader::APIGroup&          in_group,
+                                                                          bool*                                            out_is_mono_ptr,
                                                                           bool*                                            out_needs_history_ptr,
                                                                           std::string*                                     out_error_ptr) const
 {
-    const auto& model  = m_session_ptr->get_model();
-    bool        result = true;
+    const bool  can_copy = can_copy_textures_per_eye(in_group);
+    const auto& model    = m_session_ptr->get_model();
+    const auto  policy   = m_recipe_applier_ptr->get_carried_texture_policy();
+    bool        result   = true;
 
+    *out_is_mono_ptr       = false;
     *out_needs_history_ptr = false;
 
     for (const auto& id : in_frame.loop_carried_resource_id_vec)
@@ -1514,7 +1581,35 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::get_eye_history_need(const 
                 is_per_eye = m_recipe_applier_ptr->is_per_eye_texture(identity);
             }
 
-            if (is_per_eye == false)
+            if (is_per_eye &&
+                can_copy)
+            {
+                /* Nothing to do. */
+            }
+            else
+            if (is_per_eye)
+            {
+                const char* group_name_ptr = Capture::APIDumpLoader::get_api_group_name(in_group);
+
+                *out_error_ptr = "Frame "                                                                        +
+                                 std::to_string(in_frame.frame_index)                                            +
+                                 " carries "                                                                     +
+                                 resource.debug_name                                                             +
+                                 " over from the previous frame. The recipe says that each eye has a copy of it " +
+                                 "(per_eye_textures), which the replay cannot make for "                         +
+                                 group_name_ptr                                                                  +
+                                 ".";
+
+                result = false;
+
+                break;
+            }
+            else
+            if (policy == Analysis::Recipe::CarriedTexturePolicy::MONO)
+            {
+                *out_is_mono_ptr = true;
+            }
+            else
             {
                 *out_error_ptr = "Frame "                                                                                                                        +
                                  std::to_string(in_frame.frame_index)                                                                                            +

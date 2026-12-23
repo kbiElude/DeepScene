@@ -7,6 +7,7 @@
  */
 #include <gtest/gtest.h>
 #include "tools/analysis/recipe_bake/recipe_baker.h"
+#include "tools/analysis/recipe_bake/recipe_checker.h"
 #include "analysis/recipe/recipe_loader.h"
 #include "model_test_helper.h"
 #include <algorithm>
@@ -1188,6 +1189,22 @@ TEST_F(RecipeBakerTest, ATextureThatFramesCarryOverIsBakedAsOneThatEachEyeHasACo
               1u);
     EXPECT_EQ(recipe.per_eye_texture_vec.at(0).description_key,
               analysis.model.resource_vec.at(1).match_key);
+
+    EXPECT_EQ(Analysis::RecipeBake::RecipeChecker::check(recipe,
+                                                         analysis).n_frames_carrying,
+              1u);
+
+    /* None has a copy if such a frame is played once. */
+    ASSERT_TRUE(Analysis::RecipeBake::RecipeBaker::bake("{\"recipe_version\": 0, \"key_scheme_version\": 1, \"on_carried_texture\": \"mono\", \"rules\": []}",
+                                                        analysis,
+                                                       &text,
+                                                       &report,
+                                                       &error) ) << error;
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(text,
+                                                      &recipe,
+                                                      &error) ) << error;
+    EXPECT_TRUE(recipe.per_eye_texture_vec.empty() );
+    EXPECT_TRUE(report.plays_carried_once);
 }
 
 TEST_F(RecipeBakerTest, ASceneWhoseDrawsHaveNoOriginInFrontOfTheCameraGetsItsDistanceFromTheirVertices)

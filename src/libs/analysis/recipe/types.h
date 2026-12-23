@@ -37,6 +37,13 @@ namespace Analysis
             REPLACE          /* the matrix of the recipe replaces the matrix of the call                                            */
         };
 
+        /* What a replay does with a frame that uses what an earlier frame left in a texture (a depth buffer is one, too) and writes to it, if there is no copy for each eye. */
+        enum class CarriedTexturePolicy
+        {
+            FAIL, /* stop with an error                                         */
+            MONO  /* play it once and as it is, and show the image to both eyes */
+        };
+
         /* What the recipe does to a draw. */
         enum class DrawClass
         {
@@ -425,6 +432,7 @@ namespace Analysis
             DrawSelector                  affected;
             /* Serves single-pixel reads from one picture read once (see PictureReadbackCache). Off unless the recipe asks. */
             bool                          caches_pixel_reads      = false;
+            CarriedTexturePolicy          carried_texture_policy  = CarriedTexturePolicy::FAIL;
             Comfort                       comfort;                         /* set by the recipe author; see Comfort      */
             std::vector<DrawConvergence>  convergence_vec;                 /* from "baked"; see DrawConvergence          */
             std::vector<DrawRule>         draw_rule_vec;                   /* from "baked"; see DrawRule                 */
