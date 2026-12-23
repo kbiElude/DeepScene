@@ -2091,6 +2091,33 @@ TEST_F(RecipeLoaderTest, TheWeCellRecipeOfTheRepositoryHoldsTheLayersAtFixedDept
     }
 }
 
+TEST_F(RecipeLoaderTest, TheDebrisRecipeOfTheRepositorySaysHowEveryVertexShaderIsShifted)
+{
+    std::string                                           error;
+    std::map<Analysis::Recipe::ShaderShiftMode, uint32_t> n_shaders_map;
+    Analysis::Recipe::Recipe                              recipe;
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::load(std::string(DEMOVRPLAYER_APPS_DIR) + "/recipes/debris.json",
+                                                     &recipe,
+                                                     &error) ) << error;
+
+    for (const auto& shader : recipe.shader_edit_set.shader_vec)
+    {
+        ++n_shaders_map[shader.shift_mode];
+    }
+
+    EXPECT_EQ(n_shaders_map[Analysis::Recipe::ShaderShiftMode::ALWAYS],
+              74u);
+    EXPECT_EQ(n_shaders_map[Analysis::Recipe::ShaderShiftMode::BY_PIXEL_SHADER],
+              2u);
+    EXPECT_EQ(n_shaders_map[Analysis::Recipe::ShaderShiftMode::NEVER],
+              3u);
+
+    /* All but the two that make shadow volumes. */
+    EXPECT_EQ(recipe.shader_edit_set.position_matrix_map.size(),
+              77u);
+}
+
 TEST_F(RecipeLoaderTest, TheShaderEditsAreRead)
 {
     const std::string        text = get_recipe_text("\"shader_edits\": {\"format\": \"d3d9_bytecode\", \"eye_shift\": {\"binding\": \"vs_float_constant\", \"register\": 255}, \"shaders\": ["
