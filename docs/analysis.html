@@ -164,20 +164,20 @@
 </ul>
 
 <h3>The three that exist</h3>
-<p>Direct3D 8, Direct3D 7 and OpenGL have front ends, in <code>api_dump_analysis/frontends/D3D8</code>, <code>.../D3D7</code> and <code>.../OpenGL</code>. Their common ground is <code>frontends/shared</code>:</p>
+<p>Direct3D 7, 8 and 9 and OpenGL have front ends, in <code>api_dump_analysis/frontends/D3D7</code>, <code>.../D3D8</code>, <code>.../D3D9</code> and <code>.../OpenGL</code>. Their common ground is <code>frontends/shared</code>:</p>
 <table>
 <tr><th>Class</th><th>Used by</th><th>What it does</th></tr>
-<tr><td><code>CallView</code></td><td>all three</td><td>Reads the arguments of a call.</td></tr>
-<tr><td><code>UnsupportedUse</code></td><td>all three</td><td>Reports a call that cannot be followed and ends the process.</td></tr>
+<tr><td><code>CallView</code></td><td>all</td><td>Reads the arguments of a call.</td></tr>
+<tr><td><code>UnsupportedUse</code></td><td>all</td><td>Reports a call that cannot be followed and ends the process.</td></tr>
 <tr><td><code>ObjectTracker</code></td><td>Direct3D</td><td>What is alive at which address, and what it is in the model. An address is forgotten when its object is released.</td></tr>
 <tr><td><code>FixedFunctionState</code></td><td>Direct3D</td><td>The pipeline state that the state key is made from.</td></tr>
 <tr><td><code>FixedFunctionFrontendBase</code></td><td>Direct3D</td><td>The base class that follows the objects and that state.</td></tr>
-<tr><td><code>D3DFrontendBase</code></td><td>Direct3D 8</td><td>The part of the front end that does not depend on the version: resources, locks, draws and vertices. It works with the types that Direct3D 8 and 9 share.</td></tr>
-<tr><td><code>FixedFunctionVertexFormat</code></td><td>Direct3D</td><td>What a flexible vertex format says of the vertices, such as whether the positions are in pixels (<code>D3DFVF_XYZRHW</code>). Both front ends and the converter use it.</td></tr>
+<tr><td><code>D3DFrontendBase</code></td><td>Direct3D 8 and 9</td><td>The part of the front end that does not depend on the version: resources, locks, draws and vertices. It works with the types that Direct3D 8 and 9 share.</td></tr>
+<tr><td><code>FixedFunctionVertexFormat</code></td><td>Direct3D</td><td>What a flexible vertex format says of the vertices, such as whether the positions are in pixels (<code>D3DFVF_XYZRHW</code>). The Direct3D front ends and the converter use it.</td></tr>
 <tr><td><code>GeometrySampler</code></td><td>Direct3D</td><td>Picks a few dozen vertices of a draw, spread over it, for the surface depth. The OpenGL front end reads positions its own way and builds the sample with <code>GLGeometrySampler</code>, but the vertices come from the choice of <code>GeometrySampler</code>.</td></tr>
 <tr><td><code>FunctionPolicyReasonTable</code></td><td>Direct3D</td><td>Looks up the reason a function is left out or unsupported (see <a href="#limits">What it does not do</a>).</td></tr>
 </table>
-<p>What differs is what a resource <em>is</em>. In Direct3D 8 it is a texture, vertex buffer or surface. In Direct3D 7 it is a DirectDraw surface, and its role (primary, back buffer, depth, texture) comes from its caps.</p>
+<p>What differs is what a resource <em>is</em>. In Direct3D 8 and 9 it is a texture, vertex buffer or surface. In Direct3D 7 it is a DirectDraw surface, and its role (primary, back buffer, depth, texture) comes from its caps.</p>
 
 <h3>OpenGL, the one with the most to remember</h3>
 <div class="story">
@@ -249,7 +249,7 @@
   <li><strong>Resolution hazards.</strong> What depends on the size of the window in pixels is counted: copies, partial clears (a scissor test on with a box that is not the window), scissor boxes, widths of lines, sizes of points, and reads of pixels (<code>glReadPixels</code>; what the program makes of the pixels is in the calls that follow).</li>
 </ul>
 </details>
-<p>What the OpenGL front end does <em>not</em> follow is listed in <a href="#limits">What it does not do</a>. <code>AnalysisSession</code> routes calls to the three front ends, and adding a fourth is described in <a href="contributing.html#new-api">Contributing</a>.</p>
+<p>What the OpenGL front end does <em>not</em> follow is listed in <a href="#limits">What it does not do</a>. <code>AnalysisSession</code> routes calls to the front ends, and adding another is described in <a href="contributing.html#new-api">Contributing</a>.</p>
 
 <h2 id="passes"><span class="no">5</span>Where one scene ends and the next begins</h2>
 <div class="story">
@@ -368,8 +368,8 @@
 <h3>The depth of the surfaces</h3>
 <p>The origin of a big mesh can be far away, or even behind the camera, while its walls are close: think of a tunnel made of a few polygons around the camera. So the analysis also measures <em>surfaces</em>. For a draw it samples up to 64 of its vertices (<code>GeometrySampler</code>), carries each to camera space, and counts it if it is in front of the near plane and inside the view.</p>
 <ul>
-  <li><strong>Where the positions come from.</strong> The Direct3D 8 and Direct3D 7 front ends read the position of each vertex by its <code>FixedFunctionVertexFormat</code>: in model space (the first three floats), or pre-transformed (x and y in pixels, and the reciprocal of the depth). A pre-transformed vertex takes its depth from that reciprocal and is measured against the viewport instead of a projection.</li>
-  <li><strong>Where the bytes come from.</strong> Direct3D 8 reads them from the buffers of a draw, and from the memory of the application that a <code>DrawPrimitiveUP</code> or <code>DrawIndexedPrimitiveUP</code> call brings with it. Direct3D 7 reads the vertices that come with its draw calls. Vertex-shader inputs are not read.</li>
+  <li><strong>Where the positions come from.</strong> The Direct3D front ends read the position of each vertex by its <code>FixedFunctionVertexFormat</code>: in model space (the first three floats), or pre-transformed (x and y in pixels, and the reciprocal of the depth). A pre-transformed vertex takes its depth from that reciprocal and is measured against the viewport instead of a projection.</li>
+  <li><strong>Where the bytes come from.</strong> Direct3D 8 and 9 read them from the buffers of a draw, and from the memory of the application that a <code>DrawPrimitiveUP</code> or <code>DrawIndexedPrimitiveUP</code> call brings with it. Direct3D 7 reads the vertices that come with its draw calls. Vertex-shader inputs are not read.</li>
   <li><strong>Offline only.</strong> This is done only by the offline analysis, which has the time. The converter inside a program keeps no buffers and reads no vertex.</li>
   <li><strong>Who measures.</strong> <code>DrawMeasurer</code> (<code>api_dump_analysis/draw_measurer.h</code>) measures the depth of the origin and of the surfaces, the width of the picture, whether a draw reaches the edges of the view, and the draw facts (below).</li>
   <li><strong>What it keeps.</strong> Nothing: the model builder says what the draw is made with (the constants, the viewport) and where the results go.</li>
@@ -607,8 +607,8 @@
 <tr><td>Reads of pixels</td><td>Reads of pixels into the memory of the program (<code>glReadPixels</code>). What the program makes of them is in the calls that follow.</td><td>Counts them as a resolution hazard.</td></tr>
 <tr><td>An API with no front end</td><td>Every call of it.</td><td>Counts and skips them.</td></tr>
 </table>
-<h3>Direct3D 8 and Direct3D 7</h3>
-<p>Both follow every function except those below, and neither passes over a call. Each function falls in one of three groups, decided in <code>D3D8FunctionPolicy</code> and <code>D3D7FunctionPolicy</code>:</p>
+<h3>Direct3D 7, 8 and 9</h3>
+<p>They follow every function except those below, and none passes over a call. Each function falls in one of three groups, decided in <code>D3D7FunctionPolicy</code>, <code>D3D8FunctionPolicy</code> and <code>D3D9FunctionPolicy</code>:</p>
 <ul class="tight">
   <li><strong>Followed.</strong> The front end handles it by name.</li>
   <li><strong>Left out on purpose</strong>, with a reason written beside it: the queries, the hints about where the driver keeps a resource, the state that only changes how a draw looks (materials, clip planes), the display-only calls (gamma, the cursor), and the locks, whose data is stored with the unlock.</li>
@@ -616,11 +616,12 @@
 </ul>
 <p>The functions that end the process:</p>
 <ul class="tight">
-  <li><strong>Both:</strong> state blocks, <code>MultiplyTransform</code>, <code>ProcessVertices</code> (and <code>ProcessVerticesStrided</code> in Direct3D 7), palettes.</li>
+  <li><strong>All:</strong> state blocks, <code>MultiplyTransform</code>, <code>ProcessVertices</code> (and <code>ProcessVerticesStrided</code> in Direct3D 7), palettes.</li>
   <li><strong>Direct3D 8 also:</strong> patches, additional swap chains, <code>GetFrontBuffer</code>, <code>RegisterSoftwareDevice</code>, volume unlocks and the vertex and pixel shader constants (which can be the matrices that a replay for the other eye has to change).</li>
+  <li><strong>Direct3D 9 also:</strong> patches, additional swap chains and <code>Present</code> of a swap chain, <code>GetFrontBufferData</code>, <code>RegisterSoftwareDevice</code>, GDI contexts of surfaces, unlocks of a single volume level, a second render target and instanced geometry. Shader constants are left out: the depth of a draw with a vertex shader is not measured.</li>
   <li><strong>Direct3D 7 also:</strong> overlays, GDI contexts of surfaces, color keys, <code>DeleteAttachedSurface</code>, <code>BltBatch</code>, <code>FlipToGDISurface</code>, <code>SetSurfaceDesc</code>, and the calls that restore surfaces or try or change the display mode.</li>
 </ul>
-<p>A call that failed changed nothing and is passed over. The tests keep the list of the functions that are followed against the two tables, so a function that nobody decided on is found.</p>
+<p>A call that failed changed nothing and is passed over. The tests keep the list of the functions that are followed against the tables, so a function that nobody decided on is found.</p>
 <h3>Everywhere</h3>
 <p>The analysis never reads pixels: contents appear only as the hash in a resource's description key. Vertices are read, while the file is made, for the surface depth and the draw facts (a sample of each draw), and only histograms and the extents of draws are kept.</p>
 </main>

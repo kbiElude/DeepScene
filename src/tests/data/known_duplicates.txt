@@ -10,5 +10,6 @@
 22 deps/APIInterceptor/src/replay/replay_player/control_window.cpp|src/libs/utils/ui/imgui_player_window_base.cpp
 14 deps/APIInterceptor/src/replay/replay_player/control_window.cpp|src/tools/stereo_replay/player/control_window.cpp
 2 deps/APIInterceptor/src/replay/replay_player/main.cpp|src/tools/stereo_replay/player/main.cpp
+9 src/libs/analysis/api_dump_analysis/frontends/D3D8/d3d8_frontend.h|src/libs/analysis/api_dump_analysis/frontends/D3D9/d3d9_frontend.h
 4 src/libs/analysis/api_dump_analysis/passes_file.cpp|src/libs/analysis/api_dump_dependencies/deps_file.cpp
 1 src/runtime/converter_dll/D3D7/d3d7_eye_renderer.cpp|src/runtime/converter_dll/D3D8/d3d8_eye_renderer.cpp

@@ -172,7 +172,7 @@
 <table>
 <tr><th>Part</th><th>What it is for</th></tr>
 <tr><td><a href="#analysis-core">APIDumpAnalysis</a></td><td>The analysis itself, with nothing of one API: session, model builder, keys, queries, the <code>.passes</code> file, and the flow the programs share.</td></tr>
-<tr><td><a href="#analysis-frontends">APIDumpAnalysis/frontends</a></td><td>One front end for each API (Direct3D 7, Direct3D 8, OpenGL), with what they share.</td></tr>
+<tr><td><a href="#analysis-frontends">APIDumpAnalysis/frontends</a></td><td>One front end for each API (Direct3D 7, 8 and 9, OpenGL), with what they share.</td></tr>
 <tr><td><a href="#analysis-deps">APIDumpDependencies</a></td><td>What each frame does with what the frames before it left in the resources.</td></tr>
 <tr><td><a href="#analysis-index">APIDumpIndex</a></td><td>The index of a workload: where its segments and frames are, and a state frame of each, for the seeks.</td></tr>
 <tr><td><a href="#analysis-slicing">APIDumpSlicing</a></td><td>The writer of a workload file and the cut of the first frames.</td></tr>
@@ -210,43 +210,45 @@
 </table>
 
 <h4 id="analysis-frontends">APIDumpAnalysis/frontends</h4>
-<p>For each API, what follows its state and says what its calls mean to the model. Direct3D 8, Direct3D 7 and OpenGL have one; all three are an <code>IAPIFrontend</code>.</p>
+<p>For each API, what follows its state and says what its calls mean to the model. Direct3D 7, 8 and 9 and OpenGL have one; each is an <code>IAPIFrontend</code>.</p>
 <figure>
 <svg viewBox="0 0 900 424" role="img" aria-label="The front ends and what they share">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
   <rect class="box" x="330" y="10" width="240" height="46" rx="6"/><text x="450" y="31" text-anchor="middle">AnalysisSession</text><text class="small" x="450" y="47" text-anchor="middle">routes each call to its front end</text>
-  <rect class="box3" x="330" y="86" width="240" height="46" rx="6"/><text x="450" y="107" text-anchor="middle">IAPIFrontend</text><text class="small" x="450" y="123" text-anchor="middle">what all three are</text>
+  <rect class="box3" x="330" y="86" width="240" height="46" rx="6"/><text x="450" y="107" text-anchor="middle">IAPIFrontend</text><text class="small" x="450" y="123" text-anchor="middle">what all of them are</text>
   <rect class="box3" x="40" y="162" width="250" height="62" rx="6"/><text x="165" y="183" text-anchor="middle">FixedFunctionFrontendBase</text><text class="small" x="165" y="201" text-anchor="middle">objects, transforms, lights, render</text><text class="small" x="165" y="215" text-anchor="middle">states, textures; FixedFunctionState</text>
-  <rect class="box" x="40" y="252" width="115" height="46" rx="6"/><text x="97" y="273" text-anchor="middle">Direct3D 7</text><text class="small" x="97" y="289" text-anchor="middle">D3D7/</text>
-  <rect class="box" x="175" y="252" width="115" height="46" rx="6"/><text x="232" y="273" text-anchor="middle">Direct3D 8</text><text class="small" x="232" y="289" text-anchor="middle">D3D8/</text>
+  <rect class="box" x="40" y="252" width="78" height="46" rx="6"/><text x="79" y="273" text-anchor="middle">Direct3D 7</text><text class="small" x="79" y="289" text-anchor="middle">D3D7/</text>
+  <rect class="box" x="126" y="252" width="78" height="46" rx="6"/><text x="165" y="273" text-anchor="middle">Direct3D 8</text><text class="small" x="165" y="289" text-anchor="middle">D3D8/</text>
+  <rect class="box" x="212" y="252" width="78" height="46" rx="6"/><text x="251" y="273" text-anchor="middle">Direct3D 9</text><text class="small" x="251" y="289" text-anchor="middle">D3D9/</text>
   <rect class="box" x="330" y="162" width="240" height="62" rx="6"/><text x="450" y="183" text-anchor="middle">OpenGL front end</text><text class="small" x="450" y="201" text-anchor="middle">contexts, threads that have them</text><text class="small" x="450" y="215" text-anchor="middle">current, dispatch of the calls</text>
   <rect class="group" x="620" y="150" width="270" height="200" rx="8"/><text class="small" x="755" y="170" text-anchor="middle">main classes of OpenGL/</text>
   <text class="small" x="636" y="192">GLTextureHandler, GLMatrixHandler,</text><text class="small" x="636" y="212">GLListHandler, GLStateHandler,</text><text class="small" x="636" y="232">GLDrawHandler, GLWindow,</text><text class="small" x="636" y="252">GLArgumentReader</text><text class="small" x="636" y="282">A handler keeps no address of the</text><text class="small" x="636" y="298">front end: what it needs of the</text><text class="small" x="636" y="314">others is given with the call.</text>
   <rect class="box2" x="40" y="330" width="530" height="82" rx="6"/><text x="305" y="352" text-anchor="middle">shared/: used by every front end</text><text class="small" x="305" y="370" text-anchor="middle">ObjectTracker, MipChain, GeometrySampler, ClearOperationFactory, CallView,</text><text class="small" x="305" y="386" text-anchor="middle">FixedFunctionState, FixedFunctionVertexFormat, ResolutionHazardCounter,</text><text class="small" x="305" y="402" text-anchor="middle">FunctionPolicyReasonTable, UnsupportedUse</text>
-  <path class="arrow" d="M450 56V84"/><path class="arrow" d="M400 132L220 160"/><path class="arrow" d="M450 132V160"/><path class="arrow" d="M97 224V250"/><path class="arrow" d="M232 224V250"/><path class="arrow" d="M572 193H618"/><path class="arrow" d="M165 328V300"/><path class="arrow" d="M450 328V226"/>
+  <path class="arrow" d="M450 56V84"/><path class="arrow" d="M400 132L220 160"/><path class="arrow" d="M450 132V160"/><path class="arrow" d="M79 224V250"/><path class="arrow" d="M165 224V250"/><path class="arrow" d="M251 224V250"/><path class="arrow" d="M572 193H618"/><path class="arrow" d="M165 328V300"/><path class="arrow" d="M450 328V226"/>
 </svg>
-<figcaption>The two Direct3D front ends derive from <code>FixedFunctionFrontendBase</code>, the one of Direct3D 8 through <code>D3DFrontendBase</code>; the OpenGL one derives from <code>IAPIFrontend</code> and uses classes of its own.</figcaption>
+<figcaption>The three Direct3D front ends derive from <code>FixedFunctionFrontendBase</code>, those of Direct3D 8 and 9 through <code>D3DFrontendBase</code>; the OpenGL one derives from <code>IAPIFrontend</code> and uses classes of its own.</figcaption>
 </figure>
 <table>
 <tr><th>Folder</th><th>What is in it</th></tr>
-<tr><td><code>D3D7/</code>, <code>D3D8/</code>, <code>OpenGL/</code></td><td>The code of one API.</td></tr>
+<tr><td><code>D3D7/</code>, <code>D3D8/</code>, <code>D3D9/</code>, <code>OpenGL/</code></td><td>The code of one API.</td></tr>
 <tr><td><code>shared/</code></td><td>What they share. It is not named <code>common/</code>, which a compiler on a case-insensitive disk takes for the <code>common/</code> of API Interceptor in an include.</td></tr>
-<tr><td><code>AnalysisSession</code></td><td>Routes the calls to the front end of the API, and so is above all three.</td></tr>
+<tr><td><code>AnalysisSession</code></td><td>Routes the calls to the front end of the API, and so is above all of them.</td></tr>
 </table>
-<p>The namespace is <code>Frontends</code> for all of them: the folders sort the files, and the class names (<code>D3D8Frontend</code>) say the API. The extractor, the replay engine and the live converter all use the front ends. They use <code>D3D8Utils</code> and <code>D3D7Utils</code> of the interceptor.</p>
+<p>The namespace is <code>Frontends</code> for all of them: the folders sort the files, and the class names (<code>D3D8Frontend</code>) say the API. The extractor, the replay engine and the live converter all use the front ends. They use <code>D3D7Utils</code>, <code>D3D8Utils</code> and <code>D3D9Utils</code> of the interceptor.</p>
 
-<h4>The two Direct3D front ends</h4>
+<h4>The Direct3D front ends</h4>
 <table>
 <tr><th>Class</th><th>What it does</th></tr>
 <tr><td><code>FixedFunctionFrontendBase</code> (<code>shared/</code>)</td><td>Follows the objects the program makes and the state of the fixed-function pipeline that does not depend on the API: transforms, lights, render states, textures, a release. Counts the calls it cannot follow.</td></tr>
 <tr><td><code>FixedFunctionState</code> (<code>shared/</code>)</td><td>Keeps that state and builds the state key of a draw, by the rules that each API gives it.</td></tr>
 <tr><td><code>D3DFrontendBase</code> (<code>shared/</code>)</td><td>What does not depend on the version in Direct3D 8 and 9: the order in which a call is looked at, the resources, the locks, the draws and their vertices. The methods that it follows are listed in <code>d3d_shared_calls.inl</code>; where the arguments of one differ, the front end of the version has a handler of the same name.</td></tr>
 <tr><td><code>D3D7Frontend</code>, <code>D3D8Frontend</code></td><td>What is special to the version. For Direct3D 7 that is everything beyond the fixed-function state; for Direct3D 8 the shaders, which are named by handles, <code>CopyRects</code>, and the methods with arguments of its own. <code>D3D8Frontend</code> also has what an adapter needs without an instance: <code>get_vertex_count()</code> and <code>is_pre_transformed_vertex_shader()</code>.</td></tr>
-<tr><td><code>D3D7PipelineState</code>, <code>D3DPipelineStateBase</code> (<code>shared/</code>), <code>D3D8PipelineState</code></td><td>What a draw depends on in the device: buffers, textures, shaders or the vertex format, render states, texture stage states, lights. <code>D3D8PipelineState</code> gives the base the rules of its states, and sets the shader or the format of the vertices.</td></tr>
+<tr><td><code>D3D9Frontend</code></td><td>What is special to Direct3D 9: shaders and vertex declarations that are objects, sampler states, the scissor rectangle (a clear that it cuts does not cover the target), stream offsets, and the copies <code>StretchRect</code>, <code>UpdateSurface</code>, <code>GetRenderTargetData</code> and <code>ColorFill</code>. A second render target and instanced geometry end the process.</td></tr>
+<tr><td><code>D3D7PipelineState</code>, <code>D3DPipelineStateBase</code> (<code>shared/</code>), <code>D3D8PipelineState</code>, <code>D3D9PipelineState</code></td><td>What a draw depends on in the device: buffers, textures, shaders or the vertex format, render states, texture stage states, lights. The classes of Direct3D 8 and 9 give the base the rules of their states, and set the shader and the layout of the vertices. The states that both treat in a special way are listed in <code>d3d_shared_states.inl</code>.</td></tr>
 <tr><td><code>D3D7GeometryTracker</code>, <code>D3DGeometryTracker</code> (<code>shared/</code>)</td><td>The contents of the vertex and index buffers, to find the vertices of a draw. It is for analysing a workload; a live converter keeps no buffer contents.</td></tr>
 <tr><td><code>D3D7ResourceDescriber</code>, <code>D3DResourceDescriber</code> (<code>shared/</code>)</td><td>Describe a resource in the terms of the model, from the call that creates it.</td></tr>
-<tr><td><code>D3D7FunctionPolicy</code>, <code>D3D8FunctionPolicy</code></td><td>Which functions the front end may leave out, and why. Any other function ends the process.</td></tr>
-<tr><td><code>D3D8ResolutionHazards</code></td><td>The calls that depend on the pixel size of the render target.</td></tr>
+<tr><td><code>D3D7FunctionPolicy</code>, <code>D3D8FunctionPolicy</code>, <code>D3D9FunctionPolicy</code></td><td>Which functions the front end may leave out, and why. Any other function ends the process. What Direct3D 8 and 9 have in common is in <code>D3DFunctionPolicy</code> (<code>shared/</code>).</td></tr>
+<tr><td><code>D3D8ResolutionHazards</code>, <code>D3D9ResolutionHazards</code></td><td>The calls that depend on the pixel size of the render target.</td></tr>
 </table>
 
 <h4>The OpenGL front end</h4>

@@ -9,6 +9,7 @@
 #include "analysis/api_dump_analysis/match_key_builder.h"
 #include "capture/api_dump_loader/workload_reader.h"
 #include "d3d8_call_builder.h"
+#include "d3d9_call_builder.h"
 #include "data_fixtures.h"
 #include "workload_file_builder.h"
 #include <stdio.h>
@@ -500,4 +501,26 @@ TEST(AnalysisSession, TheDrawsOfEveryFrameMatchTheCallsAndThePassesOfTheFrame)
 
     EXPECT_EQ(n_frames_checked,
               10u);
+}
+
+TEST(AnalysisSession, WhatTheDirect3D9FrontEndCountsIsInTheSummary)
+{
+    const uint64_t                                        UNKNOWN_ADDRESS = 0x1234;
+    Tests::D3D9CallBuilder                                builder;
+    const RECT                                            rectangle       = {0, 0, 10, 10};
+    Analysis::APIDumpAnalysis::Frontends::AnalysisSession session;
+
+    builder.create_device   ();
+    builder.set_scissor_rect(rectangle);
+    builder.set_indices     (UNKNOWN_ADDRESS);
+    builder.present         ();
+
+    session.process_segment(builder.get_workload() );
+
+    const auto summary = session.get_summary();
+
+    EXPECT_EQ(summary.n_resolution_hazards_map.at(Analysis::APIDumpAnalysis::ResolutionHazard::SCISSOR_BOXES),
+              1u);
+    EXPECT_EQ(summary.n_unfollowed_calls,
+              1u);
 }

@@ -42,6 +42,7 @@ namespace Analysis
                     uint32_t                              stride            = 0;
                     uint32_t                              vertex_count      = 0; /* indices, if the draw is indexed                          */
                     Analysis::APIDumpAnalysis::ResourceId vertex_buffer_id  = Analysis::APIDumpAnalysis::ResourceId::NONE;
+                    uint32_t                              vertex_offset     = 0; /* where the first vertex is in the buffer, in bytes        */
                 };
 
                 /* The vertices that a draw from application memory uses (the data is stored with the call). */
@@ -107,7 +108,7 @@ namespace Analysis
                 };
 
                 /* The key of a sample: the buffers, the version of their contents, and the part of them that is drawn. */
-                typedef std::array<uint64_t, 9> SampleKey;
+                typedef std::array<uint64_t, 10> SampleKey;
 
 
                 std::map<Analysis::APIDumpAnalysis::ResourceId, Buffer>                                   m_buffer_map;

@@ -38,14 +38,15 @@ namespace Analysis
                 /* The state of the fixed-function pipeline. The front end updates it from the calls that set it. */
                 FixedFunctionState& get_fixed_function_state();
 
-                /* The FVF code of the vertices; 0 if a vertex shader is set, because its declaration defines the vertex layout. */
+                /* The FVF code of the vertices; 0 if a vertex shader is set or a declaration defines the vertex layout. */
                 uint32_t get_fvf() const;
 
                 Analysis::APIDumpAnalysis::ResourceId get_index_buffer_id() const;
 
-                /* The vertex buffer of a stream and its stride; returns false if no buffer is bound to the stream. */
+                /* The vertex buffer of a stream, where the vertices start in it, and their stride; returns false if no buffer is bound to the stream. */
                 bool get_stream_source(const uint32_t&                        in_stream,
                                        Analysis::APIDumpAnalysis::ResourceId* out_id_ptr,
+                                       uint32_t*                              out_offset_ptr,
                                        uint32_t*                              out_stride_ptr) const;
 
                 /* Restores the state a new device starts with. This is also the state after Reset. */
@@ -61,12 +62,14 @@ namespace Analysis
                  */
                 bool set_stream_source(const uint32_t&                              in_stream,
                                        const Analysis::APIDumpAnalysis::ResourceId& in_id,
-                                       const uint32_t&                              in_stride);
+                                       const uint32_t&                              in_stride,
+                                       const uint32_t&                              in_offset = 0);
 
             protected:
                 explicit D3DPipelineStateBase(const FixedFunctionState::Rules& in_rules);
 
 
+                uint32_t                              m_fvf;                 /* 0 if a declaration describes the vertices */
                 uint64_t                              m_vertex_layout_value; /* from the FVF code, or from the declaration of the vertices */
                 Analysis::APIDumpAnalysis::ResourceId m_vertex_shader_id;
 
@@ -74,6 +77,7 @@ namespace Analysis
                 struct StreamBinding
                 {
                     Analysis::APIDumpAnalysis::ResourceId id     = Analysis::APIDumpAnalysis::ResourceId::NONE;
+                    uint32_t                              offset = 0; /* in bytes. Not part of what tells draws apart: a buffer that is refilled has another one each time */
                     uint32_t                              stride = 0;
                 };
 

@@ -1,0 +1,383 @@
+/* API Interceptor (c) 2025 Dominik Witczak
+ *
+ * This code is licensed under MIT license (see LICENSE.txt for details)
+ *
+ * Checks of what only the Direct3D 9 front end does: shaders and declarations that are objects, samplers, the scissor rectangle, and the ways to
+ * copy between surfaces. What it has in common with Direct3D 8 is checked by the tests of that front end.
+ */
+#include <gtest/gtest.h>
+#include "analysis/api_dump_analysis/frontends/D3D9/d3d9_frontend.h"
+#include "analysis/api_dump_analysis/frontends/D3D9/d3d9_function_policy.h"
+#include "common/fatal_error.h"
+#include "d3d9_call_builder.h"
+#include "frontend_harness.h"
+#include "recording_access_sink.h"
+#include <stdlib.h>
+#include "utils/hashing/stable_hasher.h"
+
+namespace
+{
+    typedef Analysis::APIDumpAnalysis::Frontends::D3D9FunctionPolicy D3D9FunctionPolicy;
+
+    class D3D9FrontendTest : public ::testing::Test
+    {
+    protected:
+        typedef Tests::FrontendHarness<Analysis::APIDumpAnalysis::Frontends::D3D9Frontend,
+                                       Tests::D3D9CallBuilder>                              Harness;
+
+        void SetUp() override
+        {
+            m_harness.get_builder().set_access_sink(&m_sink);
+
+            m_builder.create_device();
+
+            m_back_buffer   = m_builder.get_back_buffer     ();
+            m_index_buffer  = m_builder.create_index_buffer (INDEX_BUFFER_N_BYTES);
+            m_vertex_buffer = m_builder.create_vertex_buffer(VERTEX_BUFFER_N_BYTES);
+
+            m_builder.set_fvf          (FVF_XYZ);
+            m_builder.set_indices      (m_index_buffer);
+            m_builder.set_render_target(0,
+                                        m_back_buffer);
+            m_builder.set_stream_source(0,
+                                        m_vertex_buffer,
+                                        0,
+                                        STRIDE);
+        }
+
+        void draw()
+        {
+            m_builder.draw_indexed_primitive(0,
+                                             0,
+                                             2);
+        }
+
+        void expect_exit(const char* in_message_ptr)
+        {
+            /* The process has no console when the tests run from a tool, and would wait for somebody to close the box. */
+            ::_putenv_s("APIINTERCEPTOR_NO_ERROR_DIALOG",
+                        "1");
+
+            EXPECT_EXIT(m_harness.feed(m_builder),
+                        ::testing::ExitedWithCode(APIInterceptor::FatalError::get_exit_code() ),
+                        in_message_ptr);
+        }
+
+        /* The writes that did not come from a draw, in order. */
+        std::vector<Analysis::APIDumpAnalysis::AccessEvent> find_writes(const Analysis::APIDumpAnalysis::AccessRole& in_role) const
+        {
+            std::vector<Analysis::APIDumpAnalysis::AccessEvent> result_vec;
+
+            for (const auto& event : m_sink.event_vec)
+            {
+                if (event.mode == Analysis::APIDumpAnalysis::AccessMode::WRITE &&
+                    event.role == in_role)
+                {
+                    result_vec.push_back(event);
+                }
+            }
+
+            return result_vec;
+        }
+
+        /* Ends the frame and runs the calls. Returns how many kinds of draws there are so far. */
+        size_t get_n_draw_structures()
+        {
+            m_builder.present();
+            m_harness.feed   (m_builder);
+
+            return m_harness.get_model().draw_structure_map.size();
+        }
+
+        static constexpr uint32_t FVF_XYZ               = 0x2;
+        static constexpr uint32_t INDEX_BUFFER_N_BYTES  = 12;
+        static constexpr uint32_t STRIDE                = 12;
+        static constexpr uint32_t VERTEX_BUFFER_N_BYTES = 480;
+
+        uint64_t                   m_back_buffer   = 0;
+        Tests::D3D9CallBuilder     m_builder;
+        Harness                    m_harness;
+        uint64_t                   m_index_buffer  = 0;
+        Tests::RecordingAccessSink m_sink;
+        uint64_t                   m_vertex_buffer = 0;
+    };
+}
+
+TEST(D3D9FunctionPolicy, WhatIsInBothVersionsIsDecidedOnce)
+{
+    EXPECT_NE  (D3D9FunctionPolicy::get_unsupported_reason_ptr(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_BEGINSTATEBLOCK),
+                nullptr);
+    EXPECT_NE  (D3D9FunctionPolicy::get_unsupported_reason_ptr(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_CREATEADDITIONALSWAPCHAIN),
+                nullptr);
+    EXPECT_TRUE(D3D9FunctionPolicy::is_left_out_by_design     (APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_BEGINSCENE) );
+    EXPECT_TRUE(D3D9FunctionPolicy::is_left_out_by_design     (APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETGAMMARAMP) );
+}
+
+TEST(D3D9FunctionPolicy, DrawingWithGDIIsNotAQueryThoughItsNameStartsWithGet)
+{
+    EXPECT_NE(D3D9FunctionPolicy::get_unsupported_reason_ptr(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DSURFACE9_GETDC),
+              nullptr);
+    EXPECT_EQ(D3D9FunctionPolicy::get_unsupported_reason_ptr(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DSURFACE9_GETDESC),
+              nullptr);
+}
+
+TEST(D3D9FunctionPolicy, WhatTheFrontEndFollowsIsNotLeftOut)
+{
+    EXPECT_FALSE(D3D9FunctionPolicy::is_left_out_by_design(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETSCISSORRECT) );
+    EXPECT_FALSE(D3D9FunctionPolicy::is_left_out_by_design(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_STRETCHRECT) );
+}
+
+TEST_F(D3D9FrontendTest, TheShaderAndTheDeclarationTellDrawsApart)
+{
+    const uint64_t declaration_a = m_builder.create_vertex_declaration({1, 2, 3, 4});
+    const uint64_t declaration_b = m_builder.create_vertex_declaration({1, 2, 3, 5});
+    const uint64_t shader        = m_builder.create_vertex_shader     ({6, 7, 8, 9});
+
+    m_builder.set_vertex_shader     (shader);
+    m_builder.set_vertex_declaration(declaration_a);
+    draw();
+    EXPECT_EQ(get_n_draw_structures(),
+              1u);
+
+    m_builder.set_vertex_declaration(declaration_b);
+    draw();
+    EXPECT_EQ(get_n_draw_structures(),
+              2u);
+
+    m_builder.set_vertex_shader(0);
+    draw();
+    EXPECT_EQ(get_n_draw_structures(),
+              3u);
+
+    EXPECT_EQ(m_harness.get_frontend().get_n_unfollowed_calls(),
+              0u);
+}
+
+TEST_F(D3D9FrontendTest, AShaderIsKnownByTheHashThatRecipesUse)
+{
+    const std::vector<uint8_t> function_u8_vec = {0, 2, 0xFE, 0xFF, 0xFF, 0xFF, 0, 0};
+    bool                       is_found        = false;
+
+    m_builder.create_vertex_shader(function_u8_vec);
+    m_harness.feed                (m_builder);
+
+    for (const auto& resource : m_harness.get_model().resource_vec)
+    {
+        is_found |= (resource.description.content_hash == Utils::Hashing::StableHasher::hash_bytes(function_u8_vec.data(),
+                                                                                                    function_u8_vec.size() ));
+    }
+
+    EXPECT_TRUE(is_found);
+}
+
+TEST_F(D3D9FrontendTest, ASamplerStateTellsDrawsApartButTheColorOfABorderDoesNot)
+{
+    constexpr uint32_t ADDRESS_CLAMP = 3; /* D3DTADDRESS_CLAMP */
+
+    draw();
+    EXPECT_EQ(get_n_draw_structures(),
+              1u);
+
+    m_builder.set_sampler_state(0,
+                                Interception::Hooks::D3D9::D3DSAMP_BORDERCOLOR,
+                                0x12345678);
+    draw();
+    m_builder.set_sampler_state(0,
+                                Interception::Hooks::D3D9::D3DSAMP_BORDERCOLOR,
+                                0x87654321);
+    draw();
+
+    const size_t n_structures_with_border = get_n_draw_structures();
+
+    m_builder.set_sampler_state(0,
+                                Interception::Hooks::D3D9::D3DSAMP_ADDRESSU,
+                                ADDRESS_CLAMP);
+    draw();
+
+    EXPECT_EQ(get_n_draw_structures(),
+              n_structures_with_border + 1);
+    EXPECT_LE(n_structures_with_border,
+              2u);
+}
+
+TEST_F(D3D9FrontendTest, TheOffsetOfAStreamDoesNotTellDrawsApart)
+{
+    draw();
+    m_builder.set_stream_source(0,
+                                m_vertex_buffer,
+                                STRIDE * 4,
+                                STRIDE);
+    draw();
+
+    EXPECT_EQ(get_n_draw_structures(),
+              1u);
+}
+
+TEST_F(D3D9FrontendTest, AClearIsWholeUnlessTheScissorCutsIt)
+{
+    const RECT part  = {100, 100, 200, 200};
+    const RECT whole = {0,   0,   800, 600};
+
+    m_builder.set_scissor_rect(part);
+    m_builder.clear           (Interception::Hooks::D3D9::D3DCLEAR_TARGET);
+    m_builder.set_render_state(Interception::Hooks::D3D9::D3DRS_SCISSORTESTENABLE,
+                               1);
+    m_builder.clear           (Interception::Hooks::D3D9::D3DCLEAR_TARGET);
+    m_builder.set_scissor_rect(whole);
+    m_builder.clear           (Interception::Hooks::D3D9::D3DCLEAR_TARGET);
+    m_harness.feed            (m_builder);
+
+    const auto write_vec = find_writes(Analysis::APIDumpAnalysis::AccessRole::CLEAR_TARGET);
+
+    ASSERT_EQ(write_vec.size(),
+              3u);
+    EXPECT_EQ(write_vec.at(0).coverage,
+              Analysis::APIDumpAnalysis::AccessCoverage::FULL);
+    EXPECT_NE(write_vec.at(1).coverage,
+              Analysis::APIDumpAnalysis::AccessCoverage::FULL);
+    EXPECT_EQ(write_vec.at(2).coverage,
+              Analysis::APIDumpAnalysis::AccessCoverage::FULL);
+}
+
+TEST_F(D3D9FrontendTest, ANewRenderTargetTakesTheScissorBackToAllOfIt)
+{
+    const RECT     part    = {100, 100, 110, 110};
+    const uint64_t texture = m_builder.create_target_texture(256,
+                                                             128);
+    const uint64_t surface = m_builder.get_surface_level    (texture,
+                                                             0);
+
+    m_builder.set_render_state (Interception::Hooks::D3D9::D3DRS_SCISSORTESTENABLE,
+                                1);
+    m_builder.set_scissor_rect (part);
+    m_builder.set_render_target(0,
+                                surface);
+    m_builder.clear            (Interception::Hooks::D3D9::D3DCLEAR_TARGET);
+    m_harness.feed             (m_builder);
+
+    const auto write_vec = find_writes(Analysis::APIDumpAnalysis::AccessRole::CLEAR_TARGET);
+
+    ASSERT_EQ(write_vec.size(),
+              1u);
+    EXPECT_EQ(write_vec.at(0).coverage,
+              Analysis::APIDumpAnalysis::AccessCoverage::FULL);
+}
+
+TEST_F(D3D9FrontendTest, AFillIsAnUploadThatKnowsItsRectangle)
+{
+    const RECT     part    = {16, 32, 48, 96};
+    const uint64_t texture = m_builder.create_target_texture(256,
+                                                             128);
+    const uint64_t surface = m_builder.get_surface_level    (texture,
+                                                             0);
+
+    m_builder.color_fill(surface,
+                         nullptr,
+                         0);
+    m_builder.color_fill(surface,
+                        &part,
+                         0);
+    m_harness.feed      (m_builder);
+
+    const auto write_vec = find_writes(Analysis::APIDumpAnalysis::AccessRole::UPLOAD_DESTINATION);
+
+    ASSERT_EQ(write_vec.size(),
+              2u);
+    EXPECT_EQ(write_vec.at(0).coverage,
+              Analysis::APIDumpAnalysis::AccessCoverage::FULL);
+    EXPECT_EQ(write_vec.at(1).coverage,
+              Analysis::APIDumpAnalysis::AccessCoverage::PARTIAL);
+    EXPECT_EQ(write_vec.at(1).rectangle.x,
+              16u);
+    EXPECT_EQ(write_vec.at(1).rectangle.y,
+              32u);
+    EXPECT_EQ(write_vec.at(1).rectangle.width,
+              32u);
+    EXPECT_EQ(write_vec.at(1).rectangle.height,
+              64u);
+}
+
+TEST_F(D3D9FrontendTest, AStretchedCopyWritesAllOfASurfaceIfNoRectangleIsGiven)
+{
+    const uint64_t texture = m_builder.create_target_texture(256,
+                                                             128);
+    const uint64_t surface = m_builder.get_surface_level    (texture,
+                                                             0);
+
+    draw();
+    m_builder.stretch_rect(m_back_buffer,
+                           surface,
+                           nullptr);
+    m_builder.present     ();
+    m_harness.feed        (m_builder);
+
+    const auto& model     = m_harness.get_model();
+    const auto  entry_vec = model.representative_store.get_entry_ptr_vec(model.frame_record_vec.at(0).shape_id);
+    const auto  write_vec = find_writes(Analysis::APIDumpAnalysis::AccessRole::TRANSFER_DESTINATION);
+
+    ASSERT_EQ(entry_vec.at(0)->detail.transfer_record_vec.size(),
+              1u);
+    EXPECT_EQ(entry_vec.at(0)->detail.transfer_record_vec.at(0).kind,
+              Analysis::APIDumpAnalysis::TransferKind::COPY);
+    ASSERT_EQ(write_vec.size(),
+              1u);
+    EXPECT_EQ(write_vec.at(0).rectangle.width,
+              256u);
+    EXPECT_EQ(write_vec.at(0).rectangle.height,
+              128u);
+}
+
+TEST_F(D3D9FrontendTest, TheSwapChainHasTheBackBufferOfTheDevice)
+{
+    const uint64_t                          swap_chain = m_builder.get_swap_chain            ();
+    const uint64_t                          surface    = m_builder.get_swap_chain_back_buffer(swap_chain);
+    Analysis::APIDumpAnalysis::ResourceView device_view;
+    Analysis::APIDumpAnalysis::ResourceView swap_chain_view;
+
+    m_harness.feed(m_builder);
+
+    ASSERT_TRUE(m_harness.get_frontend().find_resource_view(m_back_buffer,
+                                                           &device_view) );
+    ASSERT_TRUE(m_harness.get_frontend().find_resource_view(surface,
+                                                           &swap_chain_view) );
+    EXPECT_EQ  (device_view.resource_id,
+                swap_chain_view.resource_id);
+}
+
+TEST_F(D3D9FrontendTest, TakingTheDepthBufferAwayStartsAnotherPass)
+{
+    draw();
+    m_builder.set_depth_stencil_surface(0);
+    draw();
+    m_builder.present                  ();
+    m_harness.feed                     (m_builder);
+
+    EXPECT_EQ(m_harness.get_model().frame_record_vec.at(0).n_passes,
+              2u);
+    EXPECT_EQ(m_harness.get_model().frame_record_vec.at(0).n_draws,
+              2u);
+}
+
+TEST_F(D3D9FrontendTest, ASecondRenderTargetEndsTheProcess)
+{
+    m_builder.set_render_target(1,
+                                0);
+    m_harness.feed             (m_builder);
+    m_builder.set_render_target(1,
+                                m_back_buffer);
+
+    expect_exit("SetRenderTarget.*more than one target");
+}
+
+TEST_F(D3D9FrontendTest, GeometryThatRepeatsEndsTheProcess)
+{
+    constexpr uint32_t TWO_INSTANCES = 0x40000002;
+
+    m_builder.set_stream_source_freq(0,
+                                     1);
+    m_harness.feed                  (m_builder);
+    m_builder.set_stream_source_freq(0,
+                                     TWO_INSTANCES);
+
+    expect_exit("SetStreamSourceFreq.*repeat");
+}

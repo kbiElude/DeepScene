@@ -17,7 +17,8 @@ Analysis::APIDumpAnalysis::Frontends::D3DFrontendBase::D3DFrontendBase(Analysis:
 }
 
 void Analysis::APIDumpAnalysis::Frontends::D3DFrontendBase::bind_stream_source(const CallView& in_view,
-                                                                               const size_t&   in_stride_argument)
+                                                                               const size_t&   in_stride_argument,
+                                                                               const uint32_t& in_offset)
 {
     constexpr size_t BUFFER_ARGUMENT = 2;
     constexpr size_t STREAM_ARGUMENT = 1;
@@ -46,7 +47,8 @@ void Analysis::APIDumpAnalysis::Frontends::D3DFrontendBase::bind_stream_source(c
 
         if (get_pipeline_state().set_stream_source(stream,
                                                    object_ptr->view.resource_id,
-                                                   stride) == false)
+                                                   stride,
+                                                   in_offset) == false)
         {
             m_n_unfollowed_calls++;
         }
@@ -236,33 +238,8 @@ uint32_t Analysis::APIDumpAnalysis::Frontends::D3DFrontendBase::get_vertex_count
 
 void Analysis::APIDumpAnalysis::Frontends::D3DFrontendBase::handle_clear(const CallView& in_view)
 {
-    constexpr size_t COLOR_ARGUMENT   = 4;
-    constexpr size_t COUNT_ARGUMENT   = 1;
-    constexpr size_t DEPTH_ARGUMENT   = 5;
-    constexpr size_t FLAGS_ARGUMENT   = 3;
-    constexpr size_t STENCIL_ARGUMENT = 6;
-
-    const uint32_t flags = in_view.get_u32(FLAGS_ARGUMENT);
-
-    if (in_view.succeeded() )
-    {
-        const uint32_t color   = in_view.get_u32(COLOR_ARGUMENT);
-        const float    depth   = in_view.get_f32(DEPTH_ARGUMENT);
-        const uint32_t stencil = in_view.get_u32(STENCIL_ARGUMENT);
-
-        Analysis::APIDumpAnalysis::ClearOperation clear = ClearOperationFactory::create(((flags & Interception::Hooks::Common::D3DCLEAR_TARGET)  != 0),
-                                                                                        ((flags & Interception::Hooks::Common::D3DCLEAR_ZBUFFER) != 0),
-                                                                                        ((flags & Interception::Hooks::Common::D3DCLEAR_STENCIL) != 0),
-                                                                                        color,
-                                                                                        depth,
-                                                                                        stencil);
-
-        /* Without rectangles, the clear covers the viewport. */
-        clear.has_rectangles         = (in_view.get_u32(COUNT_ARGUMENT) != 0);
-        clear.is_limited_to_viewport = true;
-
-        m_builder_ptr->on_clear(clear);
-    }
+    report_clear(in_view,
+                 false); /* in_is_cut */
 }
 
 void Analysis::APIDumpAnalysis::Frontends::D3DFrontendBase::handle_create_device(const CallView& in_view)
@@ -827,9 +804,44 @@ void Analysis::APIDumpAnalysis::Frontends::D3DFrontendBase::register_names(const
     }
 }
 
-void Analysis::APIDumpAnalysis::Frontends::D3DFrontendBase::report_copy(const CallView& in_view,
-                                                                        const size_t&   in_source_argument,
-                                                                        const size_t&   in_destination_argument)
+void Analysis::APIDumpAnalysis::Frontends::D3DFrontendBase::report_clear(const CallView& in_view,
+                                                                         const bool&     in_is_cut)
+{
+    constexpr size_t COLOR_ARGUMENT   = 4;
+    constexpr size_t COUNT_ARGUMENT   = 1;
+    constexpr size_t DEPTH_ARGUMENT   = 5;
+    constexpr size_t FLAGS_ARGUMENT   = 3;
+    constexpr size_t STENCIL_ARGUMENT = 6;
+
+    const uint32_t flags = in_view.get_u32(FLAGS_ARGUMENT);
+
+    if (in_view.succeeded() )
+    {
+        const uint32_t color        = in_view.get_u32(COLOR_ARGUMENT);
+        const float    depth        = in_view.get_f32(DEPTH_ARGUMENT);
+        const uint32_t n_rectangles = in_view.get_u32(COUNT_ARGUMENT);
+        const uint32_t stencil      = in_view.get_u32(STENCIL_ARGUMENT);
+
+        Analysis::APIDumpAnalysis::ClearOperation clear = ClearOperationFactory::create(((flags & Interception::Hooks::Common::D3DCLEAR_TARGET)  != 0),
+                                                                                        ((flags & Interception::Hooks::Common::D3DCLEAR_ZBUFFER) != 0),
+                                                                                        ((flags & Interception::Hooks::Common::D3DCLEAR_STENCIL) != 0),
+                                                                                        color,
+                                                                                        depth,
+                                                                                        stencil);
+
+        /* Without rectangles, the clear covers the viewport. */
+        clear.has_rectangles         = (n_rectangles != 0 ||
+                                        in_is_cut);
+        clear.is_limited_to_viewport = true;
+
+        m_builder_ptr->on_clear(clear);
+    }
+}
+
+void Analysis::APIDumpAnalysis::Frontends::D3DFrontendBase::report_copy(const CallView&                                   in_view,
+                                                                        const size_t&                                     in_source_argument,
+                                                                        const size_t&                                     in_destination_argument,
+                                                                        const Analysis::APIDumpAnalysis::AccessRectangle& in_destination_rectangle)
 {
     const ObjectTracker::TrackedObject* destination_ptr = m_tracker.get_object_ptr(in_view.get_pointer(in_destination_argument) );
     const ObjectTracker::TrackedObject* source_ptr      = m_tracker.get_object_ptr(in_view.get_pointer(in_source_argument) );
@@ -847,7 +859,8 @@ void Analysis::APIDumpAnalysis::Frontends::D3DFrontendBase::report_copy(const Ca
     else
     {
         m_builder_ptr->on_copy(source_ptr->view,
-                               destination_ptr->view);
+                               destination_ptr->view,
+                               in_destination_rectangle);
     }
 }
 
@@ -920,6 +933,7 @@ std::shared_ptr<const Analysis::APIDumpAnalysis::GeometrySample> Analysis::APIDu
 
     const bool has_stream = pipeline_state.get_stream_source(MAIN_STREAM,
                                                             &range.vertex_buffer_id,
+                                                            &range.vertex_offset,
                                                             &range.stride);
 
     if (has_stream)

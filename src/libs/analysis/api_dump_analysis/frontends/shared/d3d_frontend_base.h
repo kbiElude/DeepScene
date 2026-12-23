@@ -53,9 +53,10 @@ namespace Analysis
                 /* The builder must outlive the front end. */
                 explicit D3DFrontendBase(Analysis::APIDumpAnalysis::ModelBuilder* in_builder_ptr);
 
-                /* Binds the buffer to the stream. The place of the stride depends on the version. */
+                /* Binds the buffer to the stream, from the offset on. The place of the stride depends on the version. */
                 void bind_stream_source(const CallView& in_view,
-                                        const size_t&   in_stride_argument);
+                                        const size_t&   in_stride_argument,
+                                        const uint32_t& in_offset = 0);
 
                 void handle_clear                    (const CallView& in_view);
                 void handle_create_device            (const CallView& in_view);
@@ -76,10 +77,15 @@ namespace Analysis
                 void handle_unlock_texture           (const CallView& in_view);
                 void handle_update_texture           (const CallView& in_view);
 
-                /* Reports a copy between the two objects that the arguments name. */
-                void report_copy(const CallView& in_view,
-                                 const size_t&   in_source_argument,
-                                 const size_t&   in_destination_argument);
+                /* Reports a clear. It is cut if something else than the viewport and the rectangles of the call keeps it from a part of the target. */
+                void report_clear(const CallView& in_view,
+                                  const bool&     in_is_cut);
+
+                /* Reports a copy between the two objects that the arguments name. The rectangle is the part of the destination that is written, if it is known. */
+                void report_copy(const CallView&                                   in_view,
+                                 const size_t&                                     in_source_argument,
+                                 const size_t&                                     in_destination_argument,
+                                 const Analysis::APIDumpAnalysis::AccessRectangle& in_destination_rectangle = Analysis::APIDumpAnalysis::AccessRectangle() );
 
                 /* Reports a draw that the call made. */
                 void report_draw(const CallView&   in_view,

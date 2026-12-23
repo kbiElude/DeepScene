@@ -8,29 +8,17 @@
 #ifndef TESTS_D3D8_CALL_BUILDER_H
 #define TESTS_D3D8_CALL_BUILDER_H
 
-#include "capture/api_dump_loader/api_dump_loader.h"
-#include "common/api_function_argument.h"
+#include "d3d_call_builder_base.h"
 #include "interception/hooks/D3D8/types.h"
 #include <stdint.h>
 #include <vector>
 
 namespace Tests
 {
-    class D3D8CallBuilder
+    class D3D8CallBuilder : public D3DCallBuilderBase
     {
     public:
-        typedef std::vector<APIInterceptor::APIFunctionArgument> ArgumentVector;
-
         D3D8CallBuilder();
-
-        /* The out arguments default to the in arguments. The returned value is that of a HRESULT-returning method. */
-        void add_call(const APIInterceptor::APIFunction&         in_function,
-                      const ArgumentVector&                      in_arguments,
-                      const ArgumentVector&                      in_out_arguments = {},
-                      const APIInterceptor::APIFunctionArgument& in_returned_value = APIInterceptor::APIFunctionArgument::create_i32(0));
-
-        /* The address which the next object will have, as the dumped process would see it. */
-        uint64_t allocate_address();
 
         void begin_scene      ();
         void begin_state_block();
@@ -87,27 +75,22 @@ namespace Tests
                                         const uint32_t&                                    in_n_primitives,
                                         const uint32_t&                                    in_stride,
                                         const std::vector<uint8_t>&                        in_vertex_data_u8_vec = std::vector<uint8_t>());
-        /* The next call of a device method returns a negative HRESULT. */
-        void                                    end_scene                ();
-        void                                    fail_next_device_call    ();
-        uint64_t                                get_back_buffer          (const uint32_t&             in_index);
-        uint64_t                                get_depth_stencil_surface();
-        uint64_t                                get_device_address       () const;
-        uint64_t                                get_render_target        ();
-        uint64_t                                get_surface_level        (const uint64_t&             in_texture_address,
-                                                                          const uint32_t&             in_level);
-        const Capture::APIDumpLoader::Workload& get_workload             () const;
-        void                                    light_enable             (const uint32_t&             in_index,
-                                                                          const bool&                 in_is_enabled);
+        void     end_scene                ();
+        uint64_t get_back_buffer          (const uint32_t&             in_index);
+        uint64_t get_depth_stencil_surface();
+        uint64_t get_render_target        ();
+        uint64_t get_surface_level        (const uint64_t&             in_texture_address,
+                                           const uint32_t&             in_level);
+        void     light_enable             (const uint32_t&             in_index,
+                                           const bool&                 in_is_enabled);
         /* The data of a lock comes with the unlock. */
-        void                                    lock_index_buffer        (const uint64_t&             in_address,
-                                                                          const uint32_t&             in_offset,
-                                                                          const uint32_t&             in_n_bytes);
-        void                                    lock_vertex_buffer       (const uint64_t&             in_address,
-                                                                          const uint32_t&             in_offset,
-                                                                          const uint32_t&             in_n_bytes);
-        APIInterceptor::APIFunctionArgument     make_chunk_argument      (const std::vector<uint8_t>& in_data_u8_vec);
-        void                                    present                  ();
+        void     lock_index_buffer        (const uint64_t&             in_address,
+                                           const uint32_t&             in_offset,
+                                           const uint32_t&             in_n_bytes);
+        void     lock_vertex_buffer       (const uint64_t&             in_address,
+                                           const uint32_t&             in_offset,
+                                           const uint32_t&             in_n_bytes);
+        void     present                  ();
 
         /* The object has the number of references left that is asked for: 0 releases it. */
         void release_surface(const uint64_t& in_address,
@@ -153,18 +136,7 @@ namespace Tests
                                    ArgumentVector                     in_arguments,
                                    const uint64_t&                    in_address);
 
-        /* A call to a device method; the device is the first argument. */
-        void add_device_call(const APIInterceptor::APIFunction& in_function,
-                             const ArgumentVector&              in_arguments);
-
-        static APIInterceptor::APIFunctionArgument make_pointer_argument(const uint64_t& in_address);
-
-        uint64_t                         m_device_address;
-        bool                             m_fails_next_device_call;
-        uint64_t                         m_next_address;
-        uint32_t                         m_next_shader_handle;
-        uint64_t                         m_next_timestamp;
-        Capture::APIDumpLoader::Workload m_workload;
+        uint32_t m_next_shader_handle;
     };
 }
 

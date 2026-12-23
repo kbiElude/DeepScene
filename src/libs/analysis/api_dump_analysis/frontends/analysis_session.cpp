@@ -10,6 +10,7 @@ Analysis::APIDumpAnalysis::Frontends::AnalysisSession::AnalysisSession(const boo
     :m_builder               (in_keeps_history),
      m_d3d7_frontend         (&m_builder),
      m_d3d8_frontend         (&m_builder),
+     m_d3d9_frontend         (&m_builder),
      m_max_frames            (0),
      m_n_calls_by_group_array(),
      m_n_calls_since_frame   (0),
@@ -39,6 +40,14 @@ bool Analysis::APIDumpAnalysis::Frontends::AnalysisSession::find_resource_view(c
         case Capture::APIDumpLoader::APIGroup::D3D8:
         {
             result = m_d3d8_frontend.find_resource_view(in_address,
+                                                        out_view_ptr);
+
+            break;
+        }
+
+        case Capture::APIDumpLoader::APIGroup::D3D9:
+        {
+            result = m_d3d9_frontend.find_resource_view(in_address,
                                                         out_view_ptr);
 
             break;
@@ -123,6 +132,13 @@ Analysis::APIDumpAnalysis::Frontends::IAPIFrontend* Analysis::APIDumpAnalysis::F
             break;
         }
 
+        case Capture::APIDumpLoader::APIGroup::D3D9:
+        {
+            result_ptr = &m_d3d9_frontend;
+
+            break;
+        }
+
         case Capture::APIDumpLoader::APIGroup::GL:
         case Capture::APIDumpLoader::APIGroup::WGL:
         {
@@ -199,7 +215,7 @@ Analysis::APIDumpAnalysis::WorkloadSummary Analysis::APIDumpAnalysis::Frontends:
         }
     }
 
-    for (const IAPIFrontend* frontend_ptr : std::array<const IAPIFrontend*, 3>{&m_d3d7_frontend, &m_d3d8_frontend, &m_opengl_frontend})
+    for (const IAPIFrontend* frontend_ptr : std::array<const IAPIFrontend*, 4>{&m_d3d7_frontend, &m_d3d8_frontend, &m_d3d9_frontend, &m_opengl_frontend})
     {
         for (const auto& hazard_pair : frontend_ptr->get_n_resolution_hazards() )
         {

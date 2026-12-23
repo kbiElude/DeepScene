@@ -147,6 +147,20 @@ bool Analysis::APIDumpAnalysis::Frontends::D3D8Frontend::handle_call(const CallV
             break;
         }
 
+        case APIInterceptor::APIFUNCTION_D3D8_IDIRECT3DDEVICE8_CREATEPIXELSHADER:
+        {
+            handle_create_pixel_shader(in_view);
+
+            break;
+        }
+
+        case APIInterceptor::APIFUNCTION_D3D8_IDIRECT3DDEVICE8_CREATEVERTEXSHADER:
+        {
+            handle_create_vertex_shader(in_view);
+
+            break;
+        }
+
         case APIInterceptor::APIFUNCTION_D3D8_IDIRECT3DDEVICE8_DELETEPIXELSHADER:
         {
             handle_delete_pixel_shader(in_view);

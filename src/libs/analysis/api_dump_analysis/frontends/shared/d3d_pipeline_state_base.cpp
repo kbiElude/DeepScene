@@ -7,7 +7,8 @@
 #include "utils/hashing/stable_hasher.h"
 
 Analysis::APIDumpAnalysis::Frontends::D3DPipelineStateBase::D3DPipelineStateBase(const FixedFunctionState::Rules& in_rules)
-    :m_vertex_layout_value (0),
+    :m_fvf                 (0),
+     m_vertex_layout_value (0),
      m_vertex_shader_id    (Analysis::APIDumpAnalysis::ResourceId::NONE),
      m_fixed_function_state(in_rules),
      m_index_buffer_id     (Analysis::APIDumpAnalysis::ResourceId::NONE),
@@ -76,7 +77,7 @@ Analysis::APIDumpAnalysis::Frontends::FixedFunctionState& Analysis::APIDumpAnaly
 
 uint32_t Analysis::APIDumpAnalysis::Frontends::D3DPipelineStateBase::get_fvf() const
 {
-    return (m_vertex_shader_id == Analysis::APIDumpAnalysis::ResourceId::NONE) ? static_cast<uint32_t>(m_vertex_layout_value)
+    return (m_vertex_shader_id == Analysis::APIDumpAnalysis::ResourceId::NONE) ? m_fvf
                                                                                : 0;
 }
 
@@ -108,6 +109,7 @@ std::vector<Analysis::APIDumpAnalysis::ResourceId> Analysis::APIDumpAnalysis::Fr
 
 bool Analysis::APIDumpAnalysis::Frontends::D3DPipelineStateBase::get_stream_source(const uint32_t&                        in_stream,
                                                                                    Analysis::APIDumpAnalysis::ResourceId* out_id_ptr,
+                                                                                   uint32_t*                              out_offset_ptr,
                                                                                    uint32_t*                              out_stride_ptr) const
 {
     const auto binding_iterator = m_stream_binding_map.find(in_stream);
@@ -116,6 +118,7 @@ bool Analysis::APIDumpAnalysis::Frontends::D3DPipelineStateBase::get_stream_sour
     if (binding_iterator != m_stream_binding_map.end() )
     {
         *out_id_ptr     = binding_iterator->second.id;
+        *out_offset_ptr = binding_iterator->second.offset;
         *out_stride_ptr = binding_iterator->second.stride;
 
         result = (binding_iterator->second.id != Analysis::APIDumpAnalysis::ResourceId::NONE);
@@ -129,6 +132,7 @@ void Analysis::APIDumpAnalysis::Frontends::D3DPipelineStateBase::reset()
     m_fixed_function_state.reset();
     m_stream_binding_map.clear  ();
 
+    m_fvf                 = 0;
     m_index_buffer_id     = Analysis::APIDumpAnalysis::ResourceId::NONE;
     m_pixel_shader_id     = Analysis::APIDumpAnalysis::ResourceId::NONE;
     m_vertex_layout_value = 0;
@@ -147,7 +151,8 @@ void Analysis::APIDumpAnalysis::Frontends::D3DPipelineStateBase::set_pixel_shade
 
 bool Analysis::APIDumpAnalysis::Frontends::D3DPipelineStateBase::set_stream_source(const uint32_t&                              in_stream,
                                                                                    const Analysis::APIDumpAnalysis::ResourceId& in_id,
-                                                                                   const uint32_t&                              in_stride)
+                                                                                   const uint32_t&                              in_stride,
+                                                                                   const uint32_t&                              in_offset)
 {
     constexpr uint32_t N_MAX_STREAMS = 16; /* of a device */
 
@@ -167,6 +172,7 @@ bool Analysis::APIDumpAnalysis::Frontends::D3DPipelineStateBase::set_stream_sour
         StreamBinding binding;
 
         binding.id     = in_id;
+        binding.offset = in_offset;
         binding.stride = in_stride;
 
         m_stream_binding_map[in_stream] = binding;

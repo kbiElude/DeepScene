@@ -41,21 +41,27 @@ namespace Analysis
                 static Analysis::APIDumpAnalysis::ResourceDescription describe_back_buffer(const SwapChainParameters& in_parameters);
 
                 /* The describe_* functions below read the arguments of the corresponding CreateXxx methods, which are in the same places in both versions.
-                 * CreateImageSurface is of Direct3D 8 only.
+                 * CreateImageSurface is of Direct3D 8 only. CreateOffscreenPlainSurface is of Direct3D 9 only, and so are shaders that are objects.
                  */
-                static Analysis::APIDumpAnalysis::ResourceDescription describe_cube_texture         (const CallView& in_view);
-                static Analysis::APIDumpAnalysis::ResourceDescription describe_depth_stencil_surface(const CallView& in_view);
-                static Analysis::APIDumpAnalysis::ResourceDescription describe_image_surface        (const CallView& in_view);
-                static Analysis::APIDumpAnalysis::ResourceDescription describe_index_buffer         (const CallView& in_view);
-                static Analysis::APIDumpAnalysis::ResourceDescription describe_render_target        (const CallView& in_view);
-                static Analysis::APIDumpAnalysis::ResourceDescription describe_texture              (const CallView& in_view);
-                static Analysis::APIDumpAnalysis::ResourceDescription describe_vertex_buffer        (const CallView& in_view);
-                static Analysis::APIDumpAnalysis::ResourceDescription describe_volume_texture       (const CallView& in_view);
+                static Analysis::APIDumpAnalysis::ResourceDescription describe_cube_texture           (const CallView& in_view);
+                static Analysis::APIDumpAnalysis::ResourceDescription describe_depth_stencil_surface  (const CallView& in_view);
+                static Analysis::APIDumpAnalysis::ResourceDescription describe_image_surface          (const CallView& in_view);
+                static Analysis::APIDumpAnalysis::ResourceDescription describe_index_buffer           (const CallView& in_view);
+                static Analysis::APIDumpAnalysis::ResourceDescription describe_offscreen_plain_surface(const CallView& in_view);
+                static Analysis::APIDumpAnalysis::ResourceDescription describe_pixel_shader           (const CallView& in_view);
+                static Analysis::APIDumpAnalysis::ResourceDescription describe_render_target          (const CallView& in_view);
+                static Analysis::APIDumpAnalysis::ResourceDescription describe_texture                (const CallView& in_view);
+                static Analysis::APIDumpAnalysis::ResourceDescription describe_vertex_buffer          (const CallView& in_view);
+                static Analysis::APIDumpAnalysis::ResourceDescription describe_vertex_shader          (const CallView& in_view);
+                static Analysis::APIDumpAnalysis::ResourceDescription describe_volume_texture         (const CallView& in_view);
 
             private:
                 /* Combines the pool and the usage flags into the single number that the description stores. */
                 static uint64_t compute_api_flags(const Interception::Hooks::Common::D3DPOOL& in_pool,
                                                   const uint32_t&                             in_usage);
+
+                static Analysis::APIDumpAnalysis::ResourceDescription describe_shader(const CallView&                               in_view,
+                                                                                      const Analysis::APIDumpAnalysis::ShaderStage& in_stage);
 
                 /* The part that all 2D surfaces have in common. */
                 static Analysis::APIDumpAnalysis::ResourceDescription describe_surface(const uint32_t&                               in_width,

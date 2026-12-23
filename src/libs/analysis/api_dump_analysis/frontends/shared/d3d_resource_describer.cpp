@@ -3,8 +3,10 @@
  * This code is licensed under MIT license (see LICENSE.txt for details)
  */
 #include "analysis/api_dump_analysis/frontends/shared/d3d_resource_describer.h"
-#include "analysis/api_dump_analysis/frontends/shared/mip_chain.h"
+
 #include <algorithm>
+#include "analysis/api_dump_analysis/frontends/shared/mip_chain.h"
+#include "utils/hashing/stable_hasher.h"
 
 uint64_t Analysis::APIDumpAnalysis::Frontends::D3DResourceDescriber::compute_api_flags(const Interception::Hooks::Common::D3DPOOL& in_pool,
                                                                                        const uint32_t&                             in_usage)
@@ -47,6 +49,19 @@ Analysis::APIDumpAnalysis::Format Analysis::APIDumpAnalysis::Frontends::D3DResou
         case Interception::Hooks::Common::D3DFMT_V16U16:
         case Interception::Hooks::Common::D3DFMT_W11V11U10:
         case Interception::Hooks::Common::D3DFMT_A2W10V10U10:
+        case Interception::Hooks::Common::D3DFMT_A8B8G8R8:
+        case Interception::Hooks::Common::D3DFMT_X8B8G8R8:
+        case Interception::Hooks::Common::D3DFMT_A2R10G10B10:
+        case Interception::Hooks::Common::D3DFMT_A16B16G16R16:
+        case Interception::Hooks::Common::D3DFMT_L16:
+        case Interception::Hooks::Common::D3DFMT_Q16W16V16U16:
+        case Interception::Hooks::Common::D3DFMT_R16F:
+        case Interception::Hooks::Common::D3DFMT_G16R16F:
+        case Interception::Hooks::Common::D3DFMT_A16B16G16R16F:
+        case Interception::Hooks::Common::D3DFMT_R32F:
+        case Interception::Hooks::Common::D3DFMT_G32R32F:
+        case Interception::Hooks::Common::D3DFMT_A32B32G32R32F:
+        case Interception::Hooks::Common::D3DFMT_CxV8U8:
         {
             result.format_class = Analysis::APIDumpAnalysis::FormatClass::COLOR;
 
@@ -68,6 +83,7 @@ Analysis::APIDumpAnalysis::Format Analysis::APIDumpAnalysis::Frontends::D3DResou
         case Interception::Hooks::Common::D3DFMT_D32:
         case Interception::Hooks::Common::D3DFMT_D16:
         case Interception::Hooks::Common::D3DFMT_D24X8:
+        case Interception::Hooks::Common::D3DFMT_D32F_LOCKABLE:
         {
             result.format_class = Analysis::APIDumpAnalysis::FormatClass::DEPTH;
 
@@ -77,6 +93,7 @@ Analysis::APIDumpAnalysis::Format Analysis::APIDumpAnalysis::Frontends::D3DResou
         case Interception::Hooks::Common::D3DFMT_D15S1:
         case Interception::Hooks::Common::D3DFMT_D24S8:
         case Interception::Hooks::Common::D3DFMT_D24X4S4:
+        case Interception::Hooks::Common::D3DFMT_D24FS8:
         {
             result.format_class = Analysis::APIDumpAnalysis::FormatClass::DEPTH_STENCIL;
 
@@ -211,6 +228,31 @@ Analysis::APIDumpAnalysis::ResourceDescription Analysis::APIDumpAnalysis::Fronte
     return result;
 }
 
+Analysis::APIDumpAnalysis::ResourceDescription Analysis::APIDumpAnalysis::Frontends::D3DResourceDescriber::describe_offscreen_plain_surface(const CallView& in_view)
+{
+    constexpr size_t FORMAT_ARGUMENT = 3;
+    constexpr size_t HEIGHT_ARGUMENT = 2;
+    constexpr size_t POOL_ARGUMENT   = 4;
+    constexpr size_t WIDTH_ARGUMENT  = 1;
+
+    const Interception::Hooks::Common::D3DFORMAT format = static_cast<Interception::Hooks::Common::D3DFORMAT>(in_view.get_u32(FORMAT_ARGUMENT) );
+    const uint32_t                               height = in_view.get_u32(HEIGHT_ARGUMENT);
+    const Interception::Hooks::Common::D3DPOOL   pool   = static_cast<Interception::Hooks::Common::D3DPOOL>  (in_view.get_u32(POOL_ARGUMENT) );
+    const uint32_t                               width  = in_view.get_u32(WIDTH_ARGUMENT);
+
+    return describe_surface(width,
+                            height,
+                            format,
+                            0, /* in_usage */
+                            pool);
+}
+
+Analysis::APIDumpAnalysis::ResourceDescription Analysis::APIDumpAnalysis::Frontends::D3DResourceDescriber::describe_pixel_shader(const CallView& in_view)
+{
+    return describe_shader(in_view,
+                           Analysis::APIDumpAnalysis::ShaderStage::FRAGMENT);
+}
+
 Analysis::APIDumpAnalysis::ResourceDescription Analysis::APIDumpAnalysis::Frontends::D3DResourceDescriber::describe_render_target(const CallView& in_view)
 {
     constexpr size_t FORMAT_ARGUMENT       = 3;
@@ -229,6 +271,29 @@ Analysis::APIDumpAnalysis::ResourceDescription Analysis::APIDumpAnalysis::Fronte
                                                                                                 Interception::Hooks::Common::D3DPOOL_DEFAULT);
 
     result.sample_count = get_n_samples(multi_sample_type);
+
+    return result;
+}
+
+Analysis::APIDumpAnalysis::ResourceDescription Analysis::APIDumpAnalysis::Frontends::D3DResourceDescriber::describe_shader(const CallView&                               in_view,
+                                                                                                                           const Analysis::APIDumpAnalysis::ShaderStage& in_stage)
+{
+    constexpr size_t FUNCTION_EXTRA = 0;
+
+    const Capture::APIDumpLoader::DataChunk*       function_ptr = in_view.get_extra_chunk_ptr(FUNCTION_EXTRA);
+    Analysis::APIDumpAnalysis::ResourceDescription result;
+
+    result.kind         = Analysis::APIDumpAnalysis::ResourceKind::SHADER;
+    result.shader_stage = in_stage;
+
+    /* The same hash as ShaderBytecodePatcher uses, so that a recipe and an analysis call a shader the same. */
+    if (function_ptr != nullptr)
+    {
+        result.content_hash     = Utils::Hashing::StableHasher::hash_bytes(function_ptr->data(),
+                                                                           function_ptr->size() );
+        result.has_content_hash = true;
+        result.size_in_bytes    = function_ptr->size();
+    }
 
     return result;
 }
@@ -299,6 +364,12 @@ Analysis::APIDumpAnalysis::ResourceDescription Analysis::APIDumpAnalysis::Fronte
     result.size_in_bytes = in_view.get_u32(LENGTH_ARGUMENT);
 
     return result;
+}
+
+Analysis::APIDumpAnalysis::ResourceDescription Analysis::APIDumpAnalysis::Frontends::D3DResourceDescriber::describe_vertex_shader(const CallView& in_view)
+{
+    return describe_shader(in_view,
+                           Analysis::APIDumpAnalysis::ShaderStage::VERTEX);
 }
 
 Analysis::APIDumpAnalysis::ResourceDescription Analysis::APIDumpAnalysis::Frontends::D3DResourceDescriber::describe_volume_texture(const CallView& in_view)

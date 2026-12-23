@@ -48,24 +48,9 @@ bool Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::is_value_irrelevan
 
     switch (in_state)
     {
-        case Interception::Hooks::D3D8::D3DRS_ALPHAREF:
-        case Interception::Hooks::D3D8::D3DRS_AMBIENT:
-        case Interception::Hooks::D3D8::D3DRS_FOGCOLOR:
-        case Interception::Hooks::D3D8::D3DRS_FOGDENSITY:
-        case Interception::Hooks::D3D8::D3DRS_FOGEND:
-        case Interception::Hooks::D3D8::D3DRS_FOGSTART:
+        #define D3D_IRRELEVANT_RENDER_STATE(state) case Interception::Hooks::D3D8::state:
+        #include "analysis/api_dump_analysis/frontends/shared/d3d_shared_states.inl"
         case Interception::Hooks::D3D8::D3DRS_LINEPATTERN:
-        case Interception::Hooks::D3D8::D3DRS_POINTSCALE_A:
-        case Interception::Hooks::D3D8::D3DRS_POINTSCALE_B:
-        case Interception::Hooks::D3D8::D3DRS_POINTSCALE_C:
-        case Interception::Hooks::D3D8::D3DRS_POINTSIZE:
-        case Interception::Hooks::D3D8::D3DRS_POINTSIZE_MAX:
-        case Interception::Hooks::D3D8::D3DRS_POINTSIZE_MIN:
-        case Interception::Hooks::D3D8::D3DRS_STENCILMASK:
-        case Interception::Hooks::D3D8::D3DRS_STENCILREF:
-        case Interception::Hooks::D3D8::D3DRS_STENCILWRITEMASK:
-        case Interception::Hooks::D3D8::D3DRS_TEXTUREFACTOR:
-        case Interception::Hooks::D3D8::D3DRS_TWEENFACTOR:
         case Interception::Hooks::D3D8::D3DRS_ZBIAS:
         {
             result = true;
@@ -88,13 +73,9 @@ bool Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::is_value_irrelevan
 
     switch (in_state)
     {
+        #define D3D_IRRELEVANT_TEXTURE_STAGE_STATE(state) case Interception::Hooks::D3D8::state:
+        #include "analysis/api_dump_analysis/frontends/shared/d3d_shared_states.inl"
         case Interception::Hooks::D3D8::D3DTSS_BORDERCOLOR:
-        case Interception::Hooks::D3D8::D3DTSS_BUMPENVLOFFSET:
-        case Interception::Hooks::D3D8::D3DTSS_BUMPENVLSCALE:
-        case Interception::Hooks::D3D8::D3DTSS_BUMPENVMAT00:
-        case Interception::Hooks::D3D8::D3DTSS_BUMPENVMAT01:
-        case Interception::Hooks::D3D8::D3DTSS_BUMPENVMAT10:
-        case Interception::Hooks::D3D8::D3DTSS_BUMPENVMAT11:
         case Interception::Hooks::D3D8::D3DTSS_MIPMAPLODBIAS:
         {
             result = true;
@@ -113,6 +94,7 @@ bool Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::is_value_irrelevan
 
 void Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::set_vertex_shader(const uint32_t& in_fvf)
 {
+    m_fvf                 = in_fvf;
     m_vertex_layout_value = in_fvf;
     m_vertex_shader_id    = Analysis::APIDumpAnalysis::ResourceId::NONE;
 }
@@ -120,6 +102,7 @@ void Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::set_vertex_shader(
 void Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::set_vertex_shader(const Analysis::APIDumpAnalysis::ResourceId& in_id,
                                                                                 const uint64_t&                              in_declaration_hash)
 {
+    m_fvf                 = 0;
     m_vertex_layout_value = in_declaration_hash;
     m_vertex_shader_id    = in_id;
 }

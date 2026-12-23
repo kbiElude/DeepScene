@@ -10,6 +10,7 @@
 
 #include "analysis/api_dump_analysis/frontends/D3D7/d3d7_frontend.h"
 #include "analysis/api_dump_analysis/frontends/D3D8/d3d8_frontend.h"
+#include "analysis/api_dump_analysis/frontends/D3D9/d3d9_frontend.h"
 #include "analysis/api_dump_analysis/frontends/OpenGL/opengl_frontend.h"
 #include "analysis/api_dump_analysis/frontends/shared/types.h"
 #include "analysis/api_dump_analysis/model_builder.h"
@@ -135,6 +136,7 @@ namespace Analysis
                 Analysis::APIDumpAnalysis::ModelBuilder m_builder;
                 D3D7Frontend                            m_d3d7_frontend;
                 D3D8Frontend                            m_d3d8_frontend;
+                D3D9Frontend                            m_d3d9_frontend;
                 uint64_t                                m_max_frames;
                 std::array<uint64_t, N_API_GROUPS>      m_n_calls_by_group_array; /* counted here, and put into the summary when the summary is requested */
                 uint64_t                                m_n_calls_since_frame;

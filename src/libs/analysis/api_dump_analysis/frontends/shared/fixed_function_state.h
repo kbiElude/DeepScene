@@ -54,6 +54,10 @@ namespace Analysis
                                                                          const uint32_t&                                     in_vertex_count,
                                                                          const bool&                                         in_is_indexed);
 
+                /* The value of a render state, or the default if the state was never set. */
+                uint32_t get_render_state_value(const uint32_t& in_state,
+                                                const uint32_t& in_default) const;
+
                 /* Returns to the state that a device starts with. */
                 void reset();
 
@@ -80,10 +84,6 @@ namespace Analysis
                 typedef std::pair<uint32_t, uint32_t> StageStateKey;
 
                 uint64_t compute_state_key() const;
-
-                /* The value of a render state, or the default if the state was never set. */
-                uint32_t get_render_state_value(const uint32_t& in_state,
-                                                const uint32_t& in_default) const;
 
 
                 std::set<uint32_t>                                          m_enabled_light_set;

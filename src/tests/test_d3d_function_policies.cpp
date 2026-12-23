@@ -2,15 +2,17 @@
  *
  * This code is licensed under MIT license (see LICENSE.txt for details)
  *
- * Tests for D3D7FunctionPolicy and D3D8FunctionPolicy: which functions the front ends may leave out, which end the process, and which they follow. The set of the functions that
+ * Tests for D3D7FunctionPolicy, D3D8FunctionPolicy and D3D9FunctionPolicy: which functions the front ends may leave out, which end the process, and which they follow. The set of the functions that
  * are in neither group is checked against the list of those that the front end follows: a function that is added to the API, or taken out of a table, has to be
  * decided on, and cannot be passed over.
  */
 #include <gtest/gtest.h>
 #include "analysis/api_dump_analysis/frontends/D3D7/d3d7_function_policy.h"
 #include "analysis/api_dump_analysis/frontends/D3D8/d3d8_function_policy.h"
+#include "analysis/api_dump_analysis/frontends/D3D9/d3d9_function_policy.h"
 #include "analysis/api_dump_index/d3d7_call_describer.h"
 #include "analysis/api_dump_index/d3d8_call_describer.h"
+#include "analysis/api_dump_index/d3d9_call_describer.h"
 #include "capture/api_dump_names/function_names.h"
 #include "common/types.h"
 #include <set>
@@ -21,6 +23,7 @@ namespace
 {
     typedef Analysis::APIDumpAnalysis::Frontends::D3D7FunctionPolicy D3D7FunctionPolicy;
     typedef Analysis::APIDumpAnalysis::Frontends::D3D8FunctionPolicy D3D8FunctionPolicy;
+    typedef Analysis::APIDumpAnalysis::Frontends::D3D9FunctionPolicy D3D9FunctionPolicy;
 
     /* Says each name that only one of the sets has (a set of many names is cut short when it is printed). */
     void expect_same_names(const std::set<std::string>& in_undecided_name_set,
@@ -157,6 +160,61 @@ namespace
         };
     }
 
+    /* The functions that the Direct3D 9 front end follows: the ones that are in no table of the policy, and are not Release methods. */
+    std::set<std::string> get_d3d9_followed_name_set()
+    {
+        return std::set<std::string>
+        {
+            "IDirect3D9::CreateDevice",
+            "IDirect3DCubeTexture9::UnlockRect",
+            "IDirect3DDevice9::Clear",
+            "IDirect3DDevice9::ColorFill",
+            "IDirect3DDevice9::CreateCubeTexture",
+            "IDirect3DDevice9::CreateDepthStencilSurface",
+            "IDirect3DDevice9::CreateIndexBuffer",
+            "IDirect3DDevice9::CreateOffscreenPlainSurface",
+            "IDirect3DDevice9::CreatePixelShader",
+            "IDirect3DDevice9::CreateRenderTarget",
+            "IDirect3DDevice9::CreateTexture",
+            "IDirect3DDevice9::CreateVertexBuffer",
+            "IDirect3DDevice9::CreateVertexDeclaration",
+            "IDirect3DDevice9::CreateVertexShader",
+            "IDirect3DDevice9::CreateVolumeTexture",
+            "IDirect3DDevice9::DrawIndexedPrimitive",
+            "IDirect3DDevice9::DrawIndexedPrimitiveUP",
+            "IDirect3DDevice9::DrawPrimitive",
+            "IDirect3DDevice9::DrawPrimitiveUP",
+            "IDirect3DDevice9::LightEnable",
+            "IDirect3DDevice9::Present",
+            "IDirect3DDevice9::Reset",
+            "IDirect3DDevice9::SetDepthStencilSurface",
+            "IDirect3DDevice9::SetFVF",
+            "IDirect3DDevice9::SetIndices",
+            "IDirect3DDevice9::SetLight",
+            "IDirect3DDevice9::SetPixelShader",
+            "IDirect3DDevice9::SetRenderState",
+            "IDirect3DDevice9::SetRenderTarget",
+            "IDirect3DDevice9::SetSamplerState",
+            "IDirect3DDevice9::SetScissorRect",
+            "IDirect3DDevice9::SetStreamSource",
+            "IDirect3DDevice9::SetStreamSourceFreq",
+            "IDirect3DDevice9::SetTexture",
+            "IDirect3DDevice9::SetTextureStageState",
+            "IDirect3DDevice9::SetTransform",
+            "IDirect3DDevice9::SetVertexDeclaration",
+            "IDirect3DDevice9::SetVertexShader",
+            "IDirect3DDevice9::SetViewport",
+            "IDirect3DDevice9::StretchRect",
+            "IDirect3DDevice9::UpdateSurface",
+            "IDirect3DDevice9::UpdateTexture",
+            "IDirect3DIndexBuffer9::Unlock",
+            "IDirect3DSurface9::UnlockRect",
+            "IDirect3DTexture9::UnlockRect",
+            "IDirect3DVertexBuffer9::Unlock",
+            "IDirect3DVolumeTexture9::UnlockBox"
+        };
+    }
+
     /* The content calls (the draws, the clears, the copies, the locks) that the front end neither follows nor leaves out. A seek leaves the content calls of a
      * dead frame out, and the frames are dead by what the analysis found: a content call that it refuses, or does not know, is a call that the seek decides
      * about without the analysis having told what it does.
@@ -200,6 +258,43 @@ namespace
         }
 
         return result;
+    }
+
+    /* Fails for each content call of the call describer that the front end neither follows nor leaves out. */
+    template <typename CallDescriberType,
+              typename FunctionPolicyType>
+    void expect_content_calls_handled(const APIInterceptor::APIFunction& in_first,
+                                      const APIInterceptor::APIFunction& in_last,
+                                      const std::set<std::string>&       in_followed_name_set)
+    {
+        const auto content_func = [](const APIInterceptor::APIFunction& in_function)
+        {
+            return (CallDescriberType::get_function_class(in_function) == Analysis::APIDumpIndex::CallClass::CONTENT);
+        };
+
+        const auto unsupported_func = [](const APIInterceptor::APIFunction& in_function)
+        {
+            return (FunctionPolicyType::get_unsupported_reason_ptr(in_function) != nullptr);
+        };
+
+        size_t n_content = 0;
+
+        const auto unhandled_name_set = get_unhandled_content_name_set(in_first,
+                                                                       in_last,
+                                                                       content_func,
+                                                                      &FunctionPolicyType::is_left_out_by_design,
+                                                                       unsupported_func,
+                                                                       in_followed_name_set,
+                                                                      &n_content);
+
+        /* Not a vacuous pass. */
+        EXPECT_GT(n_content,
+                  5u);
+
+        for (const auto& name : unhandled_name_set)
+        {
+            ADD_FAILURE() << name << " is a content call of the call describer, and the front end neither follows it nor leaves it out";
+        }
     }
 }
 
@@ -305,68 +400,48 @@ TEST(D3D8FunctionPolicy, WhatChangesASurfaceAVolumeOrTheScreenWithNoDataInTheWor
     }
 }
 
-TEST(D3D7FunctionPolicy, EveryContentCallOfTheCallDescriberIsFollowedOrLeftOutByTheFrontEnd)
+TEST(D3D9FunctionPolicy, TheFunctionsThatAreNeitherLeftOutNorEndTheProcessAreTheOnesThatTheFrontEndFollows)
 {
-    const auto content_func = [](const APIInterceptor::APIFunction& in_function)
-    {
-        return (Analysis::APIDumpIndex::D3D7CallDescriber::get_function_class(in_function) == Analysis::APIDumpIndex::CallClass::CONTENT);
-    };
-
     const auto unsupported_func = [](const APIInterceptor::APIFunction& in_function)
     {
-        return (D3D7FunctionPolicy::get_unsupported_reason_ptr(in_function) != nullptr);
+        return (D3D9FunctionPolicy::get_unsupported_reason_ptr(in_function) != nullptr);
     };
 
-    size_t n_content = 0;
+    const auto followed_name_set  = get_d3d9_followed_name_set();
+    const auto undecided_name_set = get_undecided_name_set(APIInterceptor::APIFUNCTION_D3D9_FIRST,
+                                                           APIInterceptor::APIFUNCTION_D3D9_LAST,
+                                                          &D3D9FunctionPolicy::is_left_out_by_design,
+                                                           unsupported_func);
 
-    const auto unhandled_name_set = get_unhandled_content_name_set(APIInterceptor::APIFUNCTION_D3D7_FIRST,
-                                                                   APIInterceptor::APIFUNCTION_D3D7_LAST,
-                                                                   content_func,
-                                                                   &D3D7FunctionPolicy::is_left_out_by_design,
-                                                                   unsupported_func,
-                                                                   get_d3d7_followed_name_set(),
-                                                                  &n_content);
+    expect_same_names(undecided_name_set,
+                      followed_name_set);
+}
 
-    /* Not a vacuous pass. */
-    EXPECT_GT(n_content,
-              5u);
+TEST(D3D7FunctionPolicy, EveryContentCallOfTheCallDescriberIsFollowedOrLeftOutByTheFrontEnd)
+{
+    const auto followed_name_set = get_d3d7_followed_name_set();
 
-    for (const auto& name : unhandled_name_set)
-    {
-        ADD_FAILURE() << name << " is a content call of the call describer, and the front end neither follows it nor leaves it out";
-    }
+    expect_content_calls_handled<Analysis::APIDumpIndex::D3D7CallDescriber, D3D7FunctionPolicy>(APIInterceptor::APIFUNCTION_D3D7_FIRST,
+                                                                                             APIInterceptor::APIFUNCTION_D3D7_LAST,
+                                                                                             followed_name_set);
 }
 
 TEST(D3D8FunctionPolicy, EveryContentCallOfTheCallDescriberIsFollowedOrLeftOutByTheFrontEnd)
 {
-    const auto content_func = [](const APIInterceptor::APIFunction& in_function)
-    {
-        return (Analysis::APIDumpIndex::D3D8CallDescriber::get_function_class(in_function) == Analysis::APIDumpIndex::CallClass::CONTENT);
-    };
+    const auto followed_name_set = get_d3d8_followed_name_set();
 
-    const auto unsupported_func = [](const APIInterceptor::APIFunction& in_function)
-    {
-        return (D3D8FunctionPolicy::get_unsupported_reason_ptr(in_function) != nullptr);
-    };
+    expect_content_calls_handled<Analysis::APIDumpIndex::D3D8CallDescriber, D3D8FunctionPolicy>(APIInterceptor::APIFUNCTION_D3D8_FIRST,
+                                                                                             APIInterceptor::APIFUNCTION_D3D8_LAST,
+                                                                                             followed_name_set);
+}
 
-    size_t n_content = 0;
+TEST(D3D9FunctionPolicy, EveryContentCallOfTheCallDescriberIsFollowedOrLeftOutByTheFrontEnd)
+{
+    const auto followed_name_set = get_d3d9_followed_name_set();
 
-    const auto unhandled_name_set = get_unhandled_content_name_set(APIInterceptor::APIFUNCTION_D3D8_FIRST,
-                                                                   APIInterceptor::APIFUNCTION_D3D8_LAST,
-                                                                   content_func,
-                                                                   &D3D8FunctionPolicy::is_left_out_by_design,
-                                                                   unsupported_func,
-                                                                   get_d3d8_followed_name_set(),
-                                                                  &n_content);
-
-    /* Not a vacuous pass. */
-    EXPECT_GT(n_content,
-              5u);
-
-    for (const auto& name : unhandled_name_set)
-    {
-        ADD_FAILURE() << name << " is a content call of the call describer, and the front end neither follows it nor leaves it out";
-    }
+    expect_content_calls_handled<Analysis::APIDumpIndex::D3D9CallDescriber, D3D9FunctionPolicy>(APIInterceptor::APIFUNCTION_D3D9_FIRST,
+                                                                                             APIInterceptor::APIFUNCTION_D3D9_LAST,
+                                                                                             followed_name_set);
 }
 
 TEST(D3D7FunctionPolicy, ACallThatTheFrontEndRefusesIsReportedWhenTheCallDescriberCallsItContent)

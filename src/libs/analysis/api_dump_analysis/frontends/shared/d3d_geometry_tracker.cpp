@@ -163,7 +163,8 @@ std::shared_ptr<const Analysis::APIDumpAnalysis::GeometrySample> Analysis::APIDu
                                        in_range.first,
                                        in_range.vertex_count,
                                        in_range.stride,
-                                       in_range.fvf};
+                                       in_range.fvf,
+                                       in_range.vertex_offset};
 
                 const auto sample_iterator = m_sample_map.find(key);
 
@@ -173,6 +174,9 @@ std::shared_ptr<const Analysis::APIDumpAnalysis::GeometrySample> Analysis::APIDu
                 }
                 else
                 {
+                    const size_t          n_buffer_bytes = vertex_buffer.byte_vec.size();
+                    const size_t          vertex_offset  = std::min<size_t>(in_range.vertex_offset,
+                                                                            n_buffer_bytes);
                     GeometrySamplingRange range;
 
                     range.base_vertex_index  = in_range.base_vertex_index;
@@ -184,8 +188,8 @@ std::shared_ptr<const Analysis::APIDumpAnalysis::GeometrySample> Analysis::APIDu
                     range.is_pre_transformed = is_pre_transformed;
                     range.stride             = in_range.stride;
                     range.vertex_count       = in_range.vertex_count;
-                    range.vertex_data_ptr    = vertex_buffer.byte_vec.data();
-                    range.vertex_n_bytes     = vertex_buffer.byte_vec.size();
+                    range.vertex_data_ptr    = vertex_buffer.byte_vec.data() + vertex_offset;
+                    range.vertex_n_bytes     = n_buffer_bytes - vertex_offset;
 
                     result_ptr = GeometrySampler::sample(range);
 
