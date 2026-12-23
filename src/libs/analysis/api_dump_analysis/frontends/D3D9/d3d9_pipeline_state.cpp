@@ -4,6 +4,7 @@
  */
 #include "analysis/api_dump_analysis/frontends/D3D9/d3d9_pipeline_state.h"
 
+#include "analysis/api_dump_analysis/draw_measurer.h"
 #include "analysis/api_dump_analysis/frontends/shared/d3d_geometry_tracker.h"
 #include "common/macros.h"
 #include "interception/hooks/D3D9/types.h"
@@ -44,34 +45,10 @@ void Analysis::APIDumpAnalysis::Frontends::D3D9PipelineState::describe_vertex_tr
     }
     else
     {
-        switch (m_position_matrix_ptr->layout)
-        {
-            case Analysis::APIDumpAnalysis::ShaderMatrixLayout::ROWS:
-            {
-                const float* matrix_ptr = m_vertex_shader_constant_f32vec.data() + m_position_matrix_ptr->first_constant * N_COLUMNS;
+        const float* const matrix_ptr = m_vertex_shader_constant_f32vec.data() + m_position_matrix_ptr->first_constant * N_COLUMNS;
 
-                /* A constant makes one coordinate, so it is a column of the matrix that has the position on its left. */
-                for (size_t n_constant = 0;
-                            n_constant < N_COLUMNS;
-                          ++n_constant)
-                {
-                    for (size_t n_component = 0;
-                                n_component < N_COLUMNS;
-                              ++n_component)
-                    {
-                        inout_draw_ptr->position_f32mat.at(n_component * N_COLUMNS + n_constant) = matrix_ptr[n_constant * N_COLUMNS + n_component];
-                    }
-                }
-
-                break;
-            }
-
-            default:
-            {
-                AI_FAIL_UNSUPPORTED(m_position_matrix_ptr->layout);
-            }
-        }
-
+        inout_draw_ptr->position_f32mat         = Analysis::APIDumpAnalysis::DrawMeasurer::make_position_matrix(m_position_matrix_ptr->layout,
+                                                                                                                matrix_ptr);
         inout_draw_ptr->vertex_transform_source = Analysis::APIDumpAnalysis::VertexTransformSource::POSITION_MATRIX;
     }
 }

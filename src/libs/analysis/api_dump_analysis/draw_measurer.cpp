@@ -180,6 +180,53 @@ bool Analysis::APIDumpAnalysis::DrawMeasurer::find_draw_matrices(const DrawDescr
     return result;
 }
 
+bool Analysis::APIDumpAnalysis::DrawMeasurer::find_projection(const std::array<float, 16>& in_position_f32mat,
+                                                              DrawProjection*              out_projection_ptr)
+{
+    constexpr size_t PROJECTION_SCALE_X = 0;
+    constexpr size_t PROJECTION_Z_SCALE = 10;
+    constexpr size_t PROJECTION_Z_SHIFT = 14;
+
+    DrawMatrices matrices;
+    const bool   result = split_position_matrix(in_position_f32mat,
+                                               &matrices);
+
+    if (result)
+    {
+        out_projection_ptr->x_scale = matrices.projection_f32mat.at(PROJECTION_SCALE_X);
+        out_projection_ptr->z_scale = matrices.projection_f32mat.at(PROJECTION_Z_SCALE);
+        out_projection_ptr->z_shift = matrices.projection_f32mat.at(PROJECTION_Z_SHIFT);
+    }
+
+    return result;
+}
+
+float Analysis::APIDumpAnalysis::DrawMeasurer::get_median_x_scale(const std::vector<DrawProjection>& in_projection_vec)
+{
+    float              result = 0.0f;
+    std::vector<float> x_scale_vec;
+
+    x_scale_vec.reserve(in_projection_vec.size() );
+
+    for (const auto& projection : in_projection_vec)
+    {
+        x_scale_vec.push_back(projection.x_scale);
+    }
+
+    if (x_scale_vec.empty() == false)
+    {
+        const auto median_iterator = x_scale_vec.begin() + x_scale_vec.size() / 2;
+
+        std::nth_element(x_scale_vec.begin(),
+                         median_iterator,
+                         x_scale_vec.end  () );
+
+        result = *median_iterator;
+    }
+
+    return result;
+}
+
 bool Analysis::APIDumpAnalysis::DrawMeasurer::is_perspective_projection(const std::array<float, 16>& in_projection_f32mat)
 {
     constexpr size_t PROJECTION_WW = 15; /* 1: orthographic, 0: perspective */
@@ -187,6 +234,42 @@ bool Analysis::APIDumpAnalysis::DrawMeasurer::is_perspective_projection(const st
 
     return (in_projection_f32mat.at(PROJECTION_WZ) != 0.0f &&
             in_projection_f32mat.at(PROJECTION_WW) == 0.0f);
+}
+
+std::array<float, 16> Analysis::APIDumpAnalysis::DrawMeasurer::make_position_matrix(const ShaderMatrixLayout& in_layout,
+                                                                                    const float*              in_constants_ptr)
+{
+    constexpr size_t N_COLUMNS = 4;
+
+    std::array<float, 16> result_f32mat = {};
+
+    switch (in_layout)
+    {
+        case ShaderMatrixLayout::ROWS:
+        {
+            /* A constant makes one coordinate, so it is a column of the matrix that has the position on its left. */
+            for (size_t n_constant = 0;
+                        n_constant < N_COLUMNS;
+                      ++n_constant)
+            {
+                for (size_t n_component = 0;
+                            n_component < N_COLUMNS;
+                          ++n_component)
+                {
+                    result_f32mat.at(n_component * N_COLUMNS + n_constant) = in_constants_ptr[n_constant * N_COLUMNS + n_component];
+                }
+            }
+
+            break;
+        }
+
+        default:
+        {
+            AI_FAIL_UNSUPPORTED(in_layout);
+        }
+    }
+
+    return result_f32mat;
 }
 
 void Analysis::APIDumpAnalysis::DrawMeasurer::record_draw_depth(const DrawDescription&  in_draw,

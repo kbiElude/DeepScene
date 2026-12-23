@@ -165,9 +165,6 @@ namespace Analysis
             /* Whether the projection of the draw is orthographic. That of the constants is found again only when one has been updated since. */
             bool get_is_orthographic(const DrawDescription& in_draw);
 
-            /* The median x scale of the projections; 0 if there are none. */
-            static float get_median_x_scale(const std::vector<DrawProjection>& in_projection_vec);
-
             /* The part of a resource that a view covers. */
             static SubresourceRange get_subresource_range(const ResourceView& in_view);
 

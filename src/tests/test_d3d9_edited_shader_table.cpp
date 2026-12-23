@@ -14,8 +14,9 @@
 
 namespace
 {
-    constexpr uint32_t N_FRAME        = 12;
-    constexpr uint32_t SHIFT_REGISTER = 255;
+    constexpr uint32_t N_FRAME                  = 12;
+    constexpr uint32_t POSITION_MATRIX_CONSTANT = 8;
+    constexpr uint32_t SHIFT_REGISTER           = 255;
 
     const std::vector<uint32_t> ALWAYS_CODE_VEC          = {0xFFFE0200u, 1, 0x0000FFFFu};
     const std::vector<uint32_t> BY_PIXEL_SHADER_CODE_VEC = {0xFFFE0200u, 2, 0x0000FFFFu};
@@ -144,6 +145,8 @@ namespace
             edit_set.eye_shift_binding.index = SHIFT_REGISTER;
             edit_set.is_enabled              = true;
             edit_set.shader_vec              = {always_shader};
+
+            edit_set.position_matrix_map[always_shader.code_hash].first_constant = POSITION_MATRIX_CONSTANT;
 
             if (in_has_shader_by_pixel_shader)
             {
@@ -285,4 +288,22 @@ TEST_F(D3D9EditedShaderTableTest, AShaderThatTheRecipeDoesNotListKeepsItsCode)
                                           &m_error) ) << m_error;
     EXPECT_EQ  (code_vec,
                 UNLISTED_CODE_VEC);
+}
+
+TEST_F(D3D9EditedShaderTableTest, ThePositionMatrixIsKnownForTheShadersThatTheRecipeSaysItFor)
+{
+    set_up(true /* in_has_shader_by_pixel_shader */);
+
+    const auto* const position_matrix_ptr = m_table.find_position_matrix_ptr(&m_always_shader);
+
+    ASSERT_NE(position_matrix_ptr,
+              nullptr);
+    EXPECT_EQ(position_matrix_ptr->first_constant,
+              POSITION_MATRIX_CONSTANT);
+
+    for (const auto* shader_ptr : {&m_by_pixel_shader, &m_unlisted_shader, static_cast<FakeShader*>(nullptr)})
+    {
+        EXPECT_EQ(m_table.find_position_matrix_ptr(shader_ptr),
+                  nullptr);
+    }
 }

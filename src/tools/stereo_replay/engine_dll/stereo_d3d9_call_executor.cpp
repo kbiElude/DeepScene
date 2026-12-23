@@ -377,8 +377,7 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::read_depth(const Stereo:
 
     if (result)
     {
-        result = m_depth_sampler.read(device_ptr,
-                                      out_depth_f32_vec_ptr,
+        result = m_depth_sampler.read(out_depth_f32_vec_ptr,
                                       out_error_ptr);
     }
 

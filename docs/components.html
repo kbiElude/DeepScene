@@ -395,10 +395,10 @@
 <tr><td><code>FrameDepthLedger</code></td><td>Keeps the results of reads that are not waited for until the frame they belong to has ended.</td></tr>
 <tr><td><code>PassDepthMeasurer</code></td><td>Decides which passes are measured, measures the depths that an adapter reads for them and gathers the results by frame (with the two measurers and the ledger).</td></tr>
 <tr><td><code>GLDepthSampler</code></td><td>OpenGL (<code>libs/stereo/OpenGL</code>). Holds the small copy of a depth buffer that is measured, and makes and reads it.</td></tr>
-<tr><td><code>D3D9DepthSampler</code></td><td>Direct3D 9 (<code>libs/stereo/D3D9</code>). The same for a depth buffer that is a texture. The state of the device is the same afterwards.</td></tr>
+<tr><td><code>D3D9DepthSampler</code></td><td>Direct3D 9 (<code>libs/stereo/D3D9</code>). The same for a depth buffer that is a texture. Only reading the copy waits for the graphics card. The state of the device is the same afterwards.</td></tr>
 <tr><td><code>D3D9ReadableDepthBinder</code></td><td>Direct3D 9. Binds a texture in place of the depth buffer of a program, which cannot be read.</td></tr>
 <tr><td><code>GLRenderTargetOperations</code></td><td>OpenGL. Makes, copies between, reads and releases render targets, with the functions that the caller gives.</td></tr>
-<tr><td>The vertex shaders that a recipe changes</td><td><code>D3D9EditedShaderTable</code></td><td>Direct3D 9 (<code>libs/stereo/D3D9</code>). Knows the shaders of a program and what the recipe says about them: makes the changed code, and says whether a draw with two shaders is shifted. It calls no device, and leaves it to its user which draws belong to the scene.</td></tr>
+<tr><td>The vertex shaders that a recipe changes</td><td><code>D3D9EditedShaderTable</code></td><td>Direct3D 9 (<code>libs/stereo/D3D9</code>). Knows the shaders of a program and what the recipe says about them: makes the changed code, and says whether a draw with two shaders is shifted, and where a vertex shader has its matrix. It calls no device, and leaves it to its user which draws belong to the scene.</td></tr>
 <tr><td>The shift of a draw</td><td><code>D3D9DrawShiftBinder</code></td><td>Direct3D 9. Before a draw, asks the device for its shaders and the table for what they do, and gives the device the shift of the eye, or none.</td></tr>
 <tr><td>The shift that edited shaders read</td><td><code>D3D9EyeShiftConstantWriter</code></td><td>Direct3D 9 (<code>libs/stereo/D3D9</code>). Writes an <code>EyeShift</code> (a and b) to the vertex shader constant that the recipe names, with the function that the caller gives, and only when it changes. <code>D3D9DrawShiftBinder</code> uses it.</td></tr>
 <tr><td>Calls of a <code>glBegin</code> to <code>glEnd</code> block</td><td><code>GLRecordedCallPlayer</code></td><td>OpenGL (<code>libs/stereo/OpenGL</code>). Says which calls of a block can be kept as numbers, and makes the kept calls again with the functions that the caller gives. The live converter and the replay use it.</td></tr>
@@ -463,14 +463,15 @@
 <tr><th>Group</th><th>Class</th><th>What it does</th></tr>
 <tr><td rowspan="3">Core</td><td><code>LiveStereoConverter</code></td><td>Orders the work of each call: follows the calls as the analysis of a dump does, asks the recipe what each draw is, and passes the frames on to the viewer.</td></tr>
 <tr><td><code>LiveCallAnalyzer</code></td><td>Gives the analysis the calls as a dump would.</td></tr>
-<tr><td><code>ILiveDrawAnalyzer</code></td><td>What a renderer asks about a draw, without knowing how the answer is found. The recipe names the implementation (<code>live_analysis</code>). Only the Direct3D 9 adapter uses it.</td></tr>
+<tr><td><code>ILiveDrawAnalyzer</code></td><td>What a renderer asks about the draws, their camera and the scene, without knowing how the answer is found. The recipe names the implementation (<code>live_analysis</code>). Only the Direct3D 9 adapter uses it.</td></tr>
 <tr><td rowspan="4">Direct3D 8 adapter (<code>D3D8/</code>)</td><td><code>D3D8EyeRenderer</code></td><td>Renders the second eye; also makes the draws of vertices in pixels that the call carries for both eyes.</td></tr>
 <tr><td><code>D3D8ResolutionScaler</code></td><td>Scales the resolution.</td></tr>
 <tr><td><code>D3D8WindowedMode</code></td><td>Forces windowed mode and makes the window invisible.</td></tr>
 <tr><td><code>D3D8HostMemoryExporter</code></td><td>Exports the frame into the channel's memory: copies the frame to the channel and the right eye of it on two <code>JobThread</code>s.</td></tr>
-<tr><td rowspan="5">Direct3D 9 adapter (<code>D3D9/</code>)</td><td><code>D3D9EyeRenderer</code></td><td>Draws both eyes side by side into one surface: makes each draw, clear and copy of the picture once for each eye. Ends the application on what it cannot follow.</td></tr>
+<tr><td rowspan="6">Direct3D 9 adapter (<code>D3D9/</code>)</td><td><code>D3D9EyeRenderer</code></td><td>Draws both eyes side by side into one surface: makes each draw, clear and copy of the picture once for each eye. Ends the application on what it cannot follow.</td></tr>
 <tr><td><code>D3D9SideBySideTarget</code></td><td>The surface that stands in for the back buffer, twice as wide, and the depth buffers that go with it, which can be read.</td></tr>
 <tr><td><code>D3D9TextureTwinTable</code></td><td>The right eye's copies of the textures that the picture is copied to.</td></tr>
+<tr><td><code>D3D9SceneDepthReader</code></td><td>Measures how deep the scene of each frame is, without waiting for the graphics card (with <code>PassDepthMeasurer</code> and <code>D3D9DepthSampler</code>).</td></tr>
 <tr><td><code>D3D9ShaderDrawAnalyzer</code></td><td>An <code>ILiveDrawAnalyzer</code> for recipes whose shader edits say all there is to say about the draws.</td></tr>
 <tr><td><code>D3D9DriverFunctions</code></td><td>The methods of the device, past the hooks.</td></tr>
 <tr><td rowspan="4">Direct3D 7 adapter (<code>D3D7/</code>)</td><td><code>D3D7EyeRenderer</code></td><td>Renders the right eye, and the draws of vertices in picture space, which the core's plan moves for each eye.</td></tr>

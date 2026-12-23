@@ -30,17 +30,16 @@ namespace Stereo
             D3D9DepthSampler           (const D3D9DepthSampler&) = delete;
             D3D9DepthSampler& operator=(const D3D9DepthSampler&) = delete;
 
-            /* Reads the copy made by sample(): 0 at the near plane, 1 at the far one, row by row. Waits for the graphics card. Returns false, with the reason in the error,
-             * if the device refuses.
+            /* Reads the copy made by sample(): 0 at the near plane, 1 at the far one, row by row. Waits for the graphics card if it has not made the copy yet. Returns false, with the
+             * reason in the error, if the device refuses.
              */
-            bool read(Interception::Hooks::D3D9::IDirect3DDevice9* in_device_ptr,
-                      std::vector<float>*                          out_depth_f32_vec_ptr,
-                      std::string*                                 out_error_ptr);
+            bool read(std::vector<float>* out_depth_f32_vec_ptr,
+                      std::string*        out_error_ptr);
 
             void release();
 
-            /* Copies the picture, a part of the depth texture, to the small copy, which gets the size of DepthRangeMeasurer::get_sample_rect(). The state of the device is
-             * the same afterwards. Returns false, with the reason in the error, if the device refuses.
+            /* Copies the picture, a part of the depth texture, to the small copy, which gets the size of DepthRangeMeasurer::get_sample_rect(), and starts to bring it to
+             * the memory of the processor, without waiting. The state of the device is the same afterwards. Returns false, with the reason in the error, if the device refuses.
              */
             bool sample(Interception::Hooks::D3D9::IDirect3DDevice9*  in_device_ptr,
                         Interception::Hooks::D3D9::IDirect3DTexture9* in_depth_texture_ptr,

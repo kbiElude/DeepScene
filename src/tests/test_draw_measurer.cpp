@@ -10,6 +10,7 @@
 #include <math.h>
 #include <memory>
 #include <string.h>
+#include <vector>
 
 namespace
 {
@@ -268,4 +269,73 @@ TEST_F(DrawMeasurerTest, WithoutAMatrixThereIsNoDepth)
         EXPECT_FALSE(matrices.is_orthographic);
         EXPECT_FALSE(matrices.is_perspective);
     }
+}
+
+TEST_F(DrawMeasurerTest, TheProjectionIsFoundInTheConstantsOfAShader)
+{
+    constexpr float FAR_PLANE  = 100.0f;
+    constexpr float NEAR_PLANE = 0.5f;
+    constexpr float SCALE_X    = 1.25f;
+    constexpr float SCALE_Z    = FAR_PLANE / (FAR_PLANE - NEAR_PLANE);
+    constexpr float SHIFT_Z    = -NEAR_PLANE * SCALE_Z;
+    constexpr float Z_OF_VIEW  = 3.0f;
+
+    /* The camera is moved along z: each constant makes one coordinate of clip space. */
+    const Matrix constant_f32vec = {SCALE_X, 0.0f, 0.0f,    0.0f,
+                                    0.0f,    1.0f, 0.0f,    0.0f,
+                                    0.0f,    0.0f, SCALE_Z, SCALE_Z * Z_OF_VIEW + SHIFT_Z,
+                                    0.0f,    0.0f, 1.0f,    Z_OF_VIEW};
+    const auto   position_f32mat = Analysis::APIDumpAnalysis::DrawMeasurer::make_position_matrix(Analysis::APIDumpAnalysis::ShaderMatrixLayout::ROWS,
+                                                                                                 constant_f32vec.data() );
+
+    /* The translation is in the last row. */
+    EXPECT_EQ(position_f32mat.at(15),
+              Z_OF_VIEW);
+
+    Analysis::APIDumpAnalysis::DrawProjection projection;
+
+    projection.call_index = 7;
+
+    ASSERT_TRUE(Analysis::APIDumpAnalysis::DrawMeasurer::find_projection(position_f32mat,
+                                                                        &projection) );
+    EXPECT_EQ  (projection.call_index,
+                7u);
+    EXPECT_NEAR(projection.x_scale,
+                SCALE_X,
+                1.0e-5f);
+    EXPECT_NEAR(projection.z_scale,
+                SCALE_Z,
+                1.0e-5f);
+    EXPECT_NEAR(projection.z_shift,
+                SHIFT_Z,
+                1.0e-5f);
+
+    /* w is the same everywhere: no camera. */
+    const Matrix flat_f32mat = {1.0f, 0.0f, 0.0f, 0.0f,
+                                0.0f, 1.0f, 0.0f, 0.0f,
+                                0.0f, 0.0f, 1.0f, 0.0f,
+                                0.0f, 0.0f, 0.0f, 1.0f};
+
+    EXPECT_FALSE(Analysis::APIDumpAnalysis::DrawMeasurer::find_projection(flat_f32mat,
+                                                                         &projection) );
+}
+
+TEST_F(DrawMeasurerTest, AScaledModelDoesNotChangeTheScaleOfTheCamera)
+{
+    std::vector<Analysis::APIDumpAnalysis::DrawProjection> projection_vec;
+
+    EXPECT_EQ(Analysis::APIDumpAnalysis::DrawMeasurer::get_median_x_scale(projection_vec),
+              0.0f);
+
+    for (const float& x_scale : {1.5f, 9.0f, 1.5f, 0.1f, 1.5f})
+    {
+        Analysis::APIDumpAnalysis::DrawProjection projection;
+
+        projection.x_scale = x_scale;
+
+        projection_vec.push_back(projection);
+    }
+
+    EXPECT_EQ(Analysis::APIDumpAnalysis::DrawMeasurer::get_median_x_scale(projection_vec),
+              1.5f);
 }

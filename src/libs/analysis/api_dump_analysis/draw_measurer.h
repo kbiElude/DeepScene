@@ -14,6 +14,7 @@
 #include <array>
 #include <map>
 #include <set>
+#include <vector>
 
 namespace Analysis
 {
@@ -27,10 +28,23 @@ namespace Analysis
                                            const ConstantStateMap& in_constant_state_map,
                                            DrawMatrices*           out_matrices_ptr);
 
+            /* Finds the perspective projection in a matrix that takes a position to clip space (see DrawDescription::position_f32mat). The index of the call is left alone. Returns false
+             * if the matrix has none.
+             */
+            static bool find_projection(const std::array<float, 16>& in_position_f32mat,
+                                        DrawProjection*              out_projection_ptr);
+
+            /* The x scale of the camera of a frame: the median over the projections of its draws, because the one of a draw can have the scale of its model in it. 0 if there are none. */
+            static float get_median_x_scale(const std::vector<DrawProjection>& in_projection_vec);
+
             /* Returns true if the projection divides by the depth: w comes from z (1 or -1, depending on handedness) and has no translation.
              * An orthographic projection and the identity do not qualify.
              */
             static bool is_perspective_projection(const std::array<float, 16>& in_projection_f32mat);
+
+            /* The matrix that takes a position to clip space (see DrawDescription::position_f32mat), from the shader constants that hold it. */
+            static std::array<float, 16> make_position_matrix(const ShaderMatrixLayout& in_layout,
+                                                              const float*              in_constants_ptr);
 
             /* Counts the draw at the depth of its object origin, as seen by the camera of the pass. */
             static void record_draw_depth(const DrawDescription&  in_draw,

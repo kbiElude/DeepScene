@@ -27,6 +27,7 @@ namespace Stereo
             Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_GETDEPTHSTENCILSURFACE      get_depth_stencil_surface_func_ptr      = nullptr;
             Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_GETRENDERTARGETDATA         get_render_target_data_func_ptr         = nullptr;
             Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_GETSCISSORRECT              get_scissor_rect_func_ptr               = nullptr;
+            Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_GETVERTEXSHADERCONSTANTF    get_vertex_shader_constants_func_ptr    = nullptr;
             Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_GETVIEWPORT                 get_viewport_func_ptr                   = nullptr;
             Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_SETDEPTHSTENCILSURFACE      set_depth_stencil_surface_func_ptr      = nullptr;
             Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_SETRENDERTARGET             set_render_target_func_ptr              = nullptr;

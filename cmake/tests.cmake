@@ -21,6 +21,7 @@ if (DEMOVRPLAYER_BUILD_TESTS)
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D7/d3d7_windowed_mode.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D9/d3d9_driver_functions.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D9/d3d9_eye_renderer.cpp"
+                                     "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D9/d3d9_scene_depth_reader.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D9/d3d9_shader_draw_analyzer.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D9/d3d9_side_by_side_target.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D9/d3d9_texture_twin_table.cpp"

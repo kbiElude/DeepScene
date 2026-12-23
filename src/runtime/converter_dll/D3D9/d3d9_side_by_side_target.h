@@ -38,6 +38,11 @@ namespace Stereo
                         Interception::Hooks::D3D9::IDirect3DDevice9* in_device_ptr,
                         std::string*                                 out_error_ptr);
 
+            /* The texture of the stand-in for a depth buffer of the application, and its size. The caller must not release it. nullptr if there is no stand-in. */
+            Interception::Hooks::D3D9::IDirect3DTexture9* find_depth_texture_ptr(Interception::Hooks::D3D9::IDirect3DSurface9* in_depth_surface_ptr,
+                                                                                 uint32_t*                                     out_width_ptr,
+                                                                                 uint32_t*                                     out_height_ptr) const;
+
             Interception::Hooks::D3D9::IDirect3DSurface9* get_color_surface_ptr() const;
             uint32_t                                      get_eye_height       () const;
             uint32_t                                      get_eye_width        () const;
@@ -60,9 +65,11 @@ namespace Stereo
             /* The stand-in for one depth buffer. */
             struct DepthTwin
             {
+                uint32_t                                      height       = 0;
                 Interception::Hooks::D3D9::IDirect3DSurface9* original_ptr = nullptr; /* of the application; held, so that no other surface gets its address */
                 Interception::Hooks::D3D9::IDirect3DSurface9* surface_ptr  = nullptr; /* of the texture                                                     */
                 Interception::Hooks::D3D9::IDirect3DTexture9* texture_ptr  = nullptr;
+                uint32_t                                      width        = 0;
             };
 
             Interception::Hooks::D3D9::IDirect3DSurface9* m_back_buffer_ptr;   /* not held: the device keeps it until it is reset */

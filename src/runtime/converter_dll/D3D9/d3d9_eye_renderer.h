@@ -6,6 +6,7 @@
 #define STEREO_CONVERTERDLL_D3D9_EYE_RENDERER_H
 
 #include "D3D9/d3d9_driver_functions.h"
+#include "D3D9/d3d9_scene_depth_reader.h"
 #include "D3D9/d3d9_side_by_side_target.h"
 #include "D3D9/d3d9_texture_twin_table.h"
 #include "analysis/recipe/types.h"
@@ -15,6 +16,7 @@
 #include "interception/hooks/D3D9/types.h"
 #include "stereo/D3D9/d3d9_draw_shift_binder.h"
 #include "stereo/D3D9/d3d9_edited_shader_table.h"
+#include <array>
 #include <functional>
 #include <memory>
 #include <stdint.h>
@@ -38,6 +40,15 @@ namespace Stereo
             /* Ends the application, and says why. */
             typedef std::function<void(const std::string& in_message)> FailFunc;
 
+            /* What there is to know about the last frame, for placing the eyes (see set_eye_placement()). */
+            struct FrameReport
+            {
+                Stereo::Core::DepthRange depth_range;
+                bool                     has_depth          = false;
+                float                    projection_x_scale = 0.0f;  /* of the camera that the depth was measured with */
+                uint64_t                 scene_key          = 0;     /* see ILiveDrawAnalyzer::get_scene_key()         */
+            };
+
             struct Statistics
             {
                 uint64_t n_failed_draws = 0; /* that the device refused                       */
@@ -48,6 +59,9 @@ namespace Stereo
 
             D3D9EyeRenderer(const Analysis::Recipe::Recipe& in_recipe,
                             const FailFunc&                 in_fail_func);
+
+            /* The frames that the depth of a report lags behind its scene. */
+            static uint32_t get_depth_lag();
 
             Statistics get_statistics() const;
 
@@ -72,6 +86,15 @@ namespace Stereo
                            uint32_t*             out_height_ptr,
                            std::vector<uint8_t>* out_pixel_u8_vec_ptr) const;
 
+            /* Places the eyes for the frame that begins: how far they are apart, and at which distance they converge, in the units of the application. To be called between two frames, because
+             * all draws of a frame must be shifted alike: many of them have to meet the depth of an earlier one exactly.
+             */
+            void set_eye_placement(const float& in_eye_separation,
+                                   const float& in_convergence_distance);
+
+            /* The report about the frame that ended last. To be called once for each frame, after on_pre() was given the call that presents it. */
+            FrameReport take_frame_report();
+
         private:
             /* What the application has set, in the pixels of its own back buffer. */
             struct ApplicationState
@@ -79,6 +102,14 @@ namespace Stereo
                 Interception::Hooks::D3D9::IDirect3DSurface9* depth_surface_ptr = nullptr;
                 RECT                                          scissor_rect      = {};
                 Interception::Hooks::D3D9::D3DVIEWPORT9       viewport          = {};
+            };
+
+            /* The cameras of the frames, as their draws have them. */
+            struct CameraState
+            {
+                std::vector<Analysis::APIDumpAnalysis::DrawProjection> draw_projection_vec;         /* of the frame being made               */
+                float                                                  last_x_scale        = 0.0f; /* of the frame that ended last; 0: none */
+                float                                                  second_last_x_scale = 0.0f; /* of the frame before that              */
             };
 
             /* Gives the device the depth buffer that goes with its render target. */
@@ -97,6 +128,12 @@ namespace Stereo
             void draw         (const APIInterceptor::APIFunction&         in_function,
                                const APIInterceptor::APIFunctionArgument* in_arguments_ptr);
 
+            /* The application presents its frame. */
+            void end_frame();
+
+            /* The depth buffer of the application is about to be cleared or replaced, or the frame ends. */
+            void end_pass();
+
             /* The part of the picture, as one eye has it, in the surface of both eyes. */
             RECT get_eye_rect(const RECT&                  in_rect,
                               const Analysis::Recipe::Eye& in_eye) const;
@@ -107,6 +144,9 @@ namespace Stereo
 
             /* The device is new, or was reset. */
             void on_device_ready(Interception::Hooks::D3D9::IDirect3DDevice9* in_device_ptr);
+
+            /* Finds out the camera of the draw that is about to be made. */
+            void read_camera(const Analysis::Recipe::DrawClass& in_draw_class);
 
             /* Asks the device for the viewport and the scissor rectangle that the application has set. */
             void read_application_rects();
@@ -133,12 +173,15 @@ namespace Stereo
             std::unique_ptr<ILiveDrawAnalyzer>           m_analyzer_ptr;    /* made with the device */
             ApplicationState                             m_application_state;
             Analysis::Recipe::Eye                        m_bound_eye;       /* whose viewport the device has */
+            CameraState                                  m_camera_state;
             Interception::Hooks::D3D9::IDirect3DDevice9* m_device_ptr;
+            std::array<Core::EyeShift, 2>                m_eye_shift_array; /* of the left and of the right eye, for the frame being made */
             FailFunc                                     m_fail_func;
             D3D9DriverFunctions                          m_functions;
             bool                                         m_is_picture_bound; /* the render target of the application is its back buffer */
             uint32_t                                     m_n_frame;
             const Analysis::Recipe::Recipe               m_recipe;
+            D3D9SceneDepthReader                         m_scene_depth_reader;
             Stereo::D3D9::D3D9EditedShaderTable          m_shader_table;
             D3D9SideBySideTarget                         m_side_by_side_target;
             Statistics                                   m_statistics;

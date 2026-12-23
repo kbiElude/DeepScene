@@ -5,6 +5,7 @@
 #ifndef STEREO_CONVERTERDLL_I_LIVE_DRAW_ANALYZER_H
 #define STEREO_CONVERTERDLL_I_LIVE_DRAW_ANALYZER_H
 
+#include "analysis/api_dump_analysis/types.h"
 #include "analysis/recipe/types.h"
 #include "common/api_function_argument.h"
 #include "common/types.h"
@@ -29,6 +30,12 @@ namespace Stereo
             /* What the recipe makes of the draw that the application is about to make. Returns false, with the reason in the error, if that cannot be said. */
             virtual bool classify_draw(Analysis::Recipe::DrawClass* out_draw_class_ptr,
                                        std::string*                 out_error_ptr) = 0;
+
+            /* The perspective projection of the draw that the application is about to make. The index of the call is not set. Returns false if the draw has none, or none that is known. */
+            virtual bool find_projection(Analysis::APIDumpAnalysis::DrawProjection* out_projection_ptr) = 0;
+
+            /* The scene of the frame that ended last, by the key that the recipe has for it. 0 if the analyzer does not tell scenes apart. */
+            virtual uint64_t get_scene_key() const = 0;
 
             /* Whether the analyzer is to be given the calls of the function. A function that nobody follows costs the application nothing. */
             virtual bool is_followed(const APIInterceptor::APIFunction& in_function) const = 0;

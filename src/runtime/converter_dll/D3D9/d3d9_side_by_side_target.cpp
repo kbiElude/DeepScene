@@ -109,6 +109,23 @@ end:
     return result;
 }
 
+Interception::Hooks::D3D9::IDirect3DTexture9* Stereo::ConverterDLL::D3D9SideBySideTarget::find_depth_texture_ptr(Interception::Hooks::D3D9::IDirect3DSurface9* in_depth_surface_ptr,
+                                                                                                                 uint32_t*                                     out_width_ptr,
+                                                                                                                 uint32_t*                                     out_height_ptr) const
+{
+    Interception::Hooks::D3D9::IDirect3DTexture9* result_ptr    = nullptr;
+    const auto                                    twin_iterator = m_depth_twin_map.find(in_depth_surface_ptr);
+
+    if (twin_iterator != m_depth_twin_map.end() )
+    {
+        *out_height_ptr = twin_iterator->second.height;
+        *out_width_ptr  = twin_iterator->second.width;
+        result_ptr      = twin_iterator->second.texture_ptr;
+    }
+
+    return result_ptr;
+}
+
 Interception::Hooks::D3D9::IDirect3DSurface9* Stereo::ConverterDLL::D3D9SideBySideTarget::get_color_surface_ptr() const
 {
     return m_color_surface_ptr;
@@ -141,7 +158,9 @@ Interception::Hooks::D3D9::IDirect3DSurface9* Stereo::ConverterDLL::D3D9SideBySi
                                                                                &twin.texture_ptr,
                                                                                 out_error_ptr) )
         {
+            twin.height       = eye_height;
             twin.original_ptr = in_depth_surface_ptr;
+            twin.width        = width;
 
             APIInterceptor::add_object_reference(in_depth_surface_ptr);
         }

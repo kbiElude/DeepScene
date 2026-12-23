@@ -64,6 +64,15 @@ namespace Stereo
             /* A debugging aid: whether the eye images of the frame that ends are to be written to a file, and to which one (see LiveState::dump_every). */
             bool find_dump_path(std::string* out_path_ptr) const;
 
+            /* Moves the eyes at the end of a frame of the scene (see RecipeStereoPlanner::on_frame_ended()), by the time that the frame took. Returns true if they follow the depth that was
+             * measured.
+             */
+            bool follow_frame(const uint64_t&                 in_scene_key,
+                              const bool&                     in_has_depth,
+                              const Stereo::Core::DepthRange& in_depth_range,
+                              const float&                    in_projection_scale,
+                              const uint32_t&                 in_depth_lag);
+
             /* The lock of the converter, for a call that the application made. A GetDC gets it only if it is free (see owns_lock()); every other
              * call waits for it.
              */
@@ -78,6 +87,9 @@ namespace Stereo
             void on_d3d7_frame_ending(const APIInterceptor::APIFunction&         in_api_func,
                                       const APIInterceptor::APIFunctionArgument* in_arguments_ptr,
                                       std::vector<std::string>*                  out_log_line_vec_ptr);
+
+            /* Called when a Direct3D 9 application has presented a frame: places the eyes for the next one. */
+            void on_d3d9_frame_ended();
 
             /* The parts of the callbacks for the calls to Direct3D 9, which only its renderer follows. */
             void on_d3d9_post(const APIInterceptor::APIFunction&         in_api_func,
@@ -200,6 +212,7 @@ namespace Stereo
                 uint64_t                                  n_affected_draws   = 0;
                 uint64_t                                  n_frames           = 0;
                 uint64_t                                  n_kept_matrices    = 0;
+                uint64_t                                  n_measured_frames  = 0; /* whose measured depth the eyes followed */
                 uint64_t                                  n_mixed_class_calls = 0; /* calls of display lists whose draws have different classes
  */
                 uint64_t                                  n_skipped_draws    = 0;

@@ -154,6 +154,24 @@ bool Stereo::D3D9::D3D9EditedShaderTable::edit_vertex_shader(const std::vector<u
     return result;
 }
 
+const Analysis::APIDumpAnalysis::ShaderPositionMatrix* Stereo::D3D9::D3D9EditedShaderTable::find_position_matrix_ptr(const void* in_vertex_shader_ptr) const
+{
+    const Analysis::APIDumpAnalysis::ShaderPositionMatrix* result_ptr      = nullptr;
+    const auto                                             shader_iterator = m_vertex_shader_map.find(in_vertex_shader_ptr);
+
+    if (shader_iterator != m_vertex_shader_map.end() )
+    {
+        const auto matrix_iterator = m_edit_set.position_matrix_map.find(shader_iterator->second.code_hash);
+
+        if (matrix_iterator != m_edit_set.position_matrix_map.end() )
+        {
+            result_ptr = &matrix_iterator->second;
+        }
+    }
+
+    return result_ptr;
+}
+
 std::string Stereo::D3D9::D3D9EditedShaderTable::get_hash_text(const uint64_t& in_hash)
 {
     char text[sizeof("0x0123456789abcdef")];

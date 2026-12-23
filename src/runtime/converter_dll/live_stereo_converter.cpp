@@ -583,6 +583,45 @@ bool Stereo::ConverterDLL::LiveStereoConverter::find_dump_path(std::string* out_
     return result;
 }
 
+bool Stereo::ConverterDLL::LiveStereoConverter::follow_frame(const uint64_t&                 in_scene_key,
+                                                             const bool&                     in_has_depth,
+                                                             const Stereo::Core::DepthRange& in_depth_range,
+                                                             const float&                    in_projection_scale,
+                                                             const uint32_t&                 in_depth_lag)
+{
+    LARGE_INTEGER frame_qpc;
+    LARGE_INTEGER frequency;
+
+    /* The eyes follow a scene over time, not over a number of frames, so the core needs the time that this frame took after the previous one. */
+    ::QueryPerformanceCounter  (&frame_qpc);
+    ::QueryPerformanceFrequency(&frequency);
+
+    if (m_live_state.last_frame_qpc != 0)
+    {
+        const double frame_seconds = static_cast<double>(frame_qpc.QuadPart - m_live_state.last_frame_qpc) / static_cast<double>(frequency.QuadPart);
+
+        m_live_state.core_ptr->set_frame_interval_seconds(static_cast<float>(frame_seconds) );
+    }
+
+    m_live_state.last_frame_qpc = frame_qpc.QuadPart;
+
+    const bool result = m_live_state.core_ptr->on_frame_ended(in_scene_key,
+                                                              in_has_depth,
+                                                              in_depth_range,
+                                                              in_projection_scale,
+                                                              in_depth_lag);
+
+    if (result)
+    {
+        m_live_state.last_depth_range      = in_depth_range;
+        m_live_state.last_projection_scale = in_projection_scale;
+
+        m_live_state.n_measured_frames++;
+    }
+
+    return result;
+}
+
 std::unique_lock<Utils::Parallel::SrwMutex> Stereo::ConverterDLL::LiveStereoConverter::lock_state_for_call(const APIInterceptor::APIFunction& in_api_func)
 {
     std::unique_lock<Utils::Parallel::SrwMutex> result;
@@ -669,17 +708,24 @@ std::string Stereo::ConverterDLL::LiveStereoConverter::make_statistics_line() co
 
     if (m_live_state.d3d9_renderer_ptr != nullptr)
     {
-        const auto d3d9_stats = m_live_state.d3d9_renderer_ptr->get_statistics();
+        const float convergence_distance = m_live_state.core_ptr->get_effective_convergence_distance();
+        const auto  d3d9_stats           = m_live_state.d3d9_renderer_ptr->get_statistics();
+        const float eye_separation       = m_live_state.core_ptr->get_effective_eye_separation();
 
-        d3d9_text = ", Direct3D 9: "                        +
-                    std::to_string(d3d9_stats.n_scene_draws)  +
-                    " draws made for each eye, "              +
-                    std::to_string(d3d9_stats.n_single_draws) +
-                    " made once, "                            +
-                    std::to_string(d3d9_stats.n_failed_draws) +
-                    " refused by the device, "                +
-                    std::to_string(d3d9_stats.n_twins)        +
-                    " twin textures";
+        d3d9_text = ", Direct3D 9: "                               +
+                    std::to_string(d3d9_stats.n_scene_draws)       +
+                    " draws made for each eye, "                   +
+                    std::to_string(d3d9_stats.n_single_draws)      +
+                    " made once, "                                 +
+                    std::to_string(d3d9_stats.n_failed_draws)      +
+                    " refused by the device, "                     +
+                    std::to_string(d3d9_stats.n_twins)             +
+                    " twin textures, the depth measured in "       +
+                    std::to_string(m_live_state.n_measured_frames) +
+                    " frames, the eyes now "                       +
+                    std::to_string(eye_separation)                 +
+                    " apart and converged at "                     +
+                    std::to_string(convergence_distance);
     }
 
     return "After "                                                       +
@@ -735,6 +781,24 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_d3d7_frame_ending(const APIIn
     }
 
     count_frame(out_log_line_vec_ptr);
+}
+
+void Stereo::ConverterDLL::LiveStereoConverter::on_d3d9_frame_ended()
+{
+    const uint32_t depth_lag = D3D9EyeRenderer::get_depth_lag();
+    const auto     report    = m_live_state.d3d9_renderer_ptr->take_frame_report();
+
+    follow_frame(report.scene_key,
+                 report.has_depth,
+                 report.depth_range,
+                 report.projection_x_scale,
+                 depth_lag);
+
+    const float convergence_distance = m_live_state.core_ptr->get_effective_convergence_distance();
+    const float eye_separation       = m_live_state.core_ptr->get_effective_eye_separation      ();
+
+    m_live_state.d3d9_renderer_ptr->set_eye_placement(eye_separation,
+                                                      convergence_distance);
 }
 
 void Stereo::ConverterDLL::LiveStereoConverter::on_d3d9_post(const APIInterceptor::APIFunction&         in_api_func,
@@ -796,6 +860,11 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_d3d9_pre(const APIInterceptor
         *out_should_pass_through_ptr = m_live_state.d3d9_renderer_ptr->on_pre(in_api_func,
                                                                               in_n_arguments,
                                                                               in_arguments_ptr);
+
+        if (in_api_func == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_PRESENT)
+        {
+            on_d3d9_frame_ended();
+        }
     }
 
     for (const auto& log_line : log_line_vec)
@@ -925,22 +994,6 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_post_callback(APIInterceptor:
         /* The draws of the frame that just ended identify the scene (the shape key). The draws that follow are converged for that scene. */
         if (this_ptr->m_live_state.call_analyzer.take_completed_frame_shape_key(&shape_key) )
         {
-            /* The eyes follow a scene over time, not over a number of frames, so the core needs the time that this frame took after the previous one. */
-            LARGE_INTEGER frame_qpc;
-            LARGE_INTEGER frequency;
-
-            ::QueryPerformanceCounter  (&frame_qpc);
-            ::QueryPerformanceFrequency(&frequency);
-
-            if (this_ptr->m_live_state.last_frame_qpc != 0)
-            {
-                const double frame_seconds = static_cast<double>(frame_qpc.QuadPart - this_ptr->m_live_state.last_frame_qpc) / static_cast<double>(frequency.QuadPart);
-
-                this_ptr->m_live_state.core_ptr->set_frame_interval_seconds(static_cast<float>(frame_seconds) );
-            }
-
-            this_ptr->m_live_state.last_frame_qpc = frame_qpc.QuadPart;
-
             /* The depth of the frame as the application drew it, if the recipe has depth measured (see Comfort::measures_depth). Otherwise the core uses the depth baked for this kind of frame. */
             Stereo::Core::DepthRange depth_range;
             float                    projection_scale = 0.0f;
@@ -952,17 +1005,11 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_post_callback(APIInterceptor:
             const bool     has_depth = this_ptr->m_live_state.gl_renderer_ptr->take_frame_depth(&depth_range,
                                                                                                 &projection_scale);
 
-            const bool is_measured = this_ptr->m_live_state.core_ptr->on_frame_ended(shape_key,
-                                                                                     has_depth,
-                                                                                     depth_range,
-                                                                                     projection_scale,
-                                                                                     depth_lag);
-
-            if (is_measured)
-            {
-                this_ptr->m_live_state.last_depth_range      = depth_range;
-                this_ptr->m_live_state.last_projection_scale = projection_scale;
-            }
+            const bool is_measured = this_ptr->follow_frame(shape_key,
+                                                            has_depth,
+                                                            depth_range,
+                                                            projection_scale,
+                                                            depth_lag);
 
             /* A debugging aid for tuning a recipe: it writes a frame of each scene to a file, together with the key that the recipe knows the scene by. The frame
              * is taken only after the run of frames of the scene has lasted long enough for the eyes to settle. The eyes follow a scene over a fraction of a second,

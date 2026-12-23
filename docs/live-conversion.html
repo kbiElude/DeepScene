@@ -89,7 +89,7 @@
 <tr><th>API</th><th>Folder</th><th>Classes</th></tr>
 <tr><td>Direct3D 8</td><td><code>runtime/converter_dll/D3D8</code></td><td><code>D3D8EyeRenderer</code>, <code>D3D8ResolutionScaler</code>, <code>D3D8WindowedMode</code>, <code>D3D8HostMemoryExporter</code></td></tr>
 <tr><td>Direct3D 7</td><td><code>runtime/converter_dll/D3D7</code></td><td><code>D3D7EyeRenderer</code>, <code>D3D7SurfaceTwins</code>, <code>D3D7WindowedMode</code>, <code>D3D7HostMemoryExporter</code></td></tr>
-<tr><td>Direct3D 9</td><td><code>runtime/converter_dll/D3D9</code></td><td><code>D3D9EyeRenderer</code>, <code>D3D9SideBySideTarget</code>, <code>D3D9TextureTwinTable</code>, <code>D3D9ShaderDrawAnalyzer</code>, <code>D3D9DriverFunctions</code></td></tr>
+<tr><td>Direct3D 9</td><td><code>runtime/converter_dll/D3D9</code></td><td><code>D3D9EyeRenderer</code>, <code>D3D9SideBySideTarget</code>, <code>D3D9TextureTwinTable</code>, <code>D3D9SceneDepthReader</code>, <code>D3D9ShaderDrawAnalyzer</code>, <code>D3D9DriverFunctions</code></td></tr>
 <tr><td>OpenGL</td><td><code>runtime/converter_dll/OpenGL</code></td><td><code>GLEyeRenderer</code>, <code>GLEyeTargets</code>, <code>GLFrameReader</code>, <code>GLResolutionScaler</code>, <code>GLFrameExporter</code>, <code>GLSharedImageWriter</code>, <code>GLDriverFunctions</code>, <code>GLExtensionFunctions</code></td></tr>
 </table>
 
@@ -109,6 +109,7 @@
   <li>uses a shader that the recipe does not know, or writes the constant of the shift;</li>
   <li>has a multisampled back buffer, more than one render target at a time, an additional swap chain or a second device;</li>
   <li>uses state blocks or patches, or draws vertices that the call carries;</li>
+  <li>draws its scene without a depth buffer;</li>
   <li>asks for its render target or depth buffer, draws into a copy of its picture, or writes to the picture or a copy of it from memory.</li>
 </ul></td></tr>
 <tr><td>OpenGL</td><td><ul class="tight" style="margin:0">
@@ -417,21 +418,36 @@
 <table>
 <tr><th>What the program does</th><th>What the converter does</th></tr>
 <tr><td>Makes or resets the device</td><td>Makes the surface for both eyes, twice as wide as the back buffer (<code>D3D9SideBySideTarget</code>). A depth buffer gets a stand-in of the same width, a texture, so that it can be read.</td></tr>
-<tr><td>Draws to the back buffer</td><td>Makes the draw twice, in the viewport of each eye. The next draw starts with the eye that the last one ended with, so the viewport changes once for a draw.</td></tr>
-<tr><td>Draws to another target</td><td>Makes the draw once.</td></tr>
+<tr><td>Draws to the back buffer</td><td>Makes the draw twice, in the viewport of each eye and with the shift of that eye. The next draw starts with the eye that the last one ended with, so the viewport changes once for a draw.</td></tr>
+<tr><td>Draws to another target</td><td>Makes the draw once, without a shift.</td></tr>
 <tr><td>Clears or fills the picture</td><td>Does it in both halves.</td></tr>
 <tr><td>Copies the picture to a texture</td><td>Copies the half of each eye. The right eye's goes to a twin of the texture (<code>D3D9TextureTwinTable</code>), which the right eye samples from in place of it.</td></tr>
-<tr><td>Presents</td><td>Copies the left eye to the back buffer, for the window of the program. The images are not passed on to the frame channel; the switches <code>APISTEREO_DUMP_*</code> write them to files. Both eyes have the same view.</td></tr>
+<tr><td>Presents</td><td>Copies the left eye to the back buffer, for the window of the program. The images are not passed on to the frame channel; the switches <code>APISTEREO_DUMP_*</code> write them to files. Then it places the eyes for the next frame.</td></tr>
 </table>
 
 <h3>What a draw is</h3>
-<p>The renderer asks an <code>ILiveDrawAnalyzer</code> what a draw is, and does not know how the answer is found. The recipe names the analysis (<code>live_analysis</code>), so a program that is harder to understand can have another one. <code>D3D9ShaderDrawAnalyzer</code> follows no calls: every draw belongs to the scene, and its shaders say whether it is shifted.</p>
+<p>The renderer asks an <code>ILiveDrawAnalyzer</code> what a draw is, and does not know how the answer is found. The recipe names the analysis (<code>live_analysis</code>), so a program that is harder to understand can have another one. <code>D3D9ShaderDrawAnalyzer</code> follows only the calls that set a vertex shader: every draw belongs to the scene, and its shaders say whether it is shifted.</p>
+<table>
+<tr><th>What the renderer asks</th><th>What <code>D3D9ShaderDrawAnalyzer</code> answers</th></tr>
+<tr><td>Does the draw belong to the scene?</td><td>Always yes.</td></tr>
+<tr><td>What is the projection of its camera?</td><td>The one in the matrix that the vertex shader reads, from the constants that the device has. The recipe says where the matrix is; without it the draw has no projection.</td></tr>
+<tr><td>Which scene is drawn?</td><td>It does not tell scenes apart. The recipe therefore has to measure the depth (<code>measure_depth</code>), and one with settings for single scenes is refused.</td></tr>
+</table>
+
+<h3>Where the eyes are</h3>
+<p>All draws of a frame get the same shift, because a program can draw a surface again where the depth is equal to that of the first time. The shift is planned before the frame begins, from what the frames before it have shown.</p>
+<table>
+<tr><th>What is needed</th><th>Where it comes from</th></tr>
+<tr><td>The depth of the scene</td><td><code>D3D9SceneDepthReader</code> makes a small copy of the left eye's half of the depth buffer when a pass ends: before the depth buffer is cleared or replaced, and before a frame is presented. The copy is read when the next frame ends, so that nothing waits for the graphics card.</td></tr>
+<tr><td>The horizontal scale of the camera</td><td>The median over the draws of the frame before. A zoom reaches the shift one frame late.</td></tr>
+<tr><td>The distance between the eyes and the distance where they converge</td><td>The same rules as for the other APIs (<code>RecipeStereoPlanner</code>). Until the first depth is measured, there is no shift, unless the distance is set by hand.</td></tr>
+</table>
 
 <h3>Only the calls that matter</h3>
 <p>A function that neither the renderer nor the analyzer follows gets no callback, so its hook copies no arguments. The constants that a program writes for its shaders are the largest part of its calls and are among these. The converter therefore does not see a program that writes the constant of the shift itself: it reads that constant back once a frame, and ends the program if it has changed.</p>
 
 <h3>The images of the two eyes</h3>
-<p>With the same view for both eyes, the left half has the picture of the program bit for bit. The right half differs from it by one or two levels in some pixels, and by more in a few, because the graphics card computes the same triangle at a place farther to the right.</p>
+<p>Without a shift (a depth strength of 0), the left half has the picture of the program bit for bit. The right half differs from it by one or two levels in some pixels, and by more in a few, because the graphics card computes the same triangle at a place farther to the right.</p>
 
 <h2 id="opengl">OpenGL</h2>
 <p>A program of OpenGL (fixed function, a camera that is the model-view matrix) is converted by the same pieces with <code>GLEyeRenderer</code>.</p>

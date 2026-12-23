@@ -332,32 +332,6 @@ uint64_t Analysis::APIDumpAnalysis::ModelBuilder::get_last_draw_signature_key() 
     return m_last_draw_signature_key;
 }
 
-float Analysis::APIDumpAnalysis::ModelBuilder::get_median_x_scale(const std::vector<DrawProjection>& in_projection_vec)
-{
-    float              result = 0.0f;
-    std::vector<float> x_scale_vec;
-
-    x_scale_vec.reserve(in_projection_vec.size() );
-
-    for (const auto& projection : in_projection_vec)
-    {
-        x_scale_vec.push_back(projection.x_scale);
-    }
-
-    if (x_scale_vec.empty() == false)
-    {
-        const auto median_iterator = x_scale_vec.begin() + x_scale_vec.size() / 2;
-
-        std::nth_element(x_scale_vec.begin(),
-                         median_iterator,
-                         x_scale_vec.end  () );
-
-        result = *median_iterator;
-    }
-
-    return result;
-}
-
 const Analysis::APIDumpAnalysis::Model& Analysis::APIDumpAnalysis::ModelBuilder::get_model() const
 {
     return m_model;
@@ -565,24 +539,13 @@ void Analysis::APIDumpAnalysis::ModelBuilder::on_draw(const DrawDescription& in_
 
     if (in_draw.vertex_transform_source == VertexTransformSource::POSITION_MATRIX)
     {
-        constexpr size_t PROJECTION_SCALE_X = 0;
-        constexpr size_t PROJECTION_Z_SCALE = 10;
-        constexpr size_t PROJECTION_Z_SHIFT = 14;
+        DrawProjection projection;
+        const bool     has_projection = DrawMeasurer::find_projection(in_draw.position_f32mat,
+                                                                     &projection);
 
-        DrawMatrices matrices;
-
-        DrawMeasurer::find_draw_matrices(in_draw,
-                                         m_constant_state_map,
-                                        &matrices);
-
-        if (matrices.is_perspective)
+        if (has_projection)
         {
-            DrawProjection projection;
-
             projection.call_index = m_call_index;
-            projection.x_scale    = matrices.projection_f32mat.at(PROJECTION_SCALE_X);
-            projection.z_scale    = matrices.projection_f32mat.at(PROJECTION_Z_SCALE);
-            projection.z_shift    = matrices.projection_f32mat.at(PROJECTION_Z_SHIFT);
 
             m_frame.draw_projection_vec.push_back(projection);
         }
@@ -811,7 +774,7 @@ void Analysis::APIDumpAnalysis::ModelBuilder::on_frame_presented()
     m_completed_frame.draw_projection_vec.swap(m_frame.draw_projection_vec);
 
     m_completed_frame.pass_key_vec       = pass_key_vec;
-    m_completed_frame.projection_scale_x = get_median_x_scale(m_completed_frame.draw_projection_vec);
+    m_completed_frame.projection_scale_x = DrawMeasurer::get_median_x_scale(m_completed_frame.draw_projection_vec);
     m_completed_frame.shape_key          = shape_key;
 
     if (m_keeps_history)

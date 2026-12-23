@@ -54,6 +54,9 @@ namespace Stereo
                                     std::vector<uint32_t>*       out_code_word_vec_ptr,
                                     std::string*                 out_error_ptr) const;
 
+            /* Where the vertex shader finds the matrix that takes a position to clip space. nullptr if the recipe does not say, or if the shader was not added. */
+            const Analysis::APIDumpAnalysis::ShaderPositionMatrix* find_position_matrix_ptr(const void* in_vertex_shader_ptr) const;
+
             /* The constant that the changed shaders read the shift from. */
             uint32_t get_shift_register() const;
 

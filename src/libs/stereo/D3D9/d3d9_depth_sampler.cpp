@@ -204,28 +204,20 @@ bool Stereo::D3D9::D3D9DepthSampler::ensure(Interception::Hooks::D3D9::IDirect3D
     return result;
 }
 
-bool Stereo::D3D9::D3D9DepthSampler::read(Interception::Hooks::D3D9::IDirect3DDevice9* in_device_ptr,
-                                          std::vector<float>*                          out_depth_f32_vec_ptr,
-                                          std::string*                                 out_error_ptr)
+bool Stereo::D3D9::D3D9DepthSampler::read(std::vector<float>* out_depth_f32_vec_ptr,
+                                          std::string*        out_error_ptr)
 {
     Interception::Hooks::D3D9::D3DLOCKED_RECT locked_rect = {};
     bool                                      result      = false;
 
-    if (m_target_ptr != nullptr)
+    if (m_image_ptr != nullptr)
     {
-        const HRESULT copy_hresult = D3D9_FUNCTION(IDIRECT3DDEVICE9, GETRENDERTARGETDATA, in_device_ptr)(in_device_ptr,
-                                                                                                         m_target_ptr,
-                                                                                                         m_image_ptr);
+        const HRESULT lock_hresult = D3D9_FUNCTION(IDIRECT3DSURFACE9, LOCKRECT, m_image_ptr)(m_image_ptr,
+                                                                                            &locked_rect,
+                                                                                             nullptr, /* pRect */
+                                                                                             Interception::Hooks::D3D9::D3DLOCK_READONLY);
 
-        if (copy_hresult >= 0)
-        {
-            const HRESULT lock_hresult = D3D9_FUNCTION(IDIRECT3DSURFACE9, LOCKRECT, m_image_ptr)(m_image_ptr,
-                                                                                                &locked_rect,
-                                                                                                 nullptr, /* pRect */
-                                                                                                 Interception::Hooks::D3D9::D3DLOCK_READONLY);
-
-            result = (lock_hresult >= 0);
-        }
+        result = (lock_hresult >= 0);
     }
 
     if (result)
@@ -363,6 +355,16 @@ bool Stereo::D3D9::D3D9DepthSampler::sample(Interception::Hooks::D3D9::IDirect3D
         {
             APIInterceptor::release_object(depth_surface_ptr);
         }
+    }
+
+    if (result)
+    {
+        /* The graphics card does this when it gets to it. Only the lock in read() waits. */
+        const HRESULT copy_hresult = D3D9_FUNCTION(IDIRECT3DDEVICE9, GETRENDERTARGETDATA, in_device_ptr)(in_device_ptr,
+                                                                                                         m_target_ptr,
+                                                                                                         m_image_ptr);
+
+        result = (copy_hresult >= 0);
     }
 
     if (result == false)

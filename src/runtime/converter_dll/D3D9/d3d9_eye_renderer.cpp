@@ -4,26 +4,41 @@
  */
 #include "D3D9/d3d9_eye_renderer.h"
 
+#include "analysis/api_dump_analysis/draw_measurer.h"
 #include "common/callbacks.h"
 #include "common/vtable.h"
 #include "D3D9/d3d9_shader_draw_analyzer.h"
 #include "interception/core/D3D9Utils/methods.h"
-#include <array>
+#include "stereo/core/eye_shift_planner.h"
 #include <string.h>
 
 Stereo::ConverterDLL::D3D9EyeRenderer::D3D9EyeRenderer(const Analysis::Recipe::Recipe& in_recipe,
                                                        const FailFunc&                 in_fail_func)
-    :m_bound_eye        (Analysis::Recipe::Eye::LEFT),
-     m_device_ptr       (nullptr),
-     m_fail_func        (in_fail_func),
-     m_is_picture_bound (false),
-     m_n_frame          (0),
-     m_recipe           (in_recipe),
-     m_draw_shift_binder(m_shader_table)
+    :m_bound_eye         (Analysis::Recipe::Eye::LEFT),
+     m_device_ptr        (nullptr),
+     m_fail_func         (in_fail_func),
+     m_is_picture_bound  (false),
+     m_n_frame           (0),
+     m_recipe            (in_recipe),
+     m_scene_depth_reader(in_recipe.comfort.measures_depth,
+                          in_recipe.comfort.near_fraction),
+     m_draw_shift_binder (m_shader_table)
 {
     if (m_recipe.live_analysis_kind == Analysis::Recipe::LiveAnalysisKind::SHADERS)
     {
-        m_analyzer_ptr.reset(new D3D9ShaderDrawAnalyzer() );
+        const auto read_constants_func = [this](const uint32_t& in_first_constant, const uint32_t& in_n_constants, float* out_data_ptr)
+        {
+            const HRESULT hresult = m_functions.get_vertex_shader_constants_func_ptr(m_device_ptr,
+                                                                                     in_first_constant,
+                                                                                     out_data_ptr,
+                                                                                     in_n_constants);
+
+            require(SUCCEEDED(hresult),
+                    "The device does not hand out the constants of its vertex shader, which have the camera of the application");
+        };
+
+        m_analyzer_ptr.reset(new D3D9ShaderDrawAnalyzer(m_shader_table,
+                                                        read_constants_func) );
     }
 
     m_shader_table.set_edit_set(m_recipe.shader_edit_set);
@@ -257,12 +272,13 @@ void Stereo::ConverterDLL::D3D9EyeRenderer::draw(const APIInterceptor::APIFuncti
 {
     Analysis::Recipe::DrawClass draw_class    = Analysis::Recipe::DrawClass::AFFECTED;
     std::string                 error;
-    const Core::EyeShift        eye_shift;
     const bool                  is_classified = m_analyzer_ptr->classify_draw(&draw_class,
                                                                               &error);
 
     require(is_classified,
             error);
+
+    read_camera(draw_class);
 
     if (draw_class != Analysis::Recipe::DrawClass::SKIPPED)
     {
@@ -279,7 +295,18 @@ void Stereo::ConverterDLL::D3D9EyeRenderer::draw(const APIInterceptor::APIFuncti
                       n_eye < n_eyes;
                     ++n_eye)
         {
-            bind_eye(eye_array[n_eye]);
+            Core::EyeShift eye_shift;
+            const auto&    eye       = eye_array[n_eye];
+
+            /* A draw to another target is the same for both eyes. */
+            if (m_is_picture_bound                                      &&
+                draw_class == Analysis::Recipe::DrawClass::AFFECTED)
+            {
+                eye_shift = m_eye_shift_array.at( (eye == Analysis::Recipe::Eye::LEFT) ? 0
+                                                                                       : 1);
+            }
+
+            bind_eye(eye);
 
             const bool is_shift_bound = m_draw_shift_binder.bind(m_device_ptr,
                                                                  eye_shift,
@@ -307,6 +334,56 @@ void Stereo::ConverterDLL::D3D9EyeRenderer::draw(const APIInterceptor::APIFuncti
             m_statistics.n_single_draws++;
         }
     }
+}
+
+void Stereo::ConverterDLL::D3D9EyeRenderer::end_frame()
+{
+    std::string error;
+    const bool  is_shift_kept = m_draw_shift_binder.check_shift_is_kept(m_device_ptr,
+                                                                        m_n_frame,
+                                                                       &error);
+
+    require(is_shift_kept,
+            error);
+
+    end_pass();
+
+    const bool is_depth_read = m_scene_depth_reader.end_frame(&error);
+
+    require(is_depth_read,
+            error);
+
+    m_camera_state.second_last_x_scale = m_camera_state.last_x_scale;
+    m_camera_state.last_x_scale        = Analysis::APIDumpAnalysis::DrawMeasurer::get_median_x_scale(m_camera_state.draw_projection_vec);
+
+    m_camera_state.draw_projection_vec.clear();
+
+    m_side_by_side_target.copy_to_back_buffer();
+
+    ++m_n_frame;
+}
+
+void Stereo::ConverterDLL::D3D9EyeRenderer::end_pass()
+{
+    std::string error;
+    uint32_t    height            = 0;
+    uint32_t    width             = 0;
+    auto* const depth_texture_ptr = m_side_by_side_target.find_depth_texture_ptr(m_application_state.depth_surface_ptr,
+                                                                                &width,
+                                                                                &height);
+    const bool  is_ended          = m_scene_depth_reader.end_pass(m_device_ptr,
+                                                                  depth_texture_ptr,
+                                                                  width,
+                                                                  height,
+                                                                 &error);
+
+    require(is_ended,
+            error);
+}
+
+uint32_t Stereo::ConverterDLL::D3D9EyeRenderer::get_depth_lag()
+{
+    return D3D9SceneDepthReader::DEPTH_LAG;
 }
 
 RECT Stereo::ConverterDLL::D3D9EyeRenderer::get_eye_rect(const RECT&                  in_rect,
@@ -601,6 +678,14 @@ bool Stereo::ConverterDLL::D3D9EyeRenderer::on_pre(const APIInterceptor::APIFunc
         {
             if (m_is_picture_bound)
             {
+                /* Clear(self, Count, pRects, Flags, Color, Z, Stencil) */
+                const uint32_t flags = in_arguments_ptr[3].get_u32();
+
+                if ( (flags & Interception::Hooks::D3D9::D3DCLEAR_ZBUFFER) != 0)
+                {
+                    end_pass();
+                }
+
                 clear(in_arguments_ptr);
 
                 is_call_made = true;
@@ -661,17 +746,7 @@ bool Stereo::ConverterDLL::D3D9EyeRenderer::on_pre(const APIInterceptor::APIFunc
 
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_PRESENT:
         {
-            std::string error;
-            const bool  is_shift_kept = m_draw_shift_binder.check_shift_is_kept(m_device_ptr,
-                                                                                m_n_frame,
-                                                                               &error);
-
-            require(is_shift_kept,
-                    error);
-
-            m_side_by_side_target.copy_to_back_buffer();
-
-            ++m_n_frame;
+            end_frame();
 
             break;
         }
@@ -791,6 +866,35 @@ bool Stereo::ConverterDLL::D3D9EyeRenderer::on_pre(const APIInterceptor::APIFunc
     return (is_call_made == false);
 }
 
+void Stereo::ConverterDLL::D3D9EyeRenderer::read_camera(const Analysis::Recipe::DrawClass& in_draw_class)
+{
+    Analysis::APIDumpAnalysis::DrawProjection projection;
+    const bool                                has_projection = m_analyzer_ptr->find_projection(&projection);
+
+    if (has_projection)
+    {
+        const bool needs_projection = m_scene_depth_reader.needs_projection();
+
+        m_camera_state.draw_projection_vec.push_back(projection);
+
+        if (m_is_picture_bound                                               &&
+            needs_projection                                                 &&
+            in_draw_class      == Analysis::Recipe::DrawClass::AFFECTED)
+        {
+            /* The depth is that of the left eye, whose picture is where the application has it. */
+            Core::PixelRect picture;
+
+            picture.height = m_application_state.viewport.Height;
+            picture.width  = m_application_state.viewport.Width;
+            picture.x      = m_application_state.viewport.X;
+            picture.y      = m_application_state.viewport.Y;
+
+            m_scene_depth_reader.on_scene_draw(projection,
+                                               picture);
+        }
+    }
+}
+
 void Stereo::ConverterDLL::D3D9EyeRenderer::read_application_rects()
 {
     m_functions.get_scissor_rect_func_ptr(m_device_ptr,
@@ -834,6 +938,7 @@ void Stereo::ConverterDLL::D3D9EyeRenderer::release_device_objects()
 
     m_application_state = ApplicationState();
 
+    m_scene_depth_reader.release ();
     m_side_by_side_target.release();
     m_texture_twin_table.release ();
 }
@@ -849,10 +954,26 @@ void Stereo::ConverterDLL::D3D9EyeRenderer::require(const bool&        in_is_ok,
 
 void Stereo::ConverterDLL::D3D9EyeRenderer::set_depth_stencil_surface(const APIInterceptor::APIFunctionArgument* in_arguments_ptr)
 {
+    end_pass();
+
     /* SetDepthStencilSurface(self, pNewZStencil) */
     m_application_state.depth_surface_ptr = get_object_ptr<Interception::Hooks::D3D9::IDirect3DSurface9>(in_arguments_ptr[1]);
 
     bind_depth_buffer();
+}
+
+void Stereo::ConverterDLL::D3D9EyeRenderer::set_eye_placement(const float& in_eye_separation,
+                                                              const float& in_convergence_distance)
+{
+    /* The camera of the frame that begins is not known yet, so it is taken to be that of the frame before. */
+    m_eye_shift_array.at(0) = Core::EyeShiftPlanner::plan(Analysis::Recipe::Eye::LEFT,
+                                                          in_eye_separation,
+                                                          in_convergence_distance,
+                                                          m_camera_state.last_x_scale);
+    m_eye_shift_array.at(1) = Core::EyeShiftPlanner::plan(Analysis::Recipe::Eye::RIGHT,
+                                                          in_eye_separation,
+                                                          in_convergence_distance,
+                                                          m_camera_state.last_x_scale);
 }
 
 void Stereo::ConverterDLL::D3D9EyeRenderer::set_render_target(const APIInterceptor::APIFunctionArgument* in_arguments_ptr)
@@ -971,4 +1092,15 @@ bool Stereo::ConverterDLL::D3D9EyeRenderer::stretch_rect(const APIInterceptor::A
     }
 
     return is_result;
+}
+
+Stereo::ConverterDLL::D3D9EyeRenderer::FrameReport Stereo::ConverterDLL::D3D9EyeRenderer::take_frame_report()
+{
+    FrameReport result;
+
+    result.has_depth          = m_scene_depth_reader.take_frame_depth(&result.depth_range);
+    result.projection_x_scale = m_camera_state.second_last_x_scale;
+    result.scene_key          = m_analyzer_ptr->get_scene_key();
+
+    return result;
 }

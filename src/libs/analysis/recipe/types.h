@@ -403,7 +403,7 @@ namespace Analysis
             ShaderBinding                                      eye_shift_binding;
             ShaderFormat                                       format              = ShaderFormat::D3D9_BYTECODE;
             bool                                               is_enabled          = false;                       /* whether the recipe has the section */
-            Analysis::APIDumpAnalysis::ShaderPositionMatrixMap position_matrix_map;                               /* where the shaders find the matrix for the position. Only the analysis uses it, to measure depth */
+            Analysis::APIDumpAnalysis::ShaderPositionMatrixMap position_matrix_map;                               /* where the shaders find the matrix for the position: for measuring depth and finding the camera */
             std::vector<EditedShader>                          shader_vec;
         };
 

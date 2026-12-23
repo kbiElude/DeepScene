@@ -54,6 +54,8 @@ Stereo::ConverterDLL::D3D9DriverFunctions Stereo::ConverterDLL::D3D9DriverFuncti
                                                                                                                                                         Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETRENDERTARGETDATA);
     result.get_scissor_rect_func_ptr               = get_driver_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_GETSCISSORRECT>             (in_device_ptr,
                                                                                                                                                         Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETSCISSORRECT);
+    result.get_vertex_shader_constants_func_ptr    = get_driver_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_GETVERTEXSHADERCONSTANTF>   (in_device_ptr,
+                                                                                                                                                        Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETVERTEXSHADERCONSTANTF);
     result.get_viewport_func_ptr                   = get_driver_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_GETVIEWPORT>                (in_device_ptr,
                                                                                                                                                         Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETVIEWPORT);
     result.set_depth_stencil_surface_func_ptr      = get_driver_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_SETDEPTHSTENCILSURFACE>     (in_device_ptr,
