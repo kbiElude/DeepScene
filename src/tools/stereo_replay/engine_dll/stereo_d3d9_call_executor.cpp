@@ -220,6 +220,21 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::execute(const Capture::A
             {
                 result = check_drawing_shader(out_error_ptr);
 
+                if (result)
+                {
+                    result = write_eye_shift(out_error_ptr);
+                }
+
+                break;
+            }
+
+            /* These can change the constant of the shift. */
+            case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3D9_CREATEDEVICE:
+            case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_RESET:
+            case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DSTATEBLOCK9_APPLY:
+            {
+                m_eye_shift_writer.forget();
+
                 break;
             }
 
@@ -274,10 +289,43 @@ void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::reset()
 
     m_n_frame = 0;
 
+    m_eye_shift_writer.forget       ();
     m_unlisted_shader_hash_map.clear();
+}
+
+void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::restore_state()
+{
+    D3D9CallExecutor::restore_state();
+
+    m_eye_shift_writer.forget();
+}
+
+void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::set_eye_shift(const Core::EyeShift& in_eye_shift)
+{
+    m_eye_shift = in_eye_shift;
 }
 
 void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::set_shader_edit_set(const Analysis::Recipe::ShaderEditSet& in_edit_set)
 {
     m_edit_set = in_edit_set;
+}
+
+bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::write_eye_shift(std::string* out_error_ptr)
+{
+    void* const device_ptr = get_context().get_device_ptr();
+    bool        result     = true;
+
+    if (device_ptr != nullptr)
+    {
+        const auto set_func_ptr = APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF>(device_ptr,
+                                                                                                                                          Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF);
+
+        result = m_eye_shift_writer.write(set_func_ptr,
+                                          static_cast<Interception::Hooks::D3D9::IDirect3DDevice9*>(device_ptr),
+                                          m_edit_set.eye_shift_binding.index,
+                                          m_eye_shift,
+                                          out_error_ptr);
+    }
+
+    return result;
 }

@@ -7,6 +7,7 @@
 
 #include "analysis/recipe/types.h"
 #include "d3d9_call_executor.h"
+#include "stereo/D3D9/d3d9_eye_shift_constant_writer.h"
 #include <unordered_map>
 
 namespace Stereo
@@ -33,6 +34,10 @@ namespace Stereo
                                         std::string*                                   out_error_ptr) override;
                 void on_frame_presented()                                                             override;
                 void reset             ()                                                             override;
+                void restore_state     ()                                                             override;
+
+                /* The shift of the draws that follow. None at first. It has an effect only with shader edits. */
+                void set_eye_shift(const Core::EyeShift& in_eye_shift);
 
                 /* Must be set before the replay is played. */
                 void set_shader_edit_set(const Analysis::Recipe::ShaderEditSet& in_edit_set);
@@ -52,9 +57,14 @@ namespace Stereo
                 /* The hash as a recipe has it. */
                 static std::string get_hash_text(const uint64_t& in_hash);
 
-                Analysis::Recipe::ShaderEditSet     m_edit_set;
-                uint32_t                            m_n_frame;
-                std::unordered_map<void*, uint64_t> m_unlisted_shader_hash_map; /* the live shaders that the recipe does not list, with the hashes of their code */
+                /* Gives the device m_eye_shift. */
+                bool write_eye_shift(std::string* out_error_ptr);
+
+                Analysis::Recipe::ShaderEditSet          m_edit_set;
+                Core::EyeShift                           m_eye_shift;
+                Stereo::D3D9::D3D9EyeShiftConstantWriter m_eye_shift_writer;
+                uint32_t                                 m_n_frame;
+                std::unordered_map<void*, uint64_t>      m_unlisted_shader_hash_map; /* the live shaders that the recipe does not list, with the hashes of their code */
             };
         }
     }

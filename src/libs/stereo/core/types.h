@@ -57,6 +57,15 @@ namespace Stereo
             size_t n_edge    = 0;     /* how many of the nearest (and of the farthest) pixels form the edge of the scene */
         };
 
+        /* How a vertex shader moves the vertices of a draw for an eye: x' = x + x_offset + x_offset_per_w * w, where x and w are those of the position that the
+         * shader gives (clip space). The first part is a constant distance in the scene, the second a constant distance on the screen.
+         */
+        struct EyeShift
+        {
+            float x_offset       = 0.0f;
+            float x_offset_per_w = 0.0f;
+        };
+
         /* Called when the converter finds that it cannot convert the application correctly. It is not expected to return. What it does
          * instead (for example, log and end the process) is up to whoever supplies it.
          */

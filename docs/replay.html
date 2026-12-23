@@ -237,7 +237,7 @@
 <p>A texture that is not carried from frame to frame is shared and needs none of this. For such a program, making its render target a texture for each eye anyway gives the images that one texture gives.</p>
 
 <h3 id="two-eyes-shaders">Direct3D 9: the vertex shaders</h3>
-<p>A recipe with <a href="recipes.html#format-shaders">shader edits</a> changes the vertex shaders of the program when they are created: <code>StereoD3D9CallExecutor</code> replays <code>CreateVertexShader</code> with the changed code, so the shader object of the program is the changed one, and no other call has to change. The constant that the shift is read from stays at 0, and with it the picture is that of the program: both eyes get the same image.</p>
+<p>A recipe with <a href="recipes.html#format-shaders">shader edits</a> changes the vertex shaders of the program when they are created: <code>StereoD3D9CallExecutor</code> replays <code>CreateVertexShader</code> with the changed code, so the shader object of the program is the changed one, and no other call has to change. Before a draw, the executor gives the device the shift that <code>set_eye_shift()</code> set (<code>D3D9EyeShiftConstantWriter</code>). Nothing sets one, so the shift is 0 and both eyes get the same image.</p>
 <p>The replay stops, and says the hash of the shader and the frame where it knows them, when</p>
 <ul>
   <li>the code of a shader is not what its edits expect;</li>

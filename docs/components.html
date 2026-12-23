@@ -391,6 +391,7 @@
 <tr><td><code>PassDepthMeasurer</code></td><td>Decides which passes are measured, measures the depths that an adapter reads for them and gathers the results by frame (with the two measurers and the ledger).</td></tr>
 <tr><td><code>GLDepthSampler</code></td><td>OpenGL (<code>libs/stereo/OpenGL</code>). Holds the small copy of a depth buffer that is measured, and makes and reads it.</td></tr>
 <tr><td><code>GLRenderTargetOperations</code></td><td>OpenGL. Makes, copies between, reads and releases render targets, with the functions that the caller gives.</td></tr>
+<tr><td>The shift that edited shaders read</td><td><code>D3D9EyeShiftConstantWriter</code></td><td>Direct3D 9 (<code>libs/stereo/D3D9</code>). Writes an <code>EyeShift</code> (a and b) to the vertex shader constant that the recipe names, with the function that the caller gives, and only when it changes. The replay uses it.</td></tr>
 <tr><td>Calls of a <code>glBegin</code> to <code>glEnd</code> block</td><td><code>GLRecordedCallPlayer</code></td><td>OpenGL (<code>libs/stereo/OpenGL</code>). Says which calls of a block can be kept as numbers, and makes the kept calls again with the functions that the caller gives. The live converter and the replay use it.</td></tr>
 <tr><td>Reads of the picture</td><td><code>PictureReadbackCache</code></td><td>Answers the one-pixel reads that an application makes of its picture from one read of the whole picture.</td></tr>
 </table>

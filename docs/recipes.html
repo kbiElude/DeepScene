@@ -319,8 +319,8 @@
       "edits": [
         { "op": "replace", "at_word": 8, "expect": ["C00F0000"], "words": ["800F000B"],
           "note": "oPos -&gt; r11" },
-        { "op": "insert", "at_word": 14, "words": ["04000004", "8001000B", "..."],
-          "note": "mad r11.x, r11.w, c255.y, r11.x; ..." }
+        { "op": "insert", "at_word": 14, "words": ["04000004", "80010009", "..."],
+          "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mov oPos, r11" }
       ] }
   ]
 }</code></pre>
@@ -345,6 +345,14 @@
 <tr><td><code>at_word</code></td><td>The position, counted from 0 in the code as the program made it. Other edits do not change it.</td></tr>
 <tr><td><code>expect</code></td><td>Only for <code>replace</code>: the words that must be there. If they are not, the shader is refused.</td></tr>
 <tr><td><code>note</code></td><td>Required: what the words do, because nobody can read that from the numbers.</td></tr>
+</table>
+<p>What to watch for when working the edits out:</p>
+<table>
+<tr><th>Rule</th><th>What happens otherwise</th></tr>
+<tr><td>Compute the shift with the same instructions, in the same order, in every shader.</td><td>A program that draws a surface in several passes keeps only the pixels with exactly the same depth. <code>(x + b * w) + a</code> and <code>x + (b * w + a)</code> are rounded differently, so the later passes miss pixels and the surface gets stripes.</td></tr>
+<tr><td>If the shader makes the position itself, multiply a by the w of the position before the camera matrix (<code>mul r9.x, r0.w, c255.x</code>). It is 1 for a point.</td><td>It can be 0 for a point at infinity, such as the far end of a shadow volume, and an eye that moves does not move that point. The shadows are in the wrong place.</td></tr>
+<tr><td>If the shader also gives the position on the screen as a texture coordinate, shift that too, by the same amount in the scale of the coordinate.</td><td>The draw reads a copy of the picture at the place it had without the shift.</td></tr>
+<tr><td>Mark a shader that also draws full-screen effects <code>by_pass</code>.</td><td>The effect moves with the scene: a glow leaves a strip at the border of the picture.</td></tr>
 </table>
 
 <h3 id="format-rules">Rules for matrices</h3>
