@@ -11,12 +11,14 @@
 #include <algorithm>
 
 Stereo::ConverterDLL::D3D9SideBySideTarget::D3D9SideBySideTarget()
-    :m_back_buffer_ptr  (nullptr),
-     m_color_surface_ptr(nullptr),
-     m_device_ptr       (nullptr),
-     m_eye_height       (0),
-     m_eye_width        (0),
-     m_format           (Interception::Hooks::D3D9::D3DFMT_UNKNOWN)
+    :m_back_buffer_height(0),
+     m_back_buffer_ptr   (nullptr),
+     m_back_buffer_width (0),
+     m_color_surface_ptr (nullptr),
+     m_device_ptr        (nullptr),
+     m_eye_height        (0),
+     m_eye_width         (0),
+     m_format            (Interception::Hooks::D3D9::D3DFMT_UNKNOWN)
 {
     /* Stub */
 }
@@ -26,25 +28,61 @@ Stereo::ConverterDLL::D3D9SideBySideTarget::~D3D9SideBySideTarget()
     /* The device may be gone by now, and its objects with it: release() is for the owner to call. */
 }
 
-bool Stereo::ConverterDLL::D3D9SideBySideTarget::copy_to_back_buffer() const
+bool Stereo::ConverterDLL::D3D9SideBySideTarget::copy_to_back_buffer(const Stereo::Core::PixelRect& in_picture) const
 {
-    const RECT    left_rect = {0,
-                               0,
-                               static_cast<LONG>(m_eye_width),
-                               static_cast<LONG>(m_eye_height)};
-    const HRESULT hresult   = m_functions.stretch_rect_func_ptr(m_device_ptr,
-                                                                m_color_surface_ptr,
-                                                               &left_rect,
-                                                                m_back_buffer_ptr,
-                                                                nullptr, /* pDestRect */
-                                                                Interception::Hooks::D3D9::D3DTEXF_NONE);
+    const bool    is_same_size = (in_picture.height == m_back_buffer_height &&
+                                  in_picture.width  == m_back_buffer_width);
+    const auto    filter       = (is_same_size) ? Interception::Hooks::D3D9::D3DTEXF_NONE
+                                                : Interception::Hooks::D3D9::D3DTEXF_LINEAR;
+    const RECT    left_rect    = {static_cast<LONG>(in_picture.x),
+                                  static_cast<LONG>(in_picture.y),
+                                  static_cast<LONG>(in_picture.x + in_picture.width),
+                                  static_cast<LONG>(in_picture.y + in_picture.height)};
+    const HRESULT hresult      = m_functions.stretch_rect_func_ptr(m_device_ptr,
+                                                                   m_color_surface_ptr,
+                                                                  &left_rect,
+                                                                   m_back_buffer_ptr,
+                                                                   nullptr, /* pDestRect */
+                                                                   filter);
 
     return SUCCEEDED(hresult);
 }
 
-bool Stereo::ConverterDLL::D3D9SideBySideTarget::create(const D3D9DriverFunctions&                   in_functions,
-                                                        Interception::Hooks::D3D9::IDirect3DDevice9* in_device_ptr,
-                                                        std::string*                                 out_error_ptr)
+bool Stereo::ConverterDLL::D3D9SideBySideTarget::create(const uint32_t& in_eye_width,
+                                                        const uint32_t& in_eye_height,
+                                                        std::string*    out_error_ptr)
+{
+    const uint32_t width   = in_eye_width * 2;
+    const HRESULT  hresult = m_functions.create_render_target_func_ptr(m_device_ptr,
+                                                                       width,
+                                                                       in_eye_height,
+                                                                       m_format,
+                                                                       Interception::Hooks::D3D9::D3DMULTISAMPLE_NONE,
+                                                                       0,     /* MultisampleQuality */
+                                                                       FALSE, /* Lockable           */
+                                                                      &m_color_surface_ptr,
+                                                                       nullptr); /* pSharedHandle */
+    const bool     result  = SUCCEEDED(hresult);
+
+    m_eye_height = in_eye_height;
+    m_eye_width  = in_eye_width;
+
+    if (result == false)
+    {
+        m_color_surface_ptr = nullptr;
+        *out_error_ptr      = "The device cannot make a render target of "  +
+                              std::to_string(width)                         +
+                              " x "                                         +
+                              std::to_string(in_eye_height)                 +
+                              " pixels, which the images of both eyes need";
+    }
+
+    return result;
+}
+
+bool Stereo::ConverterDLL::D3D9SideBySideTarget::find_back_buffer(const D3D9DriverFunctions&                   in_functions,
+                                                                  Interception::Hooks::D3D9::IDirect3DDevice9* in_device_ptr,
+                                                                  std::string*                                 out_error_ptr)
 {
     Interception::Hooks::D3D9::D3DSURFACE_DESC description = {};
     HRESULT                                    hresult     = 0;
@@ -82,29 +120,10 @@ bool Stereo::ConverterDLL::D3D9SideBySideTarget::create(const D3D9DriverFunction
         goto end;
     }
 
-    m_eye_height = description.Height;
-    m_eye_width  = description.Width;
-    m_format     = description.Format;
-
-    hresult = m_functions.create_render_target_func_ptr(m_device_ptr,
-                                                        m_eye_width * 2,
-                                                        m_eye_height,
-                                                        m_format,
-                                                        Interception::Hooks::D3D9::D3DMULTISAMPLE_NONE,
-                                                        0,     /* MultisampleQuality */
-                                                        FALSE, /* Lockable           */
-                                                       &m_color_surface_ptr,
-                                                        nullptr); /* pSharedHandle */
-
-    if (FAILED(hresult) )
-    {
-        m_color_surface_ptr = nullptr;
-        *out_error_ptr      = "The device cannot make a render target twice as wide as its back buffer";
-
-        goto end;
-    }
-
-    result = true;
+    m_back_buffer_height = description.Height;
+    m_back_buffer_width  = description.Width;
+    m_format             = description.Format;
+    result               = true;
 
 end:
     return result;
@@ -125,6 +144,16 @@ Interception::Hooks::D3D9::IDirect3DTexture9* Stereo::ConverterDLL::D3D9SideBySi
     }
 
     return result_ptr;
+}
+
+uint32_t Stereo::ConverterDLL::D3D9SideBySideTarget::get_back_buffer_height() const
+{
+    return m_back_buffer_height;
+}
+
+uint32_t Stereo::ConverterDLL::D3D9SideBySideTarget::get_back_buffer_width() const
+{
+    return m_back_buffer_width;
 }
 
 Interception::Hooks::D3D9::IDirect3DSurface9* Stereo::ConverterDLL::D3D9SideBySideTarget::get_color_surface_ptr() const

@@ -97,6 +97,25 @@ void Stereo::ConverterDLL::PicturePlacement::log_sizes(const std::string&       
     }
 }
 
+Stereo::Core::PixelRect Stereo::ConverterDLL::PicturePlacement::place_area(const Stereo::Core::PixelRect&          in_area,
+                                                                           const Analysis::Recipe::ResolutionMode& in_mode) const
+{
+    Stereo::Core::PixelRect result = in_area;
+
+    if (in_mode == Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE)
+    {
+        result = place_rect(in_area,
+                            true); /* in_is_kept_inside */
+    }
+    else
+    {
+        result.x += m_picture.x;
+        result.y += m_picture.y;
+    }
+
+    return result;
+}
+
 void Stereo::ConverterDLL::PicturePlacement::place_pixel(const int64_t& in_x,
                                                          const int64_t& in_y,
                                                          uint32_t*      out_x_ptr,

@@ -8,7 +8,6 @@
 
 Stereo::D3D9::D3D9DrawShiftBinder::D3D9DrawShiftBinder(const D3D9EditedShaderTable& in_shader_table)
     :m_is_known    (false),
-     m_is_shifted  (true),
      m_shader_table(in_shader_table)
 {
     /* Stub */
@@ -16,6 +15,7 @@ Stereo::D3D9::D3D9DrawShiftBinder::D3D9DrawShiftBinder(const D3D9EditedShaderTab
 
 bool Stereo::D3D9::D3D9DrawShiftBinder::bind(Interception::Hooks::D3D9::IDirect3DDevice9* in_device_ptr,
                                              const Core::EyeShift&                        in_eye_shift,
+                                             const Core::HalfPixelCorrection&             in_half_pixel_correction,
                                              const uint32_t&                              in_n_frame,
                                              std::string*                                 out_error_ptr)
 {
@@ -23,23 +23,26 @@ bool Stereo::D3D9::D3D9DrawShiftBinder::bind(Interception::Hooks::D3D9::IDirect3
 
     if (m_is_known == false)
     {
-        result = find_is_shifted(in_device_ptr,
-                                 in_n_frame,
-                                 out_error_ptr);
+        result = find_treatment(in_device_ptr,
+                                in_n_frame,
+                                out_error_ptr);
     }
 
     if (result)
     {
-        const Core::EyeShift draw_shift     = (m_is_shifted) ? in_eye_shift
-                                                             : Core::EyeShift();
-        const auto           set_func_ptr   = APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF>(in_device_ptr,
-                                                                                                                                                      Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF);
-        const uint32_t       shift_register = m_shader_table.get_shift_register();
+        const Core::EyeShift            draw_shift            = (m_treatment.is_shifted)       ? in_eye_shift
+                                                                                               : Core::EyeShift();
+        const Core::HalfPixelCorrection half_pixel_correction = (m_treatment.is_pixel_aligned) ? in_half_pixel_correction
+                                                                                               : Core::HalfPixelCorrection();
+        const auto                      set_func_ptr          = APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF>(in_device_ptr,
+                                                                                                                                                                         Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF);
+        const uint32_t                  shift_register        = m_shader_table.get_shift_register();
 
         result = m_constant_writer.write(set_func_ptr,
                                          in_device_ptr,
                                          shift_register,
                                          draw_shift,
+                                         half_pixel_correction,
                                          out_error_ptr);
     }
 
@@ -69,9 +72,9 @@ bool Stereo::D3D9::D3D9DrawShiftBinder::check_shift_is_kept(Interception::Hooks:
     return result;
 }
 
-bool Stereo::D3D9::D3D9DrawShiftBinder::find_is_shifted(Interception::Hooks::D3D9::IDirect3DDevice9* in_device_ptr,
-                                                        const uint32_t&                              in_n_frame,
-                                                        std::string*                                 out_error_ptr)
+bool Stereo::D3D9::D3D9DrawShiftBinder::find_treatment(Interception::Hooks::D3D9::IDirect3DDevice9* in_device_ptr,
+                                                       const uint32_t&                              in_n_frame,
+                                                       std::string*                                 out_error_ptr)
 {
     Interception::Hooks::D3D9::IDirect3DPixelShader9*  pixel_shader_ptr  = nullptr;
     bool                                               result            = false;
@@ -97,11 +100,11 @@ bool Stereo::D3D9::D3D9DrawShiftBinder::find_is_shifted(Interception::Hooks::D3D
         }
     }
 
-    result     = m_shader_table.decide_shift(vertex_shader_ptr,
-                                             pixel_shader_ptr,
-                                             in_n_frame,
-                                            &m_is_shifted,
-                                             out_error_ptr);
+    result     = m_shader_table.decide_treatment(vertex_shader_ptr,
+                                                 pixel_shader_ptr,
+                                                 in_n_frame,
+                                                &m_treatment,
+                                                 out_error_ptr);
     m_is_known = result;
 
 end:

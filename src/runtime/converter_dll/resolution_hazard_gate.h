@@ -8,6 +8,7 @@
 #include "analysis/api_dump_analysis/types.h"
 #include "stereo/core/resolution_policy.h"
 #include "stereo/core/recipe_stereo_planner.h"
+#include <string>
 
 namespace Stereo
 {
@@ -20,6 +21,9 @@ namespace Stereo
         class ResolutionHazardGate
         {
         public:
+            /* The reason to end an application that does what the hazard says while its pixels are scaled or moved. */
+            static std::string describe_refusal(const Analysis::APIDumpAnalysis::ResolutionHazard& in_hazard);
+
             /* Returns the text that says what the application does. It is the first part of the reason shown to the user when the application is stopped. */
             static const char* get_reason(const Analysis::APIDumpAnalysis::ResolutionHazard& in_hazard);
 

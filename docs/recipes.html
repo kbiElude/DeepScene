@@ -177,6 +177,7 @@
 <tr><td><code>screen_parallax</code>, <code>view_anchor_shift</code></td><td>Optional. The eyes of a program without matrices: <a href="#format-pixels">vertices in pixels</a> and <a href="#format-opengl">the camera of an OpenGL program</a>.</td></tr>
 <tr><td><code>shader_edits</code></td><td>Optional. Direct3D 9: how the vertex shaders are changed (<a href="#format-shaders">Positions computed in shaders</a>).</td></tr>
 <tr><td><code>live_analysis</code></td><td>Optional. Direct3D 9: how the live converter finds out what the draws are. <code>calls</code> (the default): all calls are analyzed, which the converter does not do for Direct3D 9, so it ends the program. <code>shaders</code>: only the shaders of a draw say what it is, which is fast; it needs <code>shader_edits</code> and <code>measure_depth</code>. A recipe that also has rules, names draws, has settings for single scenes or sets <code>camera_attached_depth</code> is refused.</td></tr>
+<tr><td><code>resolution</code></td><td>Optional. Direct3D 9: which parts of the picture and which textures get larger when the picture is enlarged (<a href="#format-resolution">Enlarging the picture</a>).</td></tr>
 <tr><td><code>baked</code></td><td>Written by <code>RecipeBake</code> (<a href="#format-baked">below</a>).</td></tr>
 </table>
 
@@ -313,7 +314,7 @@
 <p>A program that computes its positions in vertex shaders has no matrix call to change. The <code>shader_edits</code> section says how the code of each shader is changed, so that the shader itself adds a shift to the position:</p>
 <div class="math">x + a + b * w
 <span class="why">in clip space, before the division by w. With a = b = 0 the shader does what it did before.</span></div>
-<p>The section has every vertex shader that the program draws with. The author works the edits out ahead of time; <code>RecipeLoader</code> reads and checks them, and <code>ShaderBytecodePatcher</code> applies them. The <a href="replay.html#two-eyes-shaders">replay</a> makes the shaders of the program from the changed code, with a and b at 0. The live converter does not use the section.</p>
+<p>The section has every vertex shader that the program draws with. The author works the edits out ahead of time; <code>RecipeLoader</code> reads and checks them, and <code>ShaderBytecodePatcher</code> applies them. The <a href="replay.html#two-eyes-shaders">replay</a> and the <a href="live-conversion.html#d3d9">live converter</a> make the shaders of the program from the changed code.</p>
 <pre><code>"shader_edits": {
   "format": "d3d9_bytecode",
   "eye_shift": { "binding": "vs_float_constant", "register": 255 },
@@ -331,15 +332,16 @@
 <table>
 <tr><th>Field</th><th>Meaning</th></tr>
 <tr><td><code>format</code></td><td>The form of the code. <code>d3d9_bytecode</code>: the tokens that <code>IDirect3DDevice9::CreateVertexShader</code> takes.</td></tr>
-<tr><td><code>eye_shift</code></td><td>Where the edited shaders read a (x) and b (y). <code>vs_float_constant</code>: the float constant <code>register</code> (0 to 255), one that no shader of the program uses.</td></tr>
+<tr><td><code>eye_shift</code></td><td>Where the edited shaders read a (x) and b (y), and the correction for half a pixel (z and w; see <code>pixel_alignment</code>). <code>vs_float_constant</code>: the float constant <code>register</code> (0 to 255), one that no shader of the program uses.</td></tr>
 <tr><td><code>shaders</code></td><td>At least one. A shader can be in the list once.</td></tr>
 </table>
 <p>A shader has these fields:</p>
 <table>
 <tr><th>Field</th><th>Meaning</th></tr>
 <tr><td><code>hash</code></td><td>Names the shader: the hash of its whole code (<code>ShaderBytecodePatcher::compute_code_hash</code>).</td></tr>
-<tr><td><code>shift</code></td><td><code>always</code>: every draw is shifted. <code>by_pixel_shader</code>: the pixel shader of the draw decides (<code>pixel_shaders</code>), because the program uses the vertex shader for scenes and for full-screen effects. <code>never</code>: none; such a shader has no edits, and the others have at least one.</td></tr>
+<tr><td><code>shift</code></td><td><code>always</code>: every draw is shifted. <code>by_pixel_shader</code>: the pixel shader of the draw decides (<code>pixel_shaders</code>), because the program uses the vertex shader for scenes and for full-screen effects. <code>never</code>: none; such a shader has edits only if it has a <code>pixel_alignment</code>. The others have at least one.</td></tr>
 <tr><td><code>pixel_shaders</code></td><td>Only for <code>by_pixel_shader</code>, which needs it: a list of <code>{ "hash": "0x...", "shift": "always" }</code> or <code>"never"</code>, with an optional <code>note</code>. The hash names the pixel shader in the same way. At least one is shifted and one is not. A draw with a pixel shader that is not in the list stops the replay.</td></tr>
+<tr><td><code>pixel_alignment</code></td><td>Optional: the edits also correct what the program offset by half a pixel, which is another distance when the picture is enlarged. <code>every_draw</code>: for all draws. <code>unshifted_draws</code>: only for draws without a shift, for a <code>by_pixel_shader</code> shader whose other draws are of the scene. The correction is 0 while the picture has the size that the program asks for.</td></tr>
 <tr><td><code>edits</code></td><td>The changes, in ascending order of position. Two edits cannot change the same word.</td></tr>
 <tr><td><code>note</code></td><td>Optional text for people.</td></tr>
 <tr><td><code>position_matrix</code></td><td>Optional: where the shader finds the matrix that takes the position of a vertex, as it is in the vertex buffer, to clip space. <code>register</code> is the first of its four float constants. <code>layout</code> is <code>rows</code>: the dot product of the position and each constant gives x, y, z and w (<code>m4x4</code>). The <a href="analysis.html">analysis</a> measures the depth of the draws with it (<code>APIDumpAnalysisExtractor --recipe</code>), and tells flat draws from those in perspective; the replay and the live converter find the camera with it. Leave it out for a shader that computes the position in another way, such as one that extends shadows; its draws are then not measured. A flat draw has another key than one in perspective, so the keys of an analysis made without the matrices do not all match those of one made with them.</td></tr>
@@ -358,8 +360,32 @@
 <tr><td>Compute the shift with the same instructions, in the same order, in every shader.</td><td>A program that draws a surface in several passes keeps only the pixels with exactly the same depth. <code>(x + b * w) + a</code> and <code>x + (b * w + a)</code> are rounded differently, so the later passes miss pixels and the surface gets stripes.</td></tr>
 <tr><td>If the shader makes the position itself, multiply a by the w of the position before the camera matrix (<code>mul r9.x, r0.w, c255.x</code>). It is 1 for a point.</td><td>It can be 0 for a point at infinity, such as the far end of a shadow volume, and an eye that moves does not move that point. The shadows are in the wrong place.</td></tr>
 <tr><td>If the shader also gives the position on the screen as a texture coordinate, shift that too, by the same amount in the scale of the coordinate.</td><td>The draw reads a copy of the picture at the place it had without the shift.</td></tr>
+<tr><td>Give a shader that draws full-screen effects, or that reads a copy of the picture, a <code>pixel_alignment</code>, and add z and w in its edits. For a position: <code>x - 2 * z * position.w</code>, <code>y + 2 * w * position.w</code>. For a coordinate on the screen: <code>u + z * coordinate.w</code>, <code>v + w * coordinate.w</code>.</td><td>In an enlarged picture the effect is a part of a pixel beside the scene: glows and lights are blurred or shifted.</td></tr>
 <tr><td>Give a shader that also draws full-screen effects the shift <code>by_pixel_shader</code>.</td><td>The effect moves with the scene: a glow leaves a strip at the border of the picture.</td></tr>
 </table>
+
+<h3 id="format-resolution">Enlarging the picture</h3>
+<p>The live converter can make the picture of a Direct3D 9 program larger than the program asks for. The program also uses sizes that must stay as they are, and nothing in the calls tells which. The <code>resolution</code> section says it, for the size of the picture that the lists were made at:</p>
+<pre><code>"resolution": {
+  "asked_width": 1024,
+  "asked_height": 768,
+  "picture_areas": [
+    { "x": 0, "y": 0, "width": 1024, "height": 768, "mode": "follows_picture" },
+    { "x": 0, "y": 0, "width": 512, "height": 256, "mode": "fixed", "note": "the glow is blurred here" }
+  ],
+  "render_textures": [
+    { "width": 1024, "height": 512, "format": 21, "mode": "follows_picture" }
+  ]
+}</code></pre>
+<table>
+<tr><th>Field</th><th>Meaning</th></tr>
+<tr><td><code>asked_width</code>, <code>asked_height</code></td><td>The size that the program asked for when the lists were made. If a person sets another one in the program, the entries that follow the picture are converted to it.</td></tr>
+<tr><td><code>picture_areas</code></td><td>Every viewport that the program sets in its picture, and every part of it that it copies.</td></tr>
+<tr><td><code>render_textures</code></td><td>Every texture that the picture is copied to or that the program draws to. <code>format</code> is the number that the API has for it (21: <code>D3DFMT_A8R8G8B8</code>).</td></tr>
+<tr><td><code>mode</code></td><td><code>follows_picture</code>: gets larger with the picture. <code>fixed</code>: keeps its size.</td></tr>
+<tr><td><code>note</code></td><td>Optional text for people.</td></tr>
+</table>
+<p>To find out the mode of an entry, capture the program at two sizes, if it has a setting for that, and see which sizes change. What is in neither list ends the program when the picture is enlarged. A program whose recipe does not have the section is shown at the size that it asks for.</p>
 
 <h3 id="format-rules">Rules for matrices</h3>
 <p>A rule changes a matrix that the program sets. It names the call in the terms of its API: <code>IDirect3DDevice8::SetTransform</code> or <code>IDirect3DDevice7::SetTransform</code> (the table is in <code>recipe_loader.cpp</code>). The example is Direct3D 8; a recipe for another API names that API's calls.</p>

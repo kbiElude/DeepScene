@@ -190,7 +190,7 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
     }
 
     if (check_keys(root,
-                   {"affected", "baked", "cache_pixel_reads", "comfort", "fixed_depth_draws", "frame_pacing","key_scheme_version", "known_shape_keys", "live_analysis", "on_carried_texture", "on_unknown_frame", "pushed", "recipe_version", "record_immediate_mode_blocks", "render_left_then_right_eye", "rules", "screen_parallax", "shader_edits", "skipped", "target", "unaffected", "view_anchor_shift"},
+                   {"affected", "baked", "cache_pixel_reads", "comfort", "fixed_depth_draws", "frame_pacing","key_scheme_version", "known_shape_keys", "live_analysis", "on_carried_texture", "on_unknown_frame", "pushed", "recipe_version", "record_immediate_mode_blocks", "render_left_then_right_eye", "resolution", "rules", "screen_parallax", "shader_edits", "skipped", "target", "unaffected", "view_anchor_shift"},
                    "",
                    out_error_ptr) == false)
     {
@@ -213,6 +213,7 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
         const auto* recipe_version_ptr               = root.find_ptr("recipe_version");
         const auto* record_immediate_mode_blocks_ptr = root.find_ptr("record_immediate_mode_blocks");
         const auto* render_left_then_right_eye_ptr   = root.find_ptr("render_left_then_right_eye");
+        const auto* resolution_ptr                   = root.find_ptr("resolution");
         const auto* rule_array_ptr                   = root.find_ptr("rules");
         const auto* screen_parallax_ptr              = root.find_ptr("screen_parallax");
         const auto* shader_edits_ptr                 = root.find_ptr("shader_edits");
@@ -442,6 +443,17 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
                                       "shader_edits",
                                      &out_recipe_ptr->shader_edit_set,
                                       out_error_ptr) == false)
+            {
+                goto end;
+            }
+        }
+
+        if (resolution_ptr != nullptr)
+        {
+            if (parse_resolution(*resolution_ptr,
+                                 "resolution",
+                                &out_recipe_ptr->picture_resolution,
+                                 out_error_ptr) == false)
             {
                 goto end;
             }
@@ -1862,21 +1874,23 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::Json
                                                          Analysis::APIDumpAnalysis::ShaderPositionMatrixMap* inout_matrix_map_ptr,
                                                          std::string*                                        out_error_ptr)
 {
-    const auto*       edits_ptr          = in_value.find_ptr("edits");
-    const std::string edits_path         = in_path +
-                                           ".edits";
-    const auto*       hash_ptr           = in_value.find_ptr("hash");
-    const std::string hash_path          = in_path +
-                                           ".hash";
-    const auto*       matrix_ptr         = in_value.find_ptr("position_matrix");
-    const std::string matrix_path        = in_path +
-                                           ".position_matrix";
-    const auto*       note_ptr           = in_value.find_ptr("note");
-    const auto*       pixel_shaders_ptr  = in_value.find_ptr("pixel_shaders");
-    const std::string pixel_shaders_path = in_path +
-                                           ".pixel_shaders";
-    bool              result             = false;
-    const auto*       shift_ptr          = in_value.find_ptr("shift");
+    const auto*       edits_ptr           = in_value.find_ptr("edits");
+    const std::string edits_path          = in_path +
+                                            ".edits";
+    const auto*       hash_ptr            = in_value.find_ptr("hash");
+    const std::string hash_path           = in_path +
+                                            ".hash";
+    const auto*       matrix_ptr          = in_value.find_ptr("position_matrix");
+    const std::string matrix_path         = in_path +
+                                            ".position_matrix";
+    bool              needs_edits         = false;
+    const auto*       note_ptr            = in_value.find_ptr("note");
+    const auto*       pixel_alignment_ptr = in_value.find_ptr("pixel_alignment");
+    const auto*       pixel_shaders_ptr   = in_value.find_ptr("pixel_shaders");
+    const std::string pixel_shaders_path  = in_path +
+                                            ".pixel_shaders";
+    bool              result              = false;
+    const auto*       shift_ptr           = in_value.find_ptr("shift");
 
     *out_shader_ptr = EditedShader();
 
@@ -1889,7 +1903,7 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::Json
     }
 
     if (check_keys(in_value,
-                   {"edits", "hash", "note", "pixel_shaders", "position_matrix", "shift"},
+                   {"edits", "hash", "note", "pixel_alignment", "pixel_shaders", "position_matrix", "shift"},
                    in_path,
                    out_error_ptr) == false)
     {
@@ -1959,6 +1973,26 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::Json
         }
     }
 
+    if (pixel_alignment_ptr != nullptr)
+    {
+        if (pixel_alignment_ptr->string_value == "every_draw")
+        {
+            out_shader_ptr->pixel_alignment_mode = PixelAlignmentMode::EVERY_DRAW;
+        }
+        else
+        if (pixel_alignment_ptr->string_value == "unshifted_draws")
+        {
+            out_shader_ptr->pixel_alignment_mode = PixelAlignmentMode::UNSHIFTED_DRAWS;
+        }
+        else
+        {
+            *out_error_ptr = in_path +
+                             ".pixel_alignment: expected \"every_draw\" or \"unshifted_draws\"";
+
+            goto end;
+        }
+    }
+
     if (edits_ptr->type != Utils::Json::JsonValueType::ARRAY)
     {
         *out_error_ptr = edits_path +
@@ -1967,20 +2001,23 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::Json
         goto end;
     }
 
-    if (out_shader_ptr->shift_mode == ShaderShiftMode::NEVER &&
-        edits_ptr->item_vec.empty()                          == false)
+    needs_edits = (out_shader_ptr->shift_mode           != ShaderShiftMode::NEVER    ||
+                   out_shader_ptr->pixel_alignment_mode != PixelAlignmentMode::NONE);
+
+    if (needs_edits                 == false &&
+        edits_ptr->item_vec.empty() == false)
     {
         *out_error_ptr = edits_path +
-                         ": a shader that is never shifted has no edits";
+                         ": a shader that is never shifted, and has no pixel_alignment, has no edits";
 
         goto end;
     }
 
-    if (out_shader_ptr->shift_mode != ShaderShiftMode::NEVER &&
+    if (needs_edits                 &&
         edits_ptr->item_vec.empty() )
     {
         *out_error_ptr = edits_path +
-                         ": the list is empty, so the shader could not be shifted";
+                         ": the list is empty, so the shader could not be shifted or aligned";
 
         goto end;
     }
@@ -2678,6 +2715,328 @@ bool Analysis::Recipe::RecipeLoader::parse_pixel_shader_shifts(const Utils::Json
                          ": the list needs a pixel shader that is shifted and one that is not; otherwise give the vertex shader the shift";
 
         goto end;
+    }
+
+    result = true;
+
+end:
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_required_unsigned(const Utils::Json::JsonValue& in_object,
+                                                             const std::string&            in_path,
+                                                             const std::string&            in_key,
+                                                             uint32_t*                     out_value_ptr,
+                                                             std::string*                  out_error_ptr)
+{
+    bool              result     = false;
+    const auto* const value_ptr  = in_object.find_ptr(in_key);
+    const std::string value_path = in_path +
+                                   "."     +
+                                   in_key;
+
+    if (value_ptr == nullptr)
+    {
+        *out_error_ptr = value_path +
+                         " is missing";
+    }
+    else
+    {
+        result = parse_unsigned(*value_ptr,
+                                value_path,
+                                out_value_ptr,
+                                out_error_ptr);
+    }
+
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_resolution(const Utils::Json::JsonValue& in_value,
+                                                      const std::string&            in_path,
+                                                      PictureResolution*            out_resolution_ptr,
+                                                      std::string*                  out_error_ptr)
+{
+    const auto* const areas_ptr     = in_value.find_ptr("picture_areas");
+    const std::string areas_path    = in_path +
+                                      ".picture_areas";
+    bool              result        = false;
+    const auto* const textures_ptr  = in_value.find_ptr("render_textures");
+    const std::string textures_path = in_path +
+                                      ".render_textures";
+
+    *out_resolution_ptr = PictureResolution();
+
+    if (in_value.type != Utils::Json::JsonValueType::OBJECT)
+    {
+        *out_error_ptr = in_path +
+                         ": expected an object";
+
+        goto end;
+    }
+
+    if (check_keys(in_value,
+                   {"asked_height", "asked_width", "picture_areas", "render_textures"},
+                   in_path,
+                   out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (areas_ptr    == nullptr ||
+        textures_ptr == nullptr)
+    {
+        *out_error_ptr = in_path +
+                         ": picture_areas and render_textures are both needed";
+
+        goto end;
+    }
+
+    if (parse_required_unsigned(in_value,
+                                in_path,
+                                "asked_height",
+                               &out_resolution_ptr->asked_height,
+                                out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (parse_required_unsigned(in_value,
+                                in_path,
+                                "asked_width",
+                               &out_resolution_ptr->asked_width,
+                                out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (out_resolution_ptr->asked_height == 0 ||
+        out_resolution_ptr->asked_width  == 0)
+    {
+        *out_error_ptr = in_path +
+                         ": asked_height and asked_width must not be 0";
+
+        goto end;
+    }
+
+    if (parse_resolution_areas(*areas_ptr,
+                               areas_path,
+                              &out_resolution_ptr->area_vec,
+                               out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (parse_resolution_textures(*textures_ptr,
+                                  textures_path,
+                                 &out_resolution_ptr->render_texture_vec,
+                                  out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    out_resolution_ptr->is_enabled = true;
+    result                         = true;
+
+end:
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_resolution_areas(const Utils::Json::JsonValue& in_array,
+                                                            const std::string&            in_path,
+                                                            std::vector<PictureArea>*     out_area_vec_ptr,
+                                                            std::string*                  out_error_ptr)
+{
+    bool result = false;
+
+    if (in_array.type != Utils::Json::JsonValueType::ARRAY)
+    {
+        *out_error_ptr = in_path +
+                         ": expected an array";
+
+        goto end;
+    }
+
+    for (size_t n_area = 0;
+                n_area < in_array.item_vec.size();
+              ++n_area)
+    {
+        PictureArea       area;
+        const std::string area_path  = in_path                +
+                                       "["                    +
+                                       std::to_string(n_area) +
+                                       "]";
+        const auto&       area_value = in_array.item_vec.at(n_area);
+
+        /* The number of each key. */
+        const std::array<std::pair<const char*, uint32_t*>, 4> number_array =
+        { {
+            {"height", &area.height},
+            {"width",  &area.width},
+            {"x",      &area.x},
+            {"y",      &area.y}
+        } };
+
+        if (check_keys(area_value,
+                       {"height", "mode", "note", "width", "x", "y"},
+                       area_path,
+                       out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        for (const auto& number_pair : number_array)
+        {
+            if (parse_required_unsigned(area_value,
+                                        area_path,
+                                        number_pair.first,
+                                        number_pair.second,
+                                        out_error_ptr) == false)
+            {
+                goto end;
+            }
+        }
+
+        if (parse_resolution_mode(area_value,
+                                  area_path,
+                                 &area.mode,
+                                  out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        for (const auto& other_area : *out_area_vec_ptr)
+        {
+            if (other_area.height == area.height &&
+                other_area.width  == area.width  &&
+                other_area.x      == area.x      &&
+                other_area.y      == area.y)
+            {
+                *out_error_ptr = area_path +
+                                 ": the area is in the list already";
+
+                goto end;
+            }
+        }
+
+        out_area_vec_ptr->push_back(area);
+    }
+
+    result = true;
+
+end:
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_resolution_mode(const Utils::Json::JsonValue& in_object,
+                                                           const std::string&            in_path,
+                                                           ResolutionMode*               out_mode_ptr,
+                                                           std::string*                  out_error_ptr)
+{
+    const auto* const mode_ptr = in_object.find_ptr("mode");
+    std::string       mode_name;
+    bool              result   = false;
+
+    if (mode_ptr != nullptr)
+    {
+        mode_name = mode_ptr->string_value;
+    }
+
+    if (mode_name == "fixed")
+    {
+        *out_mode_ptr = ResolutionMode::FIXED;
+        result        = true;
+    }
+    else
+    if (mode_name == "follows_picture")
+    {
+        *out_mode_ptr = ResolutionMode::FOLLOWS_PICTURE;
+        result        = true;
+    }
+    else
+    {
+        *out_error_ptr = in_path +
+                         ".mode: expected \"fixed\" or \"follows_picture\"";
+    }
+
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_resolution_textures(const Utils::Json::JsonValue& in_array,
+                                                               const std::string&            in_path,
+                                                               std::vector<RenderTexture>*   out_texture_vec_ptr,
+                                                               std::string*                  out_error_ptr)
+{
+    bool result = false;
+
+    if (in_array.type != Utils::Json::JsonValueType::ARRAY)
+    {
+        *out_error_ptr = in_path +
+                         ": expected an array";
+
+        goto end;
+    }
+
+    for (size_t n_texture = 0;
+                n_texture < in_array.item_vec.size();
+              ++n_texture)
+    {
+        RenderTexture     texture;
+        const std::string texture_path  = in_path                   +
+                                          "["                       +
+                                          std::to_string(n_texture) +
+                                          "]";
+        const auto&       texture_value = in_array.item_vec.at(n_texture);
+
+        /* The number of each key. */
+        const std::array<std::pair<const char*, uint32_t*>, 3> number_array =
+        { {
+            {"format", &texture.format},
+            {"height", &texture.height},
+            {"width",  &texture.width}
+        } };
+
+        if (check_keys(texture_value,
+                       {"format", "height", "mode", "note", "width"},
+                       texture_path,
+                       out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        for (const auto& number_pair : number_array)
+        {
+            if (parse_required_unsigned(texture_value,
+                                        texture_path,
+                                        number_pair.first,
+                                        number_pair.second,
+                                        out_error_ptr) == false)
+            {
+                goto end;
+            }
+        }
+
+        if (parse_resolution_mode(texture_value,
+                                  texture_path,
+                                 &texture.mode,
+                                  out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        for (const auto& other_texture : *out_texture_vec_ptr)
+        {
+            if (other_texture.format == texture.format &&
+                other_texture.height == texture.height &&
+                other_texture.width  == texture.width)
+            {
+                *out_error_ptr = texture_path +
+                                 ": the texture is in the list already";
+
+                goto end;
+            }
+        }
+
+        out_texture_vec_ptr->push_back(texture);
     }
 
     result = true;

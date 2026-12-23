@@ -5,6 +5,7 @@
 #ifndef STEREO_CONVERTERDLL_PICTURE_PLACEMENT_H
 #define STEREO_CONVERTERDLL_PICTURE_PLACEMENT_H
 
+#include "analysis/recipe/types.h"
 #include "stereo/core/resolution_policy.h"
 #include "stereo/core/types.h"
 #include <stdint.h>
@@ -46,6 +47,10 @@ namespace Stereo
             /* Writes to the log how large what the application renders to is made, and where the picture is if there are bars around it. */
             void log_sizes(const std::string&           in_what,
                            const Stereo::Core::LogFunc& in_log_func) const;
+
+            /* A part of the picture that the application draws to, or copies. One that does not follow the picture keeps its size, and its place from the corner of the picture. */
+            Stereo::Core::PixelRect place_area(const Stereo::Core::PixelRect&          in_area,
+                                               const Analysis::Recipe::ResolutionMode& in_mode) const;
 
             /* The pixel of the frame under the centre of a pixel of the application. A pixel outside of the picture gives the nearest one inside. */
             void place_pixel(const int64_t& in_x,

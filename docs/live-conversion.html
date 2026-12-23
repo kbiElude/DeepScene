@@ -89,7 +89,7 @@
 <tr><th>API</th><th>Folder</th><th>Classes</th></tr>
 <tr><td>Direct3D 8</td><td><code>runtime/converter_dll/D3D8</code></td><td><code>D3D8EyeRenderer</code>, <code>D3D8ResolutionScaler</code>, <code>D3D8WindowedMode</code>, <code>D3D8HostMemoryExporter</code></td></tr>
 <tr><td>Direct3D 7</td><td><code>runtime/converter_dll/D3D7</code></td><td><code>D3D7EyeRenderer</code>, <code>D3D7SurfaceTwins</code>, <code>D3D7WindowedMode</code>, <code>D3D7HostMemoryExporter</code></td></tr>
-<tr><td>Direct3D 9</td><td><code>runtime/converter_dll/D3D9</code></td><td><code>D3D9EyeRenderer</code>, <code>D3D9SideBySideTarget</code>, <code>D3D9TextureTwinTable</code>, <code>D3D9SceneDepthReader</code>, <code>D3D9ShaderDrawAnalyzer</code>, <code>D3D9DriverFunctions</code>, <code>D3D9ReadbackSurface</code>, <code>D3D9HostMemoryExporter</code>, <code>D3D9WindowHider</code></td></tr>
+<tr><td>Direct3D 9</td><td><code>runtime/converter_dll/D3D9</code></td><td><code>D3D9EyeRenderer</code>, <code>D3D9SideBySideTarget</code>, <code>D3D9EyeTextureTable</code>, <code>D3D9SceneDepthReader</code>, <code>D3D9ShaderDrawAnalyzer</code>, <code>D3D9DriverFunctions</code>, <code>D3D9ReadbackSurface</code>, <code>D3D9HostMemoryExporter</code>, <code>D3D9WindowHider</code></td></tr>
 <tr><td>OpenGL</td><td><code>runtime/converter_dll/OpenGL</code></td><td><code>GLEyeRenderer</code>, <code>GLEyeTargets</code>, <code>GLFrameReader</code>, <code>GLResolutionScaler</code>, <code>GLFrameExporter</code>, <code>GLSharedImageWriter</code>, <code>GLDriverFunctions</code>, <code>GLExtensionFunctions</code></td></tr>
 </table>
 
@@ -204,14 +204,14 @@
 </figure>
 
 <h3>What the adapters share</h3>
-<p>The adapters of Direct3D 7, Direct3D 8 and OpenGL share what does not depend on the API.</p>
+<p>The adapters of all four APIs share what does not depend on the API.</p>
 <table>
 <tr><th>Piece</th><th>What it does</th></tr>
 <tr><td><code>RenderScalePlanner</code></td><td>The scale: the least of what fits the eye, what the channel holds (<code>EyeImageLimits</code>) and what a surface of the API can be. <code>ResolutionPolicy</code> keeps it between 1 and 4.</td></tr>
 <tr><td><code>PicturePlacement</code></td><td>Holds what was decided: the scale, the size of the image and where the picture is in it. Says where a pixel, a rectangle or an area of the program is in the image.</td></tr>
 <tr><td><code>ResolutionPolicy::scale_rect</code></td><td>The scaling of a rectangle.</td></tr>
-<tr><td><code>ResolutionHazardGate</code></td><td>The reasons that a program is stopped for when it does what depends on the size of what it renders to (Direct3D 8 and OpenGL).</td></tr>
-<tr><td>The lines of the log</td><td>The same wording for all three APIs.</td></tr>
+<tr><td><code>ResolutionHazardGate</code></td><td>The reasons that a program is stopped for when it does what depends on the size of what it renders to (Direct3D 8, Direct3D 9 and OpenGL).</td></tr>
+<tr><td>The lines of the log</td><td>The same wording for all APIs.</td></tr>
 </table>
 
 <h3>What each adapter makes larger</h3>
@@ -219,6 +219,7 @@
 <tr><th>API</th><th>Made larger</th><th>Largest surface</th></tr>
 <tr><td>Direct3D 8</td><td>The back buffer and its depth buffer, and the viewports set for the back buffer (<code>D3D8ResolutionScaler</code>). A render target of another size that the program makes stays as it is.</td><td>None known.</td></tr>
 <tr><td>Direct3D 7</td><td>The back buffer, its twin and the depth buffer; viewport, clear rectangles and vertex positions to match (<code>D3D7WindowedMode</code>).</td><td>2048 on a side.</td></tr>
+<tr><td>Direct3D 9</td><td>The surface for both eyes, its depth buffer, and the textures that the recipe says follow the picture (<a href="#d3d9-size">below</a>).</td><td>What the device reports: half of its largest texture width, because both eyes are side by side, and its largest height.</td></tr>
 <tr><td>OpenGL</td><td>The framebuffers of the eyes, the textures the program renders to, and what the program states in pixels (<code>GLResolutionScaler</code>).</td><td>The driver's maximum renderbuffer size.</td></tr>
 </table>
 
@@ -233,7 +234,7 @@
 <p>Without a headset (the preview window alone) these choices are disabled, and the list starts at 1920 x 1080.</p>
 
 <h3 id="eyelayout">A size per eye</h3>
-<p>The VR player can instead ask for a size per eye (<code>FrameChannel::set_target_eye_size()</code>; <code>StereoPresenter --eye-size</code> does the same), with or without a headset. The image of each eye has exactly that size. (Direct3D 9 is the exception: see <a href="#d3d9">Direct3D 9</a>.) The program is rendered at its own proportions with the scale above, and <code>RenderScalePlanner::choose_layout</code> places that picture in the middle of the image. A program whose picture does not fit (it would have to be smaller than it asks, or the API cannot make the surface) is made as large as it asks, and the image is that size.</p>
+<p>The VR player can instead ask for a size per eye (<code>FrameChannel::set_target_eye_size()</code>; <code>StereoPresenter --eye-size</code> does the same), with or without a headset. The image of each eye has exactly that size. The program is rendered at its own proportions with the scale above, and <code>RenderScalePlanner::choose_layout</code> places that picture in the middle of the image. A program whose picture does not fit (it would have to be smaller than it asks, or the API cannot make the surface) is made as large as it asks, and the image is that size.</p>
 <table>
 <tr><th>Piece</th><th>What it does</th></tr>
 <tr><td><code>EyeLayout</code></td><td>The size of the image (the frame) and the rectangle of it that the program renders to (the picture).</td></tr>
@@ -419,16 +420,25 @@
 <p>A program that computes its positions in vertex shaders has no matrices to change, so <code>D3D9EyeRenderer</code> gives the device the shaders as the recipe edits them (<a href="recipes.html#format-shaders">Positions computed in shaders</a>). Both eyes are drawn side by side into one surface that stands in for the back buffer.</p>
 <table>
 <tr><th>What the program does</th><th>What the converter does</th></tr>
-<tr><td>Makes or resets the device</td><td>Makes the surface for both eyes, twice as wide as the back buffer (<code>D3D9SideBySideTarget</code>). A depth buffer gets a stand-in of the same width, a texture, so that it can be read.</td></tr>
+<tr><td>Makes or resets the device</td><td>Makes the surface for both eyes, side by side (<code>D3D9SideBySideTarget</code>), each as large as the image of an eye. A depth buffer gets a stand-in of the same width, a texture, so that it can be read.</td></tr>
 <tr><td>Draws to the back buffer</td><td>Makes the draw twice, in the viewport of each eye and with the shift of that eye. The next draw starts with the eye that the last one ended with, so the viewport changes once for a draw.</td></tr>
 <tr><td>Draws to another target</td><td>Makes the draw once, without a shift.</td></tr>
 <tr><td>Clears or fills the picture</td><td>Does it in both halves.</td></tr>
-<tr><td>Copies the picture to a texture</td><td>Copies the half of each eye. The right eye's goes to a twin of the texture (<code>D3D9TextureTwinTable</code>), which the right eye samples from in place of it.</td></tr>
+<tr><td>Copies the picture to a texture</td><td>Copies the picture of each eye. The right eye's goes to a texture of its own (<code>D3D9EyeTextureTable</code>), which the right eye samples from in place of it. If the texture is enlarged with the picture, the left eye has one of its own too.</td></tr>
 <tr><td>Presents</td><td>Copies the left eye to the back buffer, for the window of the program. Places the eyes for the next frame, and passes the images on to the frame channel (<code>D3D9HostMemoryExporter</code>). After the present it waits for the headset to want the next frame.</td></tr>
 </table>
 
-<h3>The size of the images</h3>
-<p>The program renders at the size that it asks for, and the image of each eye has that size: the size that the VR player asks for is not followed. A program with a setting for its screen size can be given a larger one there.</p>
+<h3 id="d3d9-size">The size of the images</h3>
+<p>The picture is made as large as the image of an eye holds. A program with shaders also draws parts of its picture in a fixed size, a glow that it blurs in a corner, say, and those must not get larger. The calls do not tell the two apart, so the <a href="recipes.html#format-resolution">recipe</a> has a list of the areas of the picture and of the textures, with a mode for each. <code>ResolutionModeFinder</code> looks them up. Without the list the program is shown at the size it asks for, and the log says so.</p>
+<table>
+<tr><th>What the program gives in pixels</th><th>What the device gets</th></tr>
+<tr><td>A viewport in the picture</td><td>If the area follows the picture: the corner and the size, scaled. If it is fixed: its own size, moved with the corner of the picture.</td></tr>
+<tr><td>Scissor rectangles, rectangles of clears and fills</td><td>Each edge, scaled, so that rectangles which touch still do.</td></tr>
+<tr><td>A copy of the picture to a texture</td><td>The rectangles of both, each by its own mode. A copy that is stretched only because of that is filtered.</td></tr>
+<tr><td>The half pixel by which Direct3D 9 programs move full-screen shapes and texture coordinates</td><td>The difference to half a pixel of the larger picture, in z and w of the constant that has the shift. The shaders with a <code>pixel_alignment</code> add it.</td></tr>
+<tr><td>Questions for the viewport, the scissor rectangle or a texture</td><td>The program gets its own values back.</td></tr>
+</table>
+<p>An area or a texture that is not in the list ends the program with a message that names it. So does what cannot be enlarged: vertices in pixels, points, and reading back the pixels of a texture that got larger.</p>
 
 <h3>What a draw is</h3>
 <p>The renderer asks an <code>ILiveDrawAnalyzer</code> what a draw is, and does not know how the answer is found. The recipe names the analysis (<code>live_analysis</code>), so a program that is harder to understand can have another one. <code>D3D9ShaderDrawAnalyzer</code> follows only the calls that set a vertex shader: every draw belongs to the scene, and its shaders say whether it is shifted.</p>

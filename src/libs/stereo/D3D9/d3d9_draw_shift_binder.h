@@ -16,18 +16,19 @@ namespace Stereo
 {
     namespace D3D9
     {
-        /* Gives the device the shift of an eye before a draw, or no shift if the shaders that the device has now are not shifted (see D3D9EditedShaderTable). */
+        /* Gives the device the shift of an eye and the correction of the half pixels before a draw, or none of what the shaders that the device has now are not to be given (see D3D9EditedShaderTable). */
         class D3D9DrawShiftBinder
         {
         public:
             /* The table must outlive the binder. */
             explicit D3D9DrawShiftBinder(const D3D9EditedShaderTable& in_shader_table);
 
-            /* To be called before each draw. The shift is that of a draw which is moved for the eye; the caller gives an empty one for a draw that it leaves alone. Returns
-             * false, with the reason in the error, if the recipe does not say what the shaders do, or if the device refuses.
+            /* To be called before each draw. The shift is that of a draw which is moved for the eye; the caller gives an empty one for a draw that it leaves alone. The
+             * correction is that of the part of the picture that is drawn to, and empty if nothing is enlarged. Returns false, with the reason in the error, if the recipe does not say what the shaders do, or if the device refuses.
              */
             bool bind(Interception::Hooks::D3D9::IDirect3DDevice9* in_device_ptr,
                       const Core::EyeShift&                        in_eye_shift,
+                      const Core::HalfPixelCorrection&             in_half_pixel_correction,
                       const uint32_t&                              in_n_frame,
                       std::string*                                 out_error_ptr);
 
@@ -46,14 +47,14 @@ namespace Stereo
 
         private:
             /* Asks the device for its shaders (a state block can set them, too) and the table for what they do. */
-            bool find_is_shifted(Interception::Hooks::D3D9::IDirect3DDevice9* in_device_ptr,
-                                 const uint32_t&                              in_n_frame,
-                                 std::string*                                 out_error_ptr);
+            bool find_treatment(Interception::Hooks::D3D9::IDirect3DDevice9* in_device_ptr,
+                                  const uint32_t&                              in_n_frame,
+                                  std::string*                                 out_error_ptr);
 
-            D3D9EyeShiftConstantWriter   m_constant_writer;
-            bool                         m_is_known;   /* whether m_is_shifted is about the shaders that the device has now */
-            bool                         m_is_shifted;
-            const D3D9EditedShaderTable& m_shader_table;
+            D3D9EyeShiftConstantWriter           m_constant_writer;
+            bool                                 m_is_known;        /* whether m_treatment is about the shaders that the device has now */
+            const D3D9EditedShaderTable&         m_shader_table;
+            D3D9EditedShaderTable::DrawTreatment m_treatment;
         };
     }
 }

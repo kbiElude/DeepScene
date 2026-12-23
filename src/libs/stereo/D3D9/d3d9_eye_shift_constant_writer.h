@@ -7,6 +7,7 @@
 
 #include "interception/hooks/D3D9/types.h"
 #include "stereo/core/types.h"
+#include <array>
 #include <stdint.h>
 #include <string>
 
@@ -15,7 +16,7 @@ namespace Stereo
     namespace D3D9
     {
         /* Writes the shift of an eye to the vertex shader constant from which the edited shaders read it (see Analysis::Recipe::ShaderEditSet): the x of the constant
-         * is EyeShift::x_offset, the y EyeShift::x_offset_per_w. A value that the constant already has is not written again.
+         * is EyeShift::x_offset, the y EyeShift::x_offset_per_w, the z and the w are those of the HalfPixelCorrection. A value that the constant already has is not written again.
          */
         class D3D9EyeShiftConstantWriter
         {
@@ -37,11 +38,15 @@ namespace Stereo
                        Interception::Hooks::D3D9::IDirect3DDevice9*                                    in_device_ptr,
                        const uint32_t&                                                                 in_shift_register,
                        const Core::EyeShift&                                                           in_eye_shift,
+                       const Core::HalfPixelCorrection&                                                in_half_pixel_correction,
                        std::string*                                                                    out_error_ptr);
 
         private:
-            bool           m_is_known;      /* whether the constant has m_written_shift */
-            Core::EyeShift m_written_shift;
+            /* The numbers of the constant. */
+            typedef std::array<float, 4> Constant;
+
+            bool     m_is_known;         /* whether the constant has m_written_constant */
+            Constant m_written_constant;
         };
     }
 }

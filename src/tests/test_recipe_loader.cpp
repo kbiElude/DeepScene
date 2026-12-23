@@ -2386,7 +2386,7 @@ TEST_F(RecipeLoaderTest, ShaderEditsThatCannotBeUsedAreRefused)
 
     expect_edits_refused_func("sometimes", good_edit,                                                                                   "shaders[0].shift: expected");
     expect_edits_refused_func("always",    "",                                                                                          "edits: the list is empty");
-    expect_edits_refused_func("never",     good_edit,                                                                                   "never shifted has no edits");
+    expect_edits_refused_func("never",     good_edit,                                                                                   "has no edits");
     expect_edits_refused_func("always",    "{\"op\": \"move\", \"at_word\": 4, \"words\": [], \"note\": \"n\"}",                            "edits[0].op: expected");
     expect_edits_refused_func("always",    "{\"op\": \"insert\", \"at_word\": 4, \"words\": [\"00000001\"], \"note\": \"\"}",                 "edits[0].note: expected");
     expect_edits_refused_func("always",    "{\"op\": \"insert\", \"at_word\": 4, \"words\": [\"00000001\"]}",                               "at_word, note, op and words are all needed");
@@ -2411,4 +2411,90 @@ TEST_F(RecipeLoaderTest, ShaderEditsThatCannotBeUsedAreRefused)
     expect_pixel_shaders_refused_func("by_pixel_shader", "[{\"hash\": \"0x00000000000000a1\"}]",                                "hash and shift are both needed");
     expect_pixel_shaders_refused_func("by_pixel_shader", "[{\"hash\": \"0x00000000000000a1\", \"shift\": \"by_pixel_shader\"}]", "pixel_shaders[0].shift: expected");
     expect_pixel_shaders_refused_func("by_pixel_shader", "[" + shifted_shader + "," + shifted_shader + "]",                     "pixel_shaders[1].hash: the pixel shader is in the list already");
+}
+
+TEST_F(RecipeLoaderTest, TheResolutionSectionIsRead)
+{
+    const std::string        text = get_recipe_text("\"resolution\": {\"asked_width\": 1024, \"asked_height\": 768, \"picture_areas\": ["
+                                                    "{\"x\": 1, \"y\": 2, \"width\": 3, \"height\": 4, \"mode\": \"fixed\", \"note\": \"a corner\"}], \"render_textures\": ["
+                                                    "{\"width\": 5, \"height\": 6, \"format\": 21, \"mode\": \"follows_picture\"}]},",
+                                                    "");
+    std::string              error;
+    Analysis::Recipe::Recipe recipe;
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(text,
+                                                     &recipe,
+                                                     &error) ) << error;
+
+    const auto& resolution = recipe.picture_resolution;
+
+    EXPECT_TRUE(resolution.is_enabled);
+    EXPECT_EQ  (resolution.asked_height, 768u);
+    EXPECT_EQ  (resolution.asked_width,  1024u);
+
+    ASSERT_EQ(resolution.area_vec.size(),              1u);
+    EXPECT_EQ(resolution.area_vec.at(0).height,        4u);
+    EXPECT_EQ(resolution.area_vec.at(0).mode,          Analysis::Recipe::ResolutionMode::FIXED);
+    EXPECT_EQ(resolution.area_vec.at(0).width,         3u);
+    EXPECT_EQ(resolution.area_vec.at(0).x,             1u);
+    EXPECT_EQ(resolution.area_vec.at(0).y,             2u);
+
+    ASSERT_EQ(resolution.render_texture_vec.size(),       1u);
+    EXPECT_EQ(resolution.render_texture_vec.at(0).format, 21u);
+    EXPECT_EQ(resolution.render_texture_vec.at(0).height, 6u);
+    EXPECT_EQ(resolution.render_texture_vec.at(0).mode,   Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE);
+    EXPECT_EQ(resolution.render_texture_vec.at(0).width,  5u);
+}
+
+TEST_F(RecipeLoaderTest, AResolutionSectionThatCannotBeUsedIsRefused)
+{
+    const std::string good_area    = "{\"x\": 1, \"y\": 2, \"width\": 3, \"height\": 4, \"mode\": \"fixed\"}";
+    const std::string good_texture = "{\"width\": 5, \"height\": 6, \"format\": 21, \"mode\": \"fixed\"}";
+
+    const auto expect_section_refused_func = [&](const std::string& in_width,
+                                                 const std::string& in_areas,
+                                                 const std::string& in_textures,
+                                                 const std::string& in_message_part)
+    {
+        const std::string section = "\"resolution\": {\"asked_width\": " + in_width + ", \"asked_height\": 768, \"picture_areas\": [" + in_areas + "], \"render_textures\": [" + in_textures + "]},";
+        const std::string text    = get_recipe_text(section,
+                                                    "");
+
+        expect_refused(text,
+                       in_message_part);
+    };
+
+    expect_section_refused_func("0",    good_area,                                                                      good_texture,                                                   "must not be 0");
+    expect_section_refused_func("1024", good_area + "," + good_area,                                                    good_texture,                                                   "picture_areas[1]: the area is in the list already");
+    expect_section_refused_func("1024", "{\"x\": 1, \"y\": 2, \"width\": 3, \"mode\": \"fixed\"}",                      good_texture,                                                   "picture_areas[0].height is missing");
+    expect_section_refused_func("1024", "{\"x\": 1, \"y\": 2, \"width\": 3, \"height\": 4, \"mode\": \"larger\"}",      good_texture,                                                   "picture_areas[0].mode: expected");
+    expect_section_refused_func("1024", good_area,                                                                      good_texture + "," + good_texture,                              "render_textures[1]: the texture is in the list already");
+    expect_section_refused_func("1024", good_area,                                                                      "{\"width\": 5, \"height\": 6, \"mode\": \"fixed\"}",           "render_textures[0].format is missing");
+}
+
+TEST_F(RecipeLoaderTest, AShaderThatIsNeverShiftedCanHaveEditsForThePixelAlignment)
+{
+    const auto get_text_func = [&](const std::string& in_mode)
+    {
+        const std::string shader  = "{\"hash\": \"0x0123456789abcdef\", \"shift\": \"never\", \"pixel_alignment\": \"" + in_mode + "\", \"edits\": [{\"op\": \"insert\", \"at_word\": 4, \"words\": [\"00000001\"], \"note\": \"n\"}]}";
+        const std::string section = "\"shader_edits\": {\"format\": \"d3d9_bytecode\", \"eye_shift\": {\"binding\": \"vs_float_constant\", \"register\": 255}, \"shaders\": [" + shader + "]},";
+
+        return get_recipe_text(section,
+                               "");
+    };
+
+    std::string              error;
+    const std::string        good_text = get_text_func("every_draw");
+    Analysis::Recipe::Recipe recipe;
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(good_text,
+                                                     &recipe,
+                                                     &error) ) << error;
+    EXPECT_EQ  (recipe.shader_edit_set.shader_vec.at(0).pixel_alignment_mode,
+                Analysis::Recipe::PixelAlignmentMode::EVERY_DRAW);
+    EXPECT_EQ  (recipe.shader_edit_set.shader_vec.at(0).edit_vec.size(),
+                1u);
+
+    expect_refused(get_text_func("sometimes"),
+                   "pixel_alignment: expected");
 }

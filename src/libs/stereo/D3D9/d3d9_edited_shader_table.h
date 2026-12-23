@@ -16,11 +16,18 @@ namespace Stereo
     namespace D3D9
     {
         /* Knows the shaders of an application and what the recipe says about them (see Analysis::Recipe::ShaderEditSet): it makes the changed code of a vertex shader, and
-         * says whether a draw with two shaders is shifted. It calls no device, and does not say which draws are of the scene: that is for the caller.
+         * says what a draw with two shaders is given (see DrawTreatment). It calls no device, and does not say which draws are of the scene: that is for the caller.
          */
         class D3D9EditedShaderTable
         {
         public:
+            /* What the vertex shader of a draw is given. */
+            struct DrawTreatment
+            {
+                bool is_pixel_aligned = true; /* the HalfPixelCorrection; a shader that has no use for it does not read it */
+                bool is_shifted       = true; /* the EyeShift                                                              */
+            };
+
             D3D9EditedShaderTable();
 
             /* To be called for each shader that the application creates, with the code that it gave. A new shader can be at the address of one that is gone. */
@@ -38,14 +45,14 @@ namespace Stereo
             /* Forgets the shaders, not what the recipe says. */
             void clear();
 
-            /* Whether a draw with the shaders is shifted; a draw with a vertex shader that was not added is. Returns false, with the reason in the error, if the recipe does
+            /* What a draw with the shaders is given; a draw with a vertex shader that was not added is given everything. Returns false, with the reason in the error, if the recipe does
              * not list the vertex shader, or not the pixel shader where the shift depends on it.
              */
-            bool decide_shift(const void*     in_vertex_shader_ptr,
-                              const void*     in_pixel_shader_ptr,
-                              const uint32_t& in_n_frame,
-                              bool*           out_is_shifted_ptr,
-                              std::string*    out_error_ptr) const;
+            bool decide_treatment(const void*     in_vertex_shader_ptr,
+                                  const void*     in_pixel_shader_ptr,
+                                  const uint32_t& in_n_frame,
+                                  DrawTreatment*  out_treatment_ptr,
+                                  std::string*    out_error_ptr) const;
 
             /* The code to create a vertex shader with: changed as the recipe says, or as it is if the recipe does not list the shader (an application can create shaders that it never
              * draws with). Returns false, with the reason in the error, if the code is not what the edits expect.

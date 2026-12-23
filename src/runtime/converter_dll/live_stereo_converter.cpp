@@ -75,8 +75,14 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
 
     if (in_recipe.shader_edit_set.is_enabled)
     {
+        const auto write_log_func = [this](const std::string& in_message)
+        {
+            m_log.write(in_message);
+        };
+
         m_live_state.d3d9_renderer_ptr.reset(new D3D9EyeRenderer(in_recipe,
-                                                                 write_failure_func) );
+                                                                 write_failure_func,
+                                                                 write_log_func) );
     }
 
     for (uint32_t n_api_func = 0;
@@ -284,6 +290,10 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
             return (m_live_state.scaler_ptr != nullptr) ? m_live_state.scaler_ptr->get_placement().get_picture()
                                                         : Stereo::Core::PixelRect();
         };
+        const auto get_d3d9_picture_func = [this]()
+        {
+            return m_live_state.d3d9_renderer_ptr->get_placement().get_picture();
+        };
 
         m_paced_frame_publisher_ptr.reset     (new PacedFramePublisher(std::move(d3d8_exporter_ptr),
                                                                        get_d3d8_picture_func,
@@ -292,7 +302,7 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
                                                                        get_d3d7_picture_func,
                                                                        m_log) );
         m_d3d9_paced_frame_publisher_ptr.reset(new PacedFramePublisher(std::move(d3d9_exporter_ptr),
-                                                                       nullptr, /* in_picture_func: the picture fills the images */
+                                                                       get_d3d9_picture_func,
                                                                        m_log) );
     }
 
@@ -338,6 +348,12 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
                                                             target_height);
         m_live_state.d3d7_windowed_mode.set_is_enabled     (is_shown_elsewhere);
         m_live_state.d3d9_window_hider.set_is_enabled      (is_shown_elsewhere);
+
+        if (m_live_state.d3d9_renderer_ptr != nullptr)
+        {
+            m_live_state.d3d9_renderer_ptr->set_target_eye_size(target_width,
+                                                                target_height);
+        }
 
         m_live_state.gl_renderer_ptr.reset(new GLEyeRenderer(m_live_state.core_ptr.get(),
                                                              is_shown_elsewhere,
@@ -715,19 +731,19 @@ std::string Stereo::ConverterDLL::LiveStereoConverter::make_statistics_line() co
         const auto  d3d9_stats           = m_live_state.d3d9_renderer_ptr->get_statistics();
         const float eye_separation       = m_live_state.core_ptr->get_effective_eye_separation();
 
-        d3d9_text = ", Direct3D 9: "                               +
-                    std::to_string(d3d9_stats.n_scene_draws)       +
-                    " draws made for each eye, "                   +
-                    std::to_string(d3d9_stats.n_single_draws)      +
-                    " made once, "                                 +
-                    std::to_string(d3d9_stats.n_failed_draws)      +
-                    " refused by the device, "                     +
-                    std::to_string(d3d9_stats.n_twins)             +
-                    " twin textures, the depth measured in "       +
-                    std::to_string(m_live_state.n_measured_frames) +
-                    " frames, the eyes now "                       +
-                    std::to_string(eye_separation)                 +
-                    " apart and converged at "                     +
+        d3d9_text = ", Direct3D 9: "                                 +
+                    std::to_string(d3d9_stats.n_scene_draws)         +
+                    " draws made for each eye, "                     +
+                    std::to_string(d3d9_stats.n_single_draws)        +
+                    " made once, "                                   +
+                    std::to_string(d3d9_stats.n_failed_draws)        +
+                    " refused by the device, "                       +
+                    std::to_string(d3d9_stats.n_eye_textures)        +
+                    " textures for each eye, the depth measured in " +
+                    std::to_string(m_live_state.n_measured_frames)   +
+                    " frames, the eyes now "                         +
+                    std::to_string(eye_separation)                   +
+                    " apart and converged at "                       +
                     std::to_string(convergence_distance);
     }
 

@@ -91,10 +91,27 @@ namespace Analysis
         };
 
         /* The API of a function that a rule can be about. Each API has its own names for its transform states. */
+        /* What becomes of something that the application gives in pixels when the converter makes the picture larger. */
+        enum class ResolutionMode
+        {
+            FIXED,          /* the application gives it in the same pixels at every size of the picture */
+            FOLLOWS_PICTURE /* it is as many times larger as the picture                                */
+        };
+
         enum class RuleApi
         {
             D3D7,
             D3D8
+        };
+
+        /* Which draws of an edited shader line their pixels up with those of a texture or of the screen. In some APIs that takes an offset of half a pixel, which the application
+         * works out from the size that it knows. The edits of the shader correct the offset for a larger picture, with what is given to them next to the shift.
+         */
+        enum class PixelAlignmentMode
+        {
+            EVERY_DRAW,
+            NONE,
+            UNSHIFTED_DRAWS /* those that are not shifted: the shader draws the scene as well, whose vertices must stay where they are */
         };
 
         /* Where a shader reads a value that the replay or the converter gives it. Each shader format has its own kinds. */
@@ -388,10 +405,11 @@ namespace Analysis
         /* A shader of the application, and how it is changed. Uses ShaderEdit. */
         struct EditedShader
         {
-            uint64_t                 code_hash  = 0;                       /* names the shader (see ShaderBytecodePatcher::compute_code_hash)                                              */
-            std::vector<ShaderEdit>  edit_vec;                             /* in ascending order of position, none inside another                                                          */
-            std::map<uint64_t, bool> pixel_shader_shift_map;               /* BY_PIXEL_SHADER only: whether a draw is shifted, by the hash of the code of the pixel shader it is made with */
-            ShaderShiftMode          shift_mode = ShaderShiftMode::ALWAYS;
+            uint64_t                 code_hash            = 0;                        /* names the shader (see ShaderBytecodePatcher::compute_code_hash)                                              */
+            std::vector<ShaderEdit>  edit_vec;                                        /* in ascending order of position, none inside another                                                          */
+            PixelAlignmentMode       pixel_alignment_mode = PixelAlignmentMode::NONE;
+            std::map<uint64_t, bool> pixel_shader_shift_map;                          /* BY_PIXEL_SHADER only: whether a draw is shifted, by the hash of the code of the pixel shader it is made with */
+            ShaderShiftMode          shift_mode           = ShaderShiftMode::ALWAYS;
         };
 
         /* The shaders of an application that computes positions in shaders, where no matrix call can be changed. The edits make a shader add a shift to the position
@@ -405,6 +423,37 @@ namespace Analysis
             bool                                               is_enabled          = false;                       /* whether the recipe has the section */
             Analysis::APIDumpAnalysis::ShaderPositionMatrixMap position_matrix_map;                               /* where the shaders find the matrix for the position: for measuring depth and finding the camera */
             std::vector<EditedShader>                          shader_vec;
+        };
+
+        /* A part of the picture that the application draws to, or copies from or to, in the pixels that it has at the size of PictureResolution. */
+        struct PictureArea
+        {
+            uint32_t       height = 0;
+            ResolutionMode mode   = ResolutionMode::FIXED;
+            uint32_t       width  = 0;
+            uint32_t       x      = 0;
+            uint32_t       y      = 0;
+        };
+
+        /* A texture, or another surface, that the application draws or copies the picture to, by the size that it has at the size of PictureResolution. */
+        struct RenderTexture
+        {
+            uint32_t       format = 0; /* the number that the API has for it */
+            uint32_t       height = 0;
+            ResolutionMode mode   = ResolutionMode::FIXED;
+            uint32_t       width  = 0;
+        };
+
+        /* What the application gives in pixels, and what becomes of each when the converter makes the picture larger. What is not listed is not known, and ends the application
+         * when it is used with a larger picture. Uses PictureArea and RenderTexture.
+         */
+        struct PictureResolution
+        {
+            std::vector<PictureArea>   area_vec;
+            uint32_t                   asked_height = 0;     /* the size of the picture that the application asked for when the lists were made */
+            uint32_t                   asked_width  = 0;
+            bool                       is_enabled   = false; /* whether the recipe has the section                                              */
+            std::vector<RenderTexture> render_texture_vec;
         };
 
         /* Where the eyes converge and how far apart they are in the shift that a camera starts with (see ViewAnchorShift). */
@@ -460,6 +509,7 @@ namespace Analysis
             uint32_t                      key_scheme_version      = 0;
             std::vector<uint64_t>         overlay_draw_key_vec;            /* from "baked": draws in the space of the picture over a 3D scene: left as made and pushed */
             std::vector<PerEyeTexture>    per_eye_texture_vec;             /* from "baked"; see PerEyeTexture             */
+            PictureResolution             picture_resolution;              /* see PictureResolution; without it a converter that needs it makes nothing larger */
             DrawSelector                  pushed;                          /* draws that are pushed toward the viewer by comfort.overlay_parallax, whatever else they are */
             /* Makes the blocks that an OpenGL application gives between glBegin and glEnd by recording their calls and making them again for each eye, in place of compiling each into a
              * display list that the driver calls (see GLBlockRecorder). Faster for an application that gives thousands of blocks a frame. Off unless the recipe asks. */

@@ -204,6 +204,7 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::execute(const Capture::A
                 {
                     result = m_draw_shift_binder.bind(device_ptr,
                                                       m_eye_shift,
+                                                      Stereo::Core::HalfPixelCorrection(), /* in_half_pixel_correction: nothing is enlarged */
                                                       m_n_frame,
                                                       out_error_ptr);
                 }

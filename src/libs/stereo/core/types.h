@@ -66,6 +66,15 @@ namespace Stereo
             float x_offset_per_w = 0.0f;
         };
 
+        /* What the edited shaders of an application correct where it lines pixels up with an offset of half a pixel (see Analysis::Recipe::PixelAlignmentMode): half a pixel
+         * of the enlarged picture less half a pixel of the one that the application knows, in the coordinates of a texture (0 to 1 over the picture).
+         */
+        struct HalfPixelCorrection
+        {
+            float x = 0.0f;
+            float y = 0.0f;
+        };
+
         /* Called when the converter finds that it cannot convert the application correctly. It is not expected to return. What it does
          * instead (for example, log and end the process) is up to whoever supplies it.
          */

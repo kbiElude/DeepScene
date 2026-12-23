@@ -154,6 +154,30 @@ namespace Analysis
                                                  ShaderEditSet*                out_edit_set_ptr,
                                                  std::string*                  out_error_ptr);
 
+            static bool parse_resolution        (const Utils::Json::JsonValue& in_value,
+                                                 const std::string&            in_path,
+                                                 PictureResolution*            out_resolution_ptr,
+                                                 std::string*                  out_error_ptr);
+            static bool parse_resolution_areas  (const Utils::Json::JsonValue& in_array,
+                                                 const std::string&            in_path,
+                                                 std::vector<PictureArea>*     out_area_vec_ptr,
+                                                 std::string*                  out_error_ptr);
+            static bool parse_resolution_mode   (const Utils::Json::JsonValue& in_object,
+                                                 const std::string&            in_path,
+                                                 ResolutionMode*               out_mode_ptr,
+                                                 std::string*                  out_error_ptr);
+            static bool parse_resolution_textures(const Utils::Json::JsonValue& in_array,
+                                                  const std::string&            in_path,
+                                                  std::vector<RenderTexture>*   out_texture_vec_ptr,
+                                                  std::string*                  out_error_ptr);
+
+            /* Reads a number that the object must have. */
+            static bool parse_required_unsigned (const Utils::Json::JsonValue& in_object,
+                                                 const std::string&            in_path,
+                                                 const std::string&            in_key,
+                                                 uint32_t*                     out_value_ptr,
+                                                 std::string*                  out_error_ptr);
+
             static bool parse_shader_position_matrix(const Utils::Json::JsonValue&                    in_value,
                                                      const std::string&                               in_path,
                                                      Analysis::APIDumpAnalysis::ShaderPositionMatrix* out_matrix_ptr,

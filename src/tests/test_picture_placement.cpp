@@ -137,3 +137,21 @@ TEST(PicturePlacement, ImagesThatTheChannelCannotHoldAreRefused)
     EXPECT_FALSE(placement.check_can_be_passed_on(&error) );
     EXPECT_FALSE(error.empty() );
 }
+
+TEST(PicturePlacement, AnAreaThatDoesNotFollowThePictureKeepsItsSizeAndMovesWithTheCornerOfThePicture)
+{
+    Stereo::ConverterDLL::PicturePlacement placement;
+
+    placement.plan(ASKED_WIDTH,
+                   ASKED_HEIGHT,
+                   2048,  /* in_target_width       */
+                   2048,  /* in_target_height      */
+                   0);    /* in_max_surface_extent */
+
+    expect_rect(placement.place_area(make_rect(8, 16, 512, 256),
+                                     Analysis::Recipe::ResolutionMode::FIXED),
+                make_rect(8, 272, 512, 256) );
+    expect_rect(placement.place_area(make_rect(8, 16, 512, 256),
+                                     Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE),
+                make_rect(16, 288, 1024, 512) );
+}

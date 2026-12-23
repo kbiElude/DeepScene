@@ -20,6 +20,10 @@ namespace
 
     constexpr UINT EYE_HEIGHT     = 768;
     constexpr UINT EYE_WIDTH      = 1024;
+    constexpr UINT FIXED_HEIGHT   = 256; /* of the part of the picture that does not follow it */
+    constexpr UINT FIXED_WIDTH    = 512;
+    constexpr UINT LARGE_BAR_HEIGHT    = 256; /* of the bar above the picture, in the target of LARGE_TARGET_EXTENT */
+    constexpr UINT LARGE_TARGET_EXTENT = 2048;
     constexpr UINT N_COMPONENTS   = 4;   /* of a shader constant */
     constexpr UINT N_CONSTANTS    = 256;
     constexpr UINT SHIFT_REGISTER = 255;
@@ -50,17 +54,23 @@ namespace
     struct Copy
     {
         void* destination_ptr;
-        LONG  destination_x;
+        RECT  destination_rect;
         void* source_ptr;
-        LONG  source_x;
+        RECT  source_rect;
     };
 
     struct Draw
     {
         void*                render_target_ptr;
-        std::array<float, 2> shift_fp32vec2;
+        std::array<float, 4> shift_fp32vec4;
         void*                texture_ptr;
-        DWORD                viewport_x;
+        D3D9::D3DVIEWPORT9   viewport;
+    };
+
+    struct Fill
+    {
+        void* surface_ptr;
+        RECT  rect;
     };
 
     /* What a state block keeps. */
@@ -78,6 +88,7 @@ namespace
         std::array<float, N_CONSTANTS * N_COMPONENTS> constant_f32vec   = {};
         std::vector<Copy>                             copy_vec;
         std::vector<Draw>                             draw_vec;
+        std::vector<Fill>                             fill_vec;
         float                                         nearest_distance  = 0.0f;    /* of what is in the depth buffer */
         std::vector<std::unique_ptr<FakeObject>>      object_ptr_vec;
         FakeObject*                                   render_target_ptr = nullptr;
@@ -148,6 +159,14 @@ namespace
         return 1;
     }
 
+    HRESULT __stdcall color_fill(FakeDevice* in_device_ptr, void* in_surface_ptr, const RECT* in_rect_ptr, DWORD)
+    {
+        in_device_ptr->fill_vec.push_back({in_surface_ptr,
+                                           (in_rect_ptr != nullptr) ? *in_rect_ptr : RECT()});
+
+        return 0;
+    }
+
     HRESULT __stdcall create_memory_surface(FakeDevice* in_device_ptr, UINT in_width, UINT in_height, DWORD, DWORD, FakeObject** out_surface_ptr_ptr, HANDLE*)
     {
         *out_surface_ptr_ptr = make_object_ptr(in_device_ptr,
@@ -208,9 +227,9 @@ namespace
         const float* const shift_ptr = in_device_ptr->constant_f32vec.data() + SHIFT_REGISTER * N_COMPONENTS;
 
         in_device_ptr->draw_vec.push_back({in_device_ptr->render_target_ptr,
-                                           {shift_ptr[0], shift_ptr[1]},
+                                           {shift_ptr[0], shift_ptr[1], shift_ptr[2], shift_ptr[3]},
                                            in_device_ptr->state.texture_ptr,
-                                           in_device_ptr->state.viewport.X});
+                                           in_device_ptr->state.viewport});
 
         return 0;
     }
@@ -251,6 +270,17 @@ namespace
         *out_description_ptr        = {};
         out_description_ptr->Height = in_surface_ptr->height;
         out_description_ptr->Width  = in_surface_ptr->width;
+
+        return 0;
+    }
+
+    HRESULT __stdcall get_device_capabilities(FakeDevice*, D3D9::D3DCAPS9* out_capabilities_ptr)
+    {
+        constexpr DWORD MAX_EXTENT = 16384;
+
+        *out_capabilities_ptr                  = {};
+        out_capabilities_ptr->MaxTextureHeight = MAX_EXTENT;
+        out_capabilities_ptr->MaxTextureWidth  = MAX_EXTENT;
 
         return 0;
     }
@@ -401,9 +431,9 @@ namespace
     HRESULT __stdcall stretch_rect(FakeDevice* in_device_ptr, void* in_source_ptr, const RECT* in_source_rect_ptr, void* in_destination_ptr, const RECT* in_destination_rect_ptr, DWORD)
     {
         in_device_ptr->copy_vec.push_back({in_destination_ptr,
-                                           (in_destination_rect_ptr != nullptr) ? in_destination_rect_ptr->left : 0,
+                                           (in_destination_rect_ptr != nullptr) ? *in_destination_rect_ptr : RECT(),
                                            in_source_ptr,
-                                           (in_source_rect_ptr != nullptr) ? in_source_rect_ptr->left : 0});
+                                           (in_source_rect_ptr != nullptr) ? *in_source_rect_ptr : RECT()});
 
         return 0;
     }
@@ -440,6 +470,7 @@ namespace
             g_object_vtable_array.at(D3D9::VTABLE_INDEX_IDIRECT3DTEXTURE9_GETSURFACELEVEL)   = reinterpret_cast<void*>(&get_surface_level);
 
             m_device_vtable_array.at(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_BEGINSCENE)                  = reinterpret_cast<void*>(&begin_or_end_scene);
+            m_device_vtable_array.at(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_COLORFILL)                   = reinterpret_cast<void*>(&color_fill);
             m_device_vtable_array.at(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_CREATEOFFSCREENPLAINSURFACE) = reinterpret_cast<void*>(&create_memory_surface);
             m_device_vtable_array.at(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_CREATEPIXELSHADER)           = reinterpret_cast<void*>(&create_shader);
             m_device_vtable_array.at(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_CREATERENDERTARGET)          = reinterpret_cast<void*>(&create_render_target);
@@ -451,6 +482,7 @@ namespace
             m_device_vtable_array.at(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_ENDSCENE)                    = reinterpret_cast<void*>(&begin_or_end_scene);
             m_device_vtable_array.at(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETBACKBUFFER)               = reinterpret_cast<void*>(&get_back_buffer);
             m_device_vtable_array.at(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETDEPTHSTENCILSURFACE)      = reinterpret_cast<void*>(&get_depth_stencil_surface);
+            m_device_vtable_array.at(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETDEVICECAPS)               = reinterpret_cast<void*>(&get_device_capabilities);
             m_device_vtable_array.at(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETPIXELSHADER)              = reinterpret_cast<void*>(&get_shader);
             m_device_vtable_array.at(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETRENDERTARGET)             = reinterpret_cast<void*>(&get_render_target);
             m_device_vtable_array.at(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETRENDERTARGETDATA)         = reinterpret_cast<void*>(&get_render_target_data);
@@ -515,10 +547,34 @@ namespace
 
         void create_device(const Analysis::Recipe::LiveAnalysisKind& in_analysis_kind)
         {
-            Analysis::Recipe::Recipe       recipe;
-            Analysis::Recipe::EditedShader shader;
+            Analysis::Recipe::PictureArea   area;
+            Analysis::Recipe::Recipe        recipe;
+            Analysis::Recipe::EditedShader  shader;
+            Analysis::Recipe::RenderTexture texture;
 
             shader.code_hash = Analysis::Recipe::ShaderBytecodePatcher::compute_code_hash(VERTEX_SHADER_CODE_VEC);
+
+            /* The lists for a larger picture: all of it, a part that stays as it is, and a texture that gets larger. */
+            area.height = EYE_HEIGHT;
+            area.mode   = Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE;
+            area.width  = EYE_WIDTH;
+
+            recipe.picture_resolution.area_vec.push_back(area);
+
+            area.height = FIXED_HEIGHT;
+            area.mode   = Analysis::Recipe::ResolutionMode::FIXED;
+            area.width  = FIXED_WIDTH;
+
+            recipe.picture_resolution.area_vec.push_back(area);
+
+            texture.height = EYE_HEIGHT;
+            texture.mode   = Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE;
+            texture.width  = EYE_WIDTH;
+
+            recipe.picture_resolution.asked_height       = EYE_HEIGHT;
+            recipe.picture_resolution.asked_width        = EYE_WIDTH;
+            recipe.picture_resolution.is_enabled         = m_has_resolution_lists;
+            recipe.picture_resolution.render_texture_vec = {texture};
 
             recipe.comfort.measures_depth                                = true;
             recipe.live_analysis_kind                                    = in_analysis_kind;
@@ -533,8 +589,16 @@ namespace
                 throw std::runtime_error(in_message);
             };
 
+            const auto log_func = [this](const std::string& in_message)
+            {
+                m_log_vec.push_back(in_message);
+            };
+
             m_renderer_ptr.reset(new Stereo::ConverterDLL::D3D9EyeRenderer(recipe,
-                                                                           fail_func) );
+                                                                           fail_func,
+                                                                           log_func) );
+            m_renderer_ptr->set_target_eye_size(m_target_width,
+                                                m_target_height);
 
             call(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3D9_CREATEDEVICE,
                  {pointer(nullptr), Argument::create_u32(0), Argument::create_u32(0), pointer(nullptr), Argument::create_u32(0), pointer(nullptr), pointer(&m_device)},
@@ -619,6 +683,13 @@ namespace
                  });
         }
 
+        /* Makes the picture twice as large, in an image for the eye that has bars above and below it. */
+        void use_large_target()
+        {
+            m_target_height = LARGE_TARGET_EXTENT;
+            m_target_width  = LARGE_TARGET_EXTENT;
+        }
+
         void use_texture(FakeObject* in_texture_ptr)
         {
             call(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETTEXTURE,
@@ -650,6 +721,21 @@ namespace
             APIInterceptor::release_data_chunk(code_chunk_id);
         }
 
+        void use_viewport(const DWORD& in_x,
+                          const DWORD& in_y,
+                          const DWORD& in_width,
+                          const DWORD& in_height)
+        {
+            const D3D9::D3DVIEWPORT9 viewport = {in_x, in_y, in_width, in_height, 0.0f, 1.0f};
+
+            call(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETVIEWPORT,
+                 {pointer(&m_device), pointer(&viewport)},
+                 [&]()
+                 {
+                     set_viewport(&m_device, &viewport);
+                 });
+        }
+
         static Argument pointer(const void* in_ptr)
         {
             return Argument::create_void_ptr(in_ptr);
@@ -657,8 +743,12 @@ namespace
 
         FakeDevice                                             m_device;
         std::array<void*, 119>                                 m_device_vtable_array;
+        bool                                                   m_has_resolution_lists = true;
+        std::vector<std::string>                               m_log_vec;
         void*                                                  m_picture_ptr = nullptr; /* the surface of both eyes */
         std::unique_ptr<Stereo::ConverterDLL::D3D9EyeRenderer> m_renderer_ptr;
+        uint32_t                                               m_target_height = 0;
+        uint32_t                                               m_target_width  = 0;
     };
 }
 
@@ -679,7 +769,7 @@ TEST_F(D3D9EyeRendererTest, ADrawToTheBackBufferIsMadeForEachEyeAndTheNextOneSta
     {
         EXPECT_EQ(m_device.draw_vec.at(n_draw).render_target_ptr,
                   m_picture_ptr);
-        EXPECT_EQ(m_device.draw_vec.at(n_draw).viewport_x,
+        EXPECT_EQ(m_device.draw_vec.at(n_draw).viewport.X,
                   expected_x_array.at(n_draw) );
     }
 
@@ -705,11 +795,11 @@ TEST_F(D3D9EyeRendererTest, ACopyOfThePictureIsMadeForEachEyeAndEachEyeSamplesIt
               3u);
     EXPECT_EQ(m_device.copy_vec.at(1).source_ptr,
               m_picture_ptr);
-    EXPECT_EQ(m_device.copy_vec.at(1).source_x,
+    EXPECT_EQ(m_device.copy_vec.at(1).source_rect.left,
               0);
     EXPECT_EQ(m_device.copy_vec.at(1).destination_ptr,
               static_cast<void*>(texture_ptr->surface_ptr) );
-    EXPECT_EQ(m_device.copy_vec.at(2).source_x,
+    EXPECT_EQ(m_device.copy_vec.at(2).source_rect.left,
               static_cast<LONG>(EYE_WIDTH) );
     EXPECT_NE(m_device.copy_vec.at(2).destination_ptr,
               static_cast<void*>(texture_ptr->surface_ptr) );
@@ -722,7 +812,7 @@ TEST_F(D3D9EyeRendererTest, ACopyOfThePictureIsMadeForEachEyeAndEachEyeSamplesIt
               static_cast<void*>(texture_ptr) );
     EXPECT_NE(m_device.draw_vec.at(1).texture_ptr,
               nullptr);
-    EXPECT_EQ(m_renderer_ptr->get_statistics().n_twins,
+    EXPECT_EQ(m_renderer_ptr->get_statistics().n_eye_textures,
               1u);
 }
 
@@ -744,11 +834,11 @@ TEST_F(D3D9EyeRendererTest, ADrawToAnotherTargetIsMadeOnce)
               5u);
     EXPECT_EQ(m_device.draw_vec.at(2).render_target_ptr,
               static_cast<void*>(texture_ptr->surface_ptr) );
-    EXPECT_EQ(m_device.draw_vec.at(2).viewport_x,
+    EXPECT_EQ(m_device.draw_vec.at(2).viewport.X,
               0u);
     EXPECT_EQ(m_device.draw_vec.at(3).render_target_ptr,
               m_picture_ptr);
-    EXPECT_EQ(m_device.draw_vec.at(4).viewport_x,
+    EXPECT_EQ(m_device.draw_vec.at(4).viewport.X,
               EYE_WIDTH);
 }
 
@@ -779,9 +869,9 @@ TEST_F(D3D9EyeRendererTest, TheApplicationSeesItsOwnViewportAndTheRightEyeGetsIt
 
     ASSERT_EQ(m_device.draw_vec.size(),
               4u);
-    EXPECT_EQ(m_device.draw_vec.at(2).viewport_x,
+    EXPECT_EQ(m_device.draw_vec.at(2).viewport.X,
               viewport.X);
-    EXPECT_EQ(m_device.draw_vec.at(3).viewport_x,
+    EXPECT_EQ(m_device.draw_vec.at(3).viewport.X,
               viewport.X + EYE_WIDTH);
     EXPECT_EQ(seen_viewport.X,
               viewport.X);
@@ -796,7 +886,7 @@ TEST_F(D3D9EyeRendererTest, ThePictureOfTheLeftEyeIsInTheWindow)
               1u);
     EXPECT_EQ(m_device.copy_vec.at(0).source_ptr,
               m_picture_ptr);
-    EXPECT_EQ(m_device.copy_vec.at(0).source_x,
+    EXPECT_EQ(m_device.copy_vec.at(0).source_rect.left,
               0);
     EXPECT_EQ(m_device.copy_vec.at(0).destination_ptr,
               static_cast<void*>(&m_device.back_buffer) );
@@ -838,13 +928,13 @@ TEST_F(D3D9EyeRendererTest, TheEyesAreShiftedToOppositeSidesWithTheCameraOfTheFr
 
     for (const auto& draw : m_device.draw_vec)
     {
-        const float half_separation = (draw.viewport_x == 0) ? EYE_SEPARATION * 0.5f
+        const float half_separation = (draw.viewport.X == 0) ? EYE_SEPARATION * 0.5f
                                                              : -EYE_SEPARATION * 0.5f;
 
-        EXPECT_NEAR(draw.shift_fp32vec2.at(0),
+        EXPECT_NEAR(draw.shift_fp32vec4.at(0),
                     half_separation * X_SCALE,
                     1.0e-4f);
-        EXPECT_NEAR(draw.shift_fp32vec2.at(1),
+        EXPECT_NEAR(draw.shift_fp32vec4.at(1),
                     -half_separation * X_SCALE / CONVERGENCE_DISTANCE,
                     1.0e-5f);
     }
@@ -852,9 +942,9 @@ TEST_F(D3D9EyeRendererTest, TheEyesAreShiftedToOppositeSidesWithTheCameraOfTheFr
     set_target(texture_ptr->surface_ptr);
     draw      ();
 
-    EXPECT_EQ(m_device.draw_vec.back().shift_fp32vec2.at(0),
+    EXPECT_EQ(m_device.draw_vec.back().shift_fp32vec4.at(0),
               0.0f);
-    EXPECT_EQ(m_device.draw_vec.back().shift_fp32vec2.at(1),
+    EXPECT_EQ(m_device.draw_vec.back().shift_fp32vec4.at(1),
               0.0f);
 }
 
@@ -906,7 +996,7 @@ TEST_F(D3D9EyeRendererTest, TheDepthOfAFrameIsReportedOneFrameLaterWithItsOwnCam
               2u);
     EXPECT_EQ(m_device.draw_vec.at(0).render_target_ptr,
               m_picture_ptr);
-    EXPECT_EQ(m_device.draw_vec.at(0).viewport_x + m_device.draw_vec.at(1).viewport_x,
+    EXPECT_EQ(m_device.draw_vec.at(0).viewport.X + m_device.draw_vec.at(1).viewport.X,
               EYE_WIDTH);
 }
 
@@ -988,4 +1078,186 @@ TEST_F(D3D9EyeRendererTest, WhatItCannotFollowEndsTheApplication)
 
     EXPECT_NE(get_failure(present_func).find("vertex shader constant c255"),
               std::string::npos);
+}
+
+TEST_F(D3D9EyeRendererTest, ThePictureIsEnlargedForALargerTargetAndTheApplicationDoesNotSeeIt)
+{
+    D3D9::D3DVIEWPORT9 seen_viewport = {};
+
+    use_large_target();
+    create_device   (Analysis::Recipe::LiveAnalysisKind::SHADERS);
+    draw            ();
+
+    call(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETVIEWPORT,
+         {pointer(&m_device), pointer(&seen_viewport)},
+         []()
+         {
+             FAIL() << "The device was asked, which has another viewport";
+         });
+
+    present();
+
+    const auto* const picture_ptr = static_cast<const FakeObject*>(m_picture_ptr);
+
+    EXPECT_EQ(picture_ptr->height,
+              LARGE_TARGET_EXTENT);
+    EXPECT_EQ(picture_ptr->width,
+              LARGE_TARGET_EXTENT * 2);
+    EXPECT_EQ(seen_viewport.Height,
+              EYE_HEIGHT);
+    EXPECT_EQ(seen_viewport.Width,
+              EYE_WIDTH);
+    EXPECT_EQ(m_log_vec.size(),
+              2u);
+
+    ASSERT_EQ(m_device.draw_vec.size(),
+              2u);
+    EXPECT_EQ(m_device.draw_vec.at(0).viewport.Height,
+              EYE_HEIGHT * 2);
+    EXPECT_EQ(m_device.draw_vec.at(0).viewport.Width,
+              EYE_WIDTH * 2);
+    EXPECT_EQ(m_device.draw_vec.at(0).viewport.X,
+              0u);
+    EXPECT_EQ(m_device.draw_vec.at(0).viewport.Y,
+              LARGE_BAR_HEIGHT);
+    EXPECT_EQ(m_device.draw_vec.at(1).viewport.X,
+              LARGE_TARGET_EXTENT);
+
+    /* Half a pixel of the larger picture is half as far as the application has it. */
+    EXPECT_FLOAT_EQ(m_device.draw_vec.at(0).shift_fp32vec4.at(2),
+                    -0.25f / EYE_WIDTH);
+    EXPECT_FLOAT_EQ(m_device.draw_vec.at(0).shift_fp32vec4.at(3),
+                    -0.25f / EYE_HEIGHT);
+
+    /* The bars are made black once. */
+    ASSERT_EQ(m_device.fill_vec.size(),
+              1u);
+    EXPECT_EQ(m_device.fill_vec.at(0).surface_ptr,
+              m_picture_ptr);
+
+    /* The window gets the picture without the bars. */
+    ASSERT_EQ(m_device.copy_vec.size(),
+              1u);
+    EXPECT_EQ(m_device.copy_vec.at(0).source_rect.top,
+              static_cast<LONG>(LARGE_BAR_HEIGHT) );
+    EXPECT_EQ(m_device.copy_vec.at(0).source_rect.bottom,
+              static_cast<LONG>(LARGE_BAR_HEIGHT + EYE_HEIGHT * 2) );
+}
+
+TEST_F(D3D9EyeRendererTest, AFixedPartOfALargerPictureKeepsItsSizeInTheCornerOfThePicture)
+{
+    use_large_target();
+    create_device   (Analysis::Recipe::LiveAnalysisKind::SHADERS);
+    use_viewport    (0,
+                     0,
+                     FIXED_WIDTH,
+                     FIXED_HEIGHT);
+    draw            ();
+
+    ASSERT_EQ(m_device.draw_vec.size(),
+              2u);
+    EXPECT_EQ(m_device.draw_vec.at(0).viewport.Height,
+              FIXED_HEIGHT);
+    EXPECT_EQ(m_device.draw_vec.at(0).viewport.Width,
+              FIXED_WIDTH);
+    EXPECT_EQ(m_device.draw_vec.at(0).viewport.Y,
+              LARGE_BAR_HEIGHT);
+    EXPECT_EQ(m_device.draw_vec.at(0).shift_fp32vec4.at(2),
+              0.0f);
+    EXPECT_EQ(m_device.draw_vec.at(1).viewport.X,
+              LARGE_TARGET_EXTENT);
+}
+
+TEST_F(D3D9EyeRendererTest, BothEyesSampleALargerTextureIfTheTextureFollowsThePicture)
+{
+    void* seen_texture_ptr = nullptr;
+
+    use_large_target();
+    create_device   (Analysis::Recipe::LiveAnalysisKind::SHADERS);
+
+    FakeObject* const texture_ptr = make_texture_ptr(&m_device,
+                                                     EYE_WIDTH,
+                                                     EYE_HEIGHT);
+
+    use_texture(texture_ptr);
+    copy       (&m_device.back_buffer,
+                 texture_ptr->surface_ptr);
+    draw       ();
+
+    call(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETTEXTURE,
+         {pointer(&m_device), Argument::create_u32(0), pointer(&seen_texture_ptr)},
+         [&]()
+         {
+             seen_texture_ptr = m_device.state.texture_ptr;
+         });
+
+    /* The content of the texture for each eye, and the picture of each eye. */
+    ASSERT_EQ(m_device.copy_vec.size(),
+              4u);
+
+    for (const size_t n_copy : {2, 3})
+    {
+        const Copy& eye_copy = m_device.copy_vec.at(n_copy);
+
+        EXPECT_NE(eye_copy.destination_ptr,
+                  static_cast<void*>(texture_ptr->surface_ptr) );
+        EXPECT_EQ(eye_copy.destination_rect.bottom,
+                  static_cast<LONG>(EYE_HEIGHT * 2) );
+        EXPECT_EQ(eye_copy.destination_rect.right,
+                  static_cast<LONG>(EYE_WIDTH * 2) );
+        EXPECT_EQ(eye_copy.source_rect.top,
+                  static_cast<LONG>(LARGE_BAR_HEIGHT) );
+    }
+
+    ASSERT_EQ(m_device.draw_vec.size(),
+              2u);
+
+    for (const auto& eye_draw : m_device.draw_vec)
+    {
+        const auto* const eye_texture_ptr = static_cast<const FakeObject*>(eye_draw.texture_ptr);
+
+        EXPECT_NE(eye_texture_ptr,
+                  texture_ptr);
+        EXPECT_EQ(eye_texture_ptr->width,
+                  EYE_WIDTH * 2);
+    }
+
+    EXPECT_NE(m_device.draw_vec.at(0).texture_ptr,
+              m_device.draw_vec.at(1).texture_ptr);
+    EXPECT_EQ(seen_texture_ptr,
+              static_cast<void*>(texture_ptr) );
+}
+
+TEST_F(D3D9EyeRendererTest, WhatTheRecipeDoesNotSayAboutALargerPictureEndsTheApplication)
+{
+    use_large_target();
+    create_device   (Analysis::Recipe::LiveAnalysisKind::SHADERS);
+
+    FakeObject* const texture_ptr = make_texture_ptr(&m_device,
+                                                     100,
+                                                     50);
+
+    const std::string area_error    = get_failure([&]() { use_viewport(1, 2, 300, 400); });
+    const std::string texture_error = get_failure([&]() { set_target  (texture_ptr->surface_ptr); });
+
+    EXPECT_NE(area_error.find("the part of 300 x 400 pixels at 1, 2"),
+              std::string::npos) << area_error;
+    EXPECT_NE(texture_error.find("a render texture of 100 x 50 pixels"),
+              std::string::npos) << texture_error;
+}
+
+TEST_F(D3D9EyeRendererTest, NothingIsEnlargedWithoutTheListsOfTheRecipe)
+{
+    m_has_resolution_lists = false;
+
+    use_large_target();
+    create_device   (Analysis::Recipe::LiveAnalysisKind::SHADERS);
+
+    EXPECT_FALSE(m_renderer_ptr->get_placement().is_changed() );
+    EXPECT_EQ   (static_cast<const FakeObject*>(m_picture_ptr)->width,
+                 EYE_WIDTH * 2);
+    ASSERT_EQ   (m_log_vec.size(),
+                 1u);
+    EXPECT_NE   (m_log_vec.at(0).find("no resolution section"),
+                 std::string::npos);
 }

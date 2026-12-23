@@ -17,6 +17,74 @@
     "measure_depth": true,
     "near_fraction": 0.02
   },
+  "resolution": {
+    "asked_width": 1024,
+    "asked_height": 768,
+    "picture_areas": [
+      {
+        "x": 0,
+        "y": 0,
+        "width": 1,
+        "height": 1,
+        "mode": "fixed",
+        "note": "loading: the scenes are drawn once to have the card load what they use"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "width": 512,
+        "height": 256,
+        "mode": "fixed",
+        "note": "the glow is blurred in this corner, and copied from it"
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "width": 1024,
+        "height": 768,
+        "mode": "follows_picture",
+        "note": "the whole picture"
+      },
+      {
+        "x": 0,
+        "y": 128,
+        "width": 1024,
+        "height": 512,
+        "mode": "follows_picture",
+        "note": "the view between the bars"
+      }
+    ],
+    "render_textures": [
+      {
+        "width": 256,
+        "height": 128,
+        "format": 21,
+        "mode": "fixed",
+        "note": "D3DFMT_A8R8G8B8; not drawn to"
+      },
+      {
+        "width": 512,
+        "height": 256,
+        "format": 21,
+        "mode": "fixed",
+        "note": "D3DFMT_A8R8G8B8; the blurred glow"
+      },
+      {
+        "width": 512,
+        "height": 512,
+        "format": 21,
+        "mode": "fixed",
+        "note": "D3DFMT_A8R8G8B8; loading: the processor reads what is drawn"
+      },
+      {
+        "width": 1024,
+        "height": 512,
+        "format": 21,
+        "mode": "follows_picture",
+        "note": "D3DFMT_A8R8G8B8; copies of the view, for the glow and for the lights"
+      }
+    ]
+  },
   "rules": [],
   "shader_edits": {
     "format": "d3d9_bytecode",
@@ -28,6 +96,7 @@
       {
         "hash": "0x622c6d5716d7db12",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -87,6 +156,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -94,7 +168,7 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
@@ -182,6 +256,7 @@
       {
         "hash": "0x5380ba1693fd6d76",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -241,6 +316,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -248,7 +328,7 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
@@ -337,13 +417,58 @@
       {
         "hash": "0x221b019319d7a06e",
         "shift": "never",
+        "pixel_alignment": "every_draw",
         "note": "the final picture, over the whole view",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
           "layout": "rows"
         },
-        "edits": []
+        "edits": [
+          {
+            "op": "insert",
+            "at_word": 1,
+            "words": [
+              "05000051",
+              "A00F00FE",
+              "C0000000",
+              "40000000",
+              "00000000",
+              "00000000"
+            ],
+            "note": "def c254, -2, 2, 0, 0"
+          },
+          {
+            "op": "replace",
+            "at_word": 11,
+            "expect": [
+              "C00F0000"
+            ],
+            "words": [
+              "800F000B"
+            ],
+            "note": "oPos -> r11"
+          },
+          {
+            "op": "insert",
+            "at_word": 20,
+            "words": [
+              "03000005",
+              "80030009",
+              "80FF000B",
+              "A0EE00FF",
+              "04000004",
+              "8003000B",
+              "80E40009",
+              "A0E400FE",
+              "80E4000B",
+              "02000001",
+              "C00F0000",
+              "80E4000B"
+            ],
+            "note": "mul r9.xy, r11.w, c255.zwzw; mad r11.xy, r9, c254, r11; mov oPos, r11"
+          }
+        ]
       },
       {
         "hash": "0x04577c6abf167d11",
@@ -553,6 +678,7 @@
       {
         "hash": "0x8470bc6b0aeacbd4",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -612,6 +738,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -619,13 +750,14 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
       {
         "hash": "0x2496913033a1d9f4",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -685,6 +817,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -692,7 +829,7 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
@@ -863,6 +1000,7 @@
       {
         "hash": "0xee07dac3141325cd",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -922,6 +1060,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -929,13 +1072,14 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
       {
         "hash": "0x501258eb3920c002",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -995,6 +1139,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -1002,7 +1151,7 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
@@ -1091,6 +1240,7 @@
       {
         "hash": "0x1f22ecb2c5ea0a87",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -1150,6 +1300,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -1157,13 +1312,14 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
       {
         "hash": "0x3cfc5d85b821e4ec",
         "shift": "by_pixel_shader",
+        "pixel_alignment": "unshifted_draws",
         "pixel_shaders": [
           {
             "hash": "0xbe17c2d7fc4496aa",
@@ -1180,6 +1336,19 @@
           "layout": "rows"
         },
         "edits": [
+          {
+            "op": "insert",
+            "at_word": 1,
+            "words": [
+              "00000051",
+              "A00F00FE",
+              "C0000000",
+              "40000000",
+              "00000000",
+              "00000000"
+            ],
+            "note": "def c254, -2, 2, 0, 0"
+          },
           {
             "op": "replace",
             "at_word": 26,
@@ -1204,17 +1373,27 @@
               "8001000B",
               "8000000B",
               "80000009",
+              "00000005",
+              "80030009",
+              "80FF000B",
+              "A0EE00FF",
+              "00000004",
+              "8003000B",
+              "80E40009",
+              "A0E400FE",
+              "80E4000B",
               "00000001",
               "C00F0000",
               "80E4000B"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mov oPos, r11"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mul r9.xy, r11.w, c255.zwzw; mad r11.xy, r9, c254, r11; mov oPos, r11"
           }
         ]
       },
       {
         "hash": "0xadc1ed8db050693d",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -1274,6 +1453,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -1281,20 +1465,65 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
       {
         "hash": "0x890f52ab600be609",
         "shift": "never",
+        "pixel_alignment": "every_draw",
         "note": "an effect over the whole view",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
           "layout": "rows"
         },
-        "edits": []
+        "edits": [
+          {
+            "op": "insert",
+            "at_word": 1,
+            "words": [
+              "00000051",
+              "A00F00FE",
+              "C0000000",
+              "40000000",
+              "00000000",
+              "00000000"
+            ],
+            "note": "def c254, -2, 2, 0, 0"
+          },
+          {
+            "op": "replace",
+            "at_word": 17,
+            "expect": [
+              "C00F0000"
+            ],
+            "words": [
+              "800F000B"
+            ],
+            "note": "oPos -> r11"
+          },
+          {
+            "op": "insert",
+            "at_word": 20,
+            "words": [
+              "00000005",
+              "80030009",
+              "80FF000B",
+              "A0EE00FF",
+              "00000004",
+              "8003000B",
+              "80E40009",
+              "A0E400FE",
+              "80E4000B",
+              "00000001",
+              "C00F0000",
+              "80E4000B"
+            ],
+            "note": "mul r9.xy, r11.w, c255.zwzw; mad r11.xy, r9, c254, r11; mov oPos, r11"
+          }
+        ]
       },
       {
         "hash": "0xb936225b22004d05",
@@ -1340,6 +1569,7 @@
       {
         "hash": "0xb370b6de2aa942fa",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -1399,6 +1629,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -1406,13 +1641,14 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
       {
         "hash": "0x0b477a2df4a8d6cc",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -1472,6 +1708,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -1479,7 +1720,7 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
@@ -1527,6 +1768,7 @@
       {
         "hash": "0x6cfcfc93e104d2cc",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -1586,6 +1828,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -1593,7 +1840,7 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
@@ -1641,6 +1888,7 @@
       {
         "hash": "0x4d924ec113d4ed11",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -1700,6 +1948,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -1707,7 +1960,7 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
@@ -1755,6 +2008,7 @@
       {
         "hash": "0x577c79748931cabf",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -1814,6 +2068,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -1821,13 +2080,14 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
       {
         "hash": "0xb3b67ea66142b2ea",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -1887,6 +2147,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -1894,7 +2159,7 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
@@ -1983,6 +2248,7 @@
       {
         "hash": "0x1b445cf06f232799",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -2042,6 +2308,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -2049,13 +2320,14 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
       {
         "hash": "0x7c03ff7d8f1957ad",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -2115,6 +2387,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -2122,7 +2399,7 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
@@ -2211,6 +2488,7 @@
       {
         "hash": "0xaeae38edbe403326",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -2270,6 +2548,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -2277,13 +2560,14 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
       {
         "hash": "0x8d8dbedd5180071e",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -2343,6 +2627,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -2350,13 +2639,14 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
       {
         "hash": "0x14b0694edc826e9b",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -2416,6 +2706,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -2423,7 +2718,7 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
@@ -2512,6 +2807,7 @@
       {
         "hash": "0xf1b34775fe33a18a",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -2571,6 +2867,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -2578,13 +2879,14 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
       {
         "hash": "0x9f5e551d06b16fa3",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -2644,6 +2946,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -2651,13 +2958,14 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
       {
         "hash": "0x9ff239308e8dd7eb",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -2717,6 +3025,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -2724,7 +3037,7 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
@@ -2813,6 +3126,7 @@
       {
         "hash": "0x3285f1351f222983",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -2872,6 +3186,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -2879,13 +3198,14 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
       {
         "hash": "0x99b0f7923016fc38",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -2945,6 +3265,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -2952,7 +3277,7 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
@@ -3000,6 +3325,7 @@
       {
         "hash": "0x8d5a78a9b22e39d1",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -3059,6 +3385,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -3066,7 +3397,7 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
@@ -3207,6 +3538,7 @@
       {
         "hash": "0x65d5b5e307660135",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -3266,6 +3598,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -3273,7 +3610,7 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
@@ -3607,6 +3944,7 @@
       {
         "hash": "0xd05ff97e69edd7cb",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -3666,6 +4004,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -3673,7 +4016,7 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
@@ -3762,6 +4105,7 @@
       {
         "hash": "0x142f5cda6eae115f",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -3821,6 +4165,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -3828,13 +4177,14 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
       {
         "hash": "0xb9e39c37cb9b6fd9",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -3894,6 +4244,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -3901,7 +4256,7 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
@@ -3949,6 +4304,7 @@
       {
         "hash": "0xb8de1ffd40881db7",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -4008,6 +4364,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -4015,13 +4376,14 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
       {
         "hash": "0xde82eec70a35a526",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -4081,6 +4443,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -4088,13 +4455,14 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
       {
         "hash": "0x707f6e12b7064e2a",
         "shift": "always",
+        "pixel_alignment": "every_draw",
         "position_matrix": {
           "binding": "vs_float_constant",
           "register": 0,
@@ -4154,6 +4522,11 @@
               "80000009",
               "A00000FE",
               "8000000A",
+              "04000004",
+              "8003000A",
+              "80FF000A",
+              "A0EE00FF",
+              "80E4000A",
               "02000001",
               "C00F0000",
               "80E4000B",
@@ -4161,13 +4534,14 @@
               "E00F0000",
               "80E4000A"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mov oPos, r11; mov oT0, r10"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mad r10.x, r9.x, c254.x, r10.x; mad r10.xy, r10.w, c255.zwzw, r10; mov oPos, r11; mov oT0, r10"
           }
         ]
       },
       {
         "hash": "0x90f09570f9f2b817",
         "shift": "by_pixel_shader",
+        "pixel_alignment": "unshifted_draws",
         "pixel_shaders": [
           {
             "hash": "0x1b29511065b49c2b",
@@ -4193,6 +4567,19 @@
         },
         "edits": [
           {
+            "op": "insert",
+            "at_word": 1,
+            "words": [
+              "05000051",
+              "A00F00FE",
+              "C0000000",
+              "40000000",
+              "00000000",
+              "00000000"
+            ],
+            "note": "def c254, -2, 2, 0, 0"
+          },
+          {
             "op": "replace",
             "at_word": 8,
             "expect": [
@@ -4216,11 +4603,20 @@
               "8001000B",
               "8000000B",
               "80000009",
+              "03000005",
+              "80030009",
+              "80FF000B",
+              "A0EE00FF",
+              "04000004",
+              "8003000B",
+              "80E40009",
+              "A0E400FE",
+              "80E4000B",
               "02000001",
               "C00F0000",
               "80E4000B"
             ],
-            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mov oPos, r11"
+            "note": "mad r9.x, r11.w, c255.y, c255.x; add r11.x, r11.x, r9.x; mul r9.xy, r11.w, c255.zwzw; mad r11.xy, r9, c254, r11; mov oPos, r11"
           }
         ]
       }

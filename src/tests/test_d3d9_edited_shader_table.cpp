@@ -37,7 +37,7 @@ namespace
         uint32_t             n_constant_writes = 0;
         uint32_t             n_shader_queries  = 0;
         FakeShader*          pixel_shader_ptr  = nullptr;
-        std::array<float, 2> shift_fp32vec2    = {};
+        std::array<float, 4> shift_fp32vec4    = {};
         FakeShader*          vertex_shader_ptr = nullptr;
     };
 
@@ -84,7 +84,7 @@ namespace
         EXPECT_EQ(in_n_registers,
                   1u);
 
-        in_device_ptr->shift_fp32vec2 = {in_data_ptr[0], in_data_ptr[1]};
+        in_device_ptr->shift_fp32vec4 = {in_data_ptr[0], in_data_ptr[1], in_data_ptr[2], in_data_ptr[3]};
 
         in_device_ptr->n_constant_writes++;
 
@@ -130,6 +130,7 @@ namespace
 
             return m_binder.bind(reinterpret_cast<Interception::Hooks::D3D9::IDirect3DDevice9*>(&m_device),
                                  eye_shift,
+                                 m_correction,
                                  N_FRAME,
                                 &m_error);
         }
@@ -155,6 +156,7 @@ namespace
                 const uint64_t                 scene_hash      = Analysis::Recipe::ShaderBytecodePatcher::compute_code_hash(SCENE_PIXEL_CODE_VEC);
 
                 by_pixel_shader.code_hash              = Analysis::Recipe::ShaderBytecodePatcher::compute_code_hash(BY_PIXEL_SHADER_CODE_VEC);
+                by_pixel_shader.pixel_alignment_mode   = Analysis::Recipe::PixelAlignmentMode::UNSHIFTED_DRAWS;
                 by_pixel_shader.pixel_shader_shift_map = {{flat_hash, false}, {scene_hash, true}};
                 by_pixel_shader.shift_mode             = Analysis::Recipe::ShaderShiftMode::BY_PIXEL_SHADER;
 
@@ -178,6 +180,7 @@ namespace
 
         FakeShader                          m_always_shader;
         FakeShader                          m_by_pixel_shader;
+        Stereo::Core::HalfPixelCorrection   m_correction;
         FakeDevice                          m_device;
         std::array<void*, 119>              m_device_vtable_array;
         std::string                         m_error;
@@ -196,16 +199,16 @@ TEST_F(D3D9EditedShaderTableTest, ThePixelShaderSaysWhetherADrawIsShiftedWhereTh
 
     ASSERT_TRUE(bind(&m_by_pixel_shader,
                      &m_scene_pixel_shader) ) << m_error;
-    EXPECT_EQ  (m_device.shift_fp32vec2.at(0),
+    EXPECT_EQ  (m_device.shift_fp32vec4.at(0),
                 1.0f);
-    EXPECT_EQ  (m_device.shift_fp32vec2.at(1),
+    EXPECT_EQ  (m_device.shift_fp32vec4.at(1),
                 2.0f);
 
     ASSERT_TRUE(bind(&m_by_pixel_shader,
                      &m_flat_pixel_shader) ) << m_error;
-    EXPECT_EQ  (m_device.shift_fp32vec2.at(0),
+    EXPECT_EQ  (m_device.shift_fp32vec4.at(0),
                 0.0f);
-    EXPECT_EQ  (m_device.shift_fp32vec2.at(1),
+    EXPECT_EQ  (m_device.shift_fp32vec4.at(1),
                 0.0f);
 
     /* What the device hands out is given back. */
@@ -215,6 +218,30 @@ TEST_F(D3D9EditedShaderTableTest, ThePixelShaderSaysWhetherADrawIsShiftedWhereTh
               1u);
     EXPECT_EQ(m_scene_pixel_shader.n_references,
               1u);
+}
+
+TEST_F(D3D9EditedShaderTableTest, AShaderThatAlignsItsUnshiftedDrawsGetsTheCorrectionOnlyForThose)
+{
+    m_correction.x = 0.25f;
+    m_correction.y = 0.5f;
+
+    set_up(true /* in_has_shader_by_pixel_shader */);
+
+    ASSERT_TRUE(bind(&m_by_pixel_shader,
+                     &m_scene_pixel_shader) ) << m_error;
+    EXPECT_EQ  (m_device.shift_fp32vec4,
+                (std::array<float, 4>{1.0f, 2.0f, 0.0f, 0.0f}) );
+
+    ASSERT_TRUE(bind(&m_by_pixel_shader,
+                     &m_flat_pixel_shader) ) << m_error;
+    EXPECT_EQ  (m_device.shift_fp32vec4,
+                (std::array<float, 4>{0.0f, 0.0f, 0.25f, 0.5f}) );
+
+    /* What a shader without such draws makes of the correction is its own matter. */
+    ASSERT_TRUE(bind(&m_always_shader,
+                     nullptr) ) << m_error;
+    EXPECT_EQ  (m_device.shift_fp32vec4,
+                (std::array<float, 4>{1.0f, 2.0f, 0.25f, 0.5f}) );
 }
 
 TEST_F(D3D9EditedShaderTableTest, APixelShaderThatTheRecipeDoesNotListIsRefusedWhereTheShiftDependsOnIt)
@@ -254,7 +281,7 @@ TEST_F(D3D9EditedShaderTableTest, TheDeviceIsNotAskedForItsShadersWhileEveryDraw
     EXPECT_FALSE(m_table.needs_shaders_of_draws() );
     EXPECT_EQ   (m_device.n_shader_queries,
                  0u);
-    EXPECT_EQ   (m_device.shift_fp32vec2.at(0),
+    EXPECT_EQ   (m_device.shift_fp32vec4.at(0),
                  1.0f);
 }
 

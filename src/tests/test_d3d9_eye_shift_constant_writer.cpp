@@ -63,9 +63,11 @@ namespace
                                   nullptr,
                                   SHIFT_REGISTER,
                                   eye_shift,
+                                  m_correction,
                                   &m_error);
         }
 
+        Stereo::Core::HalfPixelCorrection        m_correction;
         std::string                              m_error;
         Stereo::D3D9::D3D9EyeShiftConstantWriter m_writer;
     };
@@ -79,6 +81,19 @@ TEST_F(D3D9EyeShiftConstantWriterTest, TheShiftIsInTheFirstTwoNumbersOfTheRegist
     EXPECT_EQ(g_write_vec.at(0).n_registers,    1u);
     EXPECT_EQ(g_write_vec.at(0).start_register, SHIFT_REGISTER);
     EXPECT_EQ(g_write_vec.at(0).value_vec,      (std::vector<float>{0.25f, -0.5f, 0.0f, 0.0f}) );
+}
+
+TEST_F(D3D9EyeShiftConstantWriterTest, TheCorrectionOfTheHalfPixelsIsInTheOtherTwo)
+{
+    ASSERT_TRUE(write(0.25f, -0.5f) );
+
+    m_correction.x = -0.125f;
+    m_correction.y = -0.0625f;
+
+    ASSERT_TRUE(write(0.25f, -0.5f) );
+    ASSERT_TRUE(write(0.25f, -0.5f) );
+    ASSERT_EQ  (g_write_vec.size(), 2u);
+    EXPECT_EQ  (g_write_vec.at(1).value_vec, (std::vector<float>{0.25f, -0.5f, -0.125f, -0.0625f}) );
 }
 
 TEST_F(D3D9EyeShiftConstantWriterTest, OnlyAChangeIsWritten)

@@ -65,18 +65,18 @@ void Stereo::D3D9::D3D9EditedShaderTable::clear()
     m_vertex_shader_map.clear    ();
 }
 
-bool Stereo::D3D9::D3D9EditedShaderTable::decide_shift(const void*     in_vertex_shader_ptr,
-                                                       const void*     in_pixel_shader_ptr,
-                                                       const uint32_t& in_n_frame,
-                                                       bool*           out_is_shifted_ptr,
-                                                       std::string*    out_error_ptr) const
+bool Stereo::D3D9::D3D9EditedShaderTable::decide_treatment(const void*     in_vertex_shader_ptr,
+                                                           const void*     in_pixel_shader_ptr,
+                                                           const uint32_t& in_n_frame,
+                                                           DrawTreatment*  out_treatment_ptr,
+                                                           std::string*    out_error_ptr) const
 {
     uint64_t   pixel_shader_hash      = 0;
     const auto pixel_shader_iterator  = m_pixel_shader_hash_map.find(in_pixel_shader_ptr);
     bool       result                 = false;
     const auto vertex_shader_iterator = m_vertex_shader_map.find    (in_vertex_shader_ptr);
 
-    *out_is_shifted_ptr = true;
+    *out_treatment_ptr = DrawTreatment();
 
     if (pixel_shader_iterator != m_pixel_shader_hash_map.end() )
     {
@@ -101,7 +101,7 @@ bool Stereo::D3D9::D3D9EditedShaderTable::decide_shift(const void*     in_vertex
 
         if (Analysis::Recipe::DrawShiftDecider::decide(*vertex_shader.edited_shader_ptr,
                                                        pixel_shader_hash,
-                                                       out_is_shifted_ptr) == false)
+                                                      &out_treatment_ptr->is_shifted) == false)
         {
             *out_error_ptr = "A draw of frame "                                                     +
                              std::to_string(in_n_frame)                                             +
@@ -112,6 +112,11 @@ bool Stereo::D3D9::D3D9EditedShaderTable::decide_shift(const void*     in_vertex
                              ", which is not in the pixel_shaders list of the shader in the recipe.";
 
             goto end;
+        }
+
+        if (vertex_shader.edited_shader_ptr->pixel_alignment_mode == Analysis::Recipe::PixelAlignmentMode::UNSHIFTED_DRAWS)
+        {
+            out_treatment_ptr->is_pixel_aligned = (out_treatment_ptr->is_shifted == false);
         }
     }
 
