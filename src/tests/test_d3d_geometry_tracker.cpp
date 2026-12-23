@@ -2,10 +2,10 @@
  *
  * This code is licensed under MIT license (see LICENSE.txt for details)
  *
- * Tests for D3D8GeometryTracker: what the unlocks of buffers put in them, and the vertices of a draw that are told from it.
+ * Tests for D3DGeometryTracker: what the unlocks of buffers put in them, and the vertices of a draw that are told from it.
  */
 #include <gtest/gtest.h>
-#include "analysis/api_dump_analysis/frontends/D3D8/d3d8_geometry_tracker.h"
+#include "analysis/api_dump_analysis/frontends/shared/d3d_geometry_tracker.h"
 #include <string.h>
 
 namespace
@@ -24,7 +24,7 @@ namespace
     }
 
     /* A lock and an unlock which write the bytes at the offset. */
-    void write(Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker* inout_tracker_ptr,
+    void write(Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker* inout_tracker_ptr,
                const Analysis::APIDumpAnalysis::ResourceId&               in_id,
                const uint32_t&                                            in_offset,
                const void*                                                in_data_ptr,
@@ -39,9 +39,9 @@ namespace
     }
 }
 
-TEST(D3D8GeometryTracker, TheVerticesOfADrawWithoutIndicesAreReadFromTheFirstOne)
+TEST(D3DGeometryTracker, TheVerticesOfADrawWithoutIndicesAreReadFromTheFirstOne)
 {
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker tracker;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker tracker;
     const float                                               vertex_array[] = {1, 2, 3,
                                                                                 4, 5, 6,
                                                                                 7, 8, 9};
@@ -54,7 +54,7 @@ TEST(D3D8GeometryTracker, TheVerticesOfADrawWithoutIndicesAreReadFromTheFirstOne
           vertex_array,
           sizeof(vertex_array) );
 
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::DrawRange range;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::DrawRange range;
 
     range.first            = 1;
     range.fvf              = FVF_XYZ;
@@ -74,9 +74,9 @@ TEST(D3D8GeometryTracker, TheVerticesOfADrawWithoutIndicesAreReadFromTheFirstOne
                     9.0f);
 }
 
-TEST(D3D8GeometryTracker, TheIndicesAndTheBaseVertexSayWhichVerticesAreDrawn)
+TEST(D3DGeometryTracker, TheIndicesAndTheBaseVertexSayWhichVerticesAreDrawn)
 {
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker tracker;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker tracker;
     const float                                               vertex_array[] = {0, 0, 0, 0, 0,
                                                                                 1, 1, 1, 0, 0,
                                                                                 2, 2, 2, 0, 0,
@@ -99,7 +99,7 @@ TEST(D3D8GeometryTracker, TheIndicesAndTheBaseVertexSayWhichVerticesAreDrawn)
           index_array,
           sizeof(index_array) );
 
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::DrawRange range;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::DrawRange range;
 
     /* The indices 2 and 0 are at the third and fourth place; the base vertex moves them by one. */
     range.base_vertex_index = 1;
@@ -123,9 +123,9 @@ TEST(D3D8GeometryTracker, TheIndicesAndTheBaseVertexSayWhichVerticesAreDrawn)
                     1.0f);
 }
 
-TEST(D3D8GeometryTracker, ThirtyTwoBitIndicesAreRead)
+TEST(D3DGeometryTracker, ThirtyTwoBitIndicesAreRead)
 {
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker tracker;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker tracker;
     const float                                               vertex_array[] = {5, 5, 5,
                                                                                 6, 6, 6};
     const uint32_t                                            index_array[]  = {1};
@@ -146,7 +146,7 @@ TEST(D3D8GeometryTracker, ThirtyTwoBitIndicesAreRead)
           index_array,
           sizeof(index_array) );
 
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::DrawRange range;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::DrawRange range;
 
     range.fvf              = FVF_XYZ;
     range.index_buffer_id  = get_id(2);
@@ -165,9 +165,9 @@ TEST(D3D8GeometryTracker, ThirtyTwoBitIndicesAreRead)
                     6.0f);
 }
 
-TEST(D3D8GeometryTracker, WhatIsWrittenAtAnOffsetOfALockLandsThere)
+TEST(D3DGeometryTracker, WhatIsWrittenAtAnOffsetOfALockLandsThere)
 {
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker tracker;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker tracker;
     const float                                               first_array[]  = {1, 1, 1};
     const float                                               second_array[] = {2, 2, 2};
 
@@ -184,7 +184,7 @@ TEST(D3D8GeometryTracker, WhatIsWrittenAtAnOffsetOfALockLandsThere)
           second_array,
           sizeof(second_array) );
 
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::DrawRange range;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::DrawRange range;
 
     range.fvf              = FVF_XYZ;
     range.stride           = STRIDE_XYZ;
@@ -203,9 +203,9 @@ TEST(D3D8GeometryTracker, WhatIsWrittenAtAnOffsetOfALockLandsThere)
                     2.0f);
 }
 
-TEST(D3D8GeometryTracker, ADrawIsSampledAgainWhenTheBufferIsWrittenAndNotBefore)
+TEST(D3DGeometryTracker, ADrawIsSampledAgainWhenTheBufferIsWrittenAndNotBefore)
 {
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker tracker;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker tracker;
     const float                                               old_array[] = {1, 1, 1};
     const float                                               new_array[] = {8, 8, 8};
 
@@ -217,7 +217,7 @@ TEST(D3D8GeometryTracker, ADrawIsSampledAgainWhenTheBufferIsWrittenAndNotBefore)
           old_array,
           sizeof(old_array) );
 
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::DrawRange range;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::DrawRange range;
 
     range.fvf              = FVF_XYZ;
     range.stride           = STRIDE_XYZ;
@@ -248,9 +248,9 @@ TEST(D3D8GeometryTracker, ADrawIsSampledAgainWhenTheBufferIsWrittenAndNotBefore)
                     1.0f);
 }
 
-TEST(D3D8GeometryTracker, TheVerticesOfAVertexShaderAreNotSampled)
+TEST(D3DGeometryTracker, TheVerticesOfAVertexShaderAreNotSampled)
 {
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker tracker;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker tracker;
     const float                                               vertex_array[] = {1, 2, 3, 1};
 
     tracker.on_create_vertex_buffer(get_id(1),
@@ -261,7 +261,7 @@ TEST(D3D8GeometryTracker, TheVerticesOfAVertexShaderAreNotSampled)
           vertex_array,
           sizeof(vertex_array) );
 
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::DrawRange range;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::DrawRange range;
 
     range.fvf              = 0; /* the declaration of a vertex shader is not read */
     range.stride           = 16;
@@ -272,9 +272,9 @@ TEST(D3D8GeometryTracker, TheVerticesOfAVertexShaderAreNotSampled)
               nullptr);
 }
 
-TEST(D3D8GeometryTracker, WhatCannotBeToldGivesNoSample)
+TEST(D3DGeometryTracker, WhatCannotBeToldGivesNoSample)
 {
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker tracker;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker tracker;
     const float                                               vertex_array[] = {1, 2, 3};
     const uint16_t                                            index_array[]  = {40};
 
@@ -294,7 +294,7 @@ TEST(D3D8GeometryTracker, WhatCannotBeToldGivesNoSample)
           index_array,
           sizeof(index_array) );
 
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::DrawRange range;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::DrawRange range;
 
     range.fvf              = FVF_XYZ;
     range.stride           = STRIDE_XYZ;
@@ -328,9 +328,9 @@ TEST(D3D8GeometryTracker, WhatCannotBeToldGivesNoSample)
               nullptr);
 }
 
-TEST(D3D8GeometryTracker, AnUnlockWithNoDataLeavesTheBufferAsItWas)
+TEST(D3DGeometryTracker, AnUnlockWithNoDataLeavesTheBufferAsItWas)
 {
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker tracker;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker tracker;
     const float                                               vertex_array[] = {4, 4, 4};
 
     tracker.on_create_vertex_buffer(get_id(1),
@@ -349,7 +349,7 @@ TEST(D3D8GeometryTracker, AnUnlockWithNoDataLeavesTheBufferAsItWas)
                       nullptr,
                       0);
 
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::DrawRange range;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::DrawRange range;
 
     range.fvf              = FVF_XYZ;
     range.stride           = STRIDE_XYZ;
@@ -364,11 +364,11 @@ TEST(D3D8GeometryTracker, AnUnlockWithNoDataLeavesTheBufferAsItWas)
                     4.0f);
 }
 
-TEST(D3D8GeometryTracker, AtMostAFewDozenVerticesAreLookedAtSpreadOverTheDraw)
+TEST(D3DGeometryTracker, AtMostAFewDozenVerticesAreLookedAtSpreadOverTheDraw)
 {
     constexpr uint32_t N_VERTICES = 1000;
 
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker tracker;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker tracker;
     std::vector<float>                                        vertex_vec(3 * N_VERTICES);
 
     for (uint32_t n_vertex = 0;
@@ -386,7 +386,7 @@ TEST(D3D8GeometryTracker, AtMostAFewDozenVerticesAreLookedAtSpreadOverTheDraw)
           vertex_vec.data(),
           static_cast<uint32_t>(vertex_vec.size() * sizeof(float) ) );
 
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::DrawRange range;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::DrawRange range;
 
     range.fvf              = FVF_XYZ;
     range.stride           = STRIDE_XYZ;
@@ -407,9 +407,9 @@ TEST(D3D8GeometryTracker, AtMostAFewDozenVerticesAreLookedAtSpreadOverTheDraw)
               static_cast<float>(N_VERTICES) * 0.9f);
 }
 
-TEST(D3D8GeometryTracker, PreTransformedVerticesAreSampledAsPixelsWithTheReciprocalOfTheirDepth)
+TEST(D3DGeometryTracker, PreTransformedVerticesAreSampledAsPixelsWithTheReciprocalOfTheirDepth)
 {
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker tracker;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker tracker;
 
     /* x and y in pixels, the depth of the buffer, and the reciprocal of the depth. */
     const float vertex_array[] = {10.0f, 20.0f, 0.5f, 0.25f,
@@ -423,7 +423,7 @@ TEST(D3D8GeometryTracker, PreTransformedVerticesAreSampledAsPixelsWithTheRecipro
           vertex_array,
           sizeof(vertex_array) );
 
-    Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::DrawRange range;
+    Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::DrawRange range;
 
     range.fvf              = FVF_XYZRHW;
     range.stride           = 16;
@@ -451,9 +451,9 @@ TEST(D3D8GeometryTracker, PreTransformedVerticesAreSampledAsPixelsWithTheRecipro
               nullptr);
 }
 
-TEST(D3D8GeometryTracker, TheFormatsWithAPositionAreTold)
+TEST(D3DGeometryTracker, TheFormatsWithAPositionAreTold)
 {
-    typedef Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker Tracker;
+    typedef Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker Tracker;
 
     EXPECT_TRUE (Tracker::is_position_fvf(FVF_XYZ) );
     EXPECT_TRUE (Tracker::is_position_fvf(FVF_XYZ_TEX1) );
@@ -466,9 +466,9 @@ TEST(D3D8GeometryTracker, TheFormatsWithAPositionAreTold)
     EXPECT_FALSE(Tracker::is_pre_transformed_fvf(0) );
 }
 
-TEST(D3D8GeometryTracker, TheVerticesOfADrawFromMemoryAreSampledWithOrWithoutIndices)
+TEST(D3DGeometryTracker, TheVerticesOfADrawFromMemoryAreSampledWithOrWithoutIndices)
 {
-    typedef Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker Tracker;
+    typedef Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker Tracker;
 
     const float vertex_array[] = {0, 0, 0,
                                   1, 1, 1,
@@ -514,9 +514,9 @@ TEST(D3D8GeometryTracker, TheVerticesOfADrawFromMemoryAreSampledWithOrWithoutInd
               4u);
 }
 
-TEST(D3D8GeometryTracker, PreTransformedVerticesOfADrawFromMemoryAreSampledAndThoseOfAVertexShaderAreNot)
+TEST(D3DGeometryTracker, PreTransformedVerticesOfADrawFromMemoryAreSampledAndThoseOfAVertexShaderAreNot)
 {
-    typedef Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker Tracker;
+    typedef Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker Tracker;
 
     const float vertex_array[] = {10.0f, 20.0f, 0.5f, 0.25f};
 

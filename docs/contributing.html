@@ -246,7 +246,7 @@
 <p>A class in <code>frontends/&lt;api&gt;</code> (of <code>libs/analysis/api_dump_analysis</code>) that follows the state of the API and reports through the events of the <a href="analysis.html#frontends">front end contract</a>.</p>
 <table>
 <tr><th>If the API</th><th>Then</th></tr>
-<tr><td>has a fixed-function pipeline</td><td>Derive from <code>FixedFunctionFrontendBase</code> in <code>frontends/shared</code>, which already follows the objects and the fixed-function state (the Direct3D 7 and 8 front ends do).</td></tr>
+<tr><td>has a fixed-function pipeline</td><td>Derive from <code>FixedFunctionFrontendBase</code> in <code>frontends/shared</code>, which already follows the objects and the fixed-function state (the Direct3D 7 and 8 front ends do). For a version of Direct3D after 7, derive from <code>D3DFrontendBase</code>, which also has the resources, the locks and the draws; the version says what its functions are and follows the methods that are its own.</td></tr>
 <tr><td>does not use the shared fixed-function front end</td><td>Derive from <code>IAPIFrontend</code> directly and use the helpers of <code>shared</code> that fit (<code>CallView</code>, <code>ResolutionHazardCounter</code>, <code>UnsupportedUse</code>), as the OpenGL front end does. It keeps its own state and geometry sampling (<code>GLGeometrySampler</code>).</td></tr>
 </table>
 <ul>

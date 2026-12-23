@@ -172,6 +172,7 @@
 <tr><td><code>ObjectTracker</code></td><td>Direct3D</td><td>What is alive at which address, and what it is in the model. An address is forgotten when its object is released.</td></tr>
 <tr><td><code>FixedFunctionState</code></td><td>Direct3D</td><td>The pipeline state that the state key is made from.</td></tr>
 <tr><td><code>FixedFunctionFrontendBase</code></td><td>Direct3D</td><td>The base class that follows the objects and that state.</td></tr>
+<tr><td><code>D3DFrontendBase</code></td><td>Direct3D 8</td><td>The part of the front end that does not depend on the version: resources, locks, draws and vertices. It works with the types that Direct3D 8 and 9 share.</td></tr>
 <tr><td><code>FixedFunctionVertexFormat</code></td><td>Direct3D</td><td>What a flexible vertex format says of the vertices, such as whether the positions are in pixels (<code>D3DFVF_XYZRHW</code>). Both front ends and the converter use it.</td></tr>
 <tr><td><code>GeometrySampler</code></td><td>Direct3D</td><td>Picks a few dozen vertices of a draw, spread over it, for the surface depth. The OpenGL front end reads positions its own way and builds the sample with <code>GLGeometrySampler</code>, but the vertices come from the choice of <code>GeometrySampler</code>.</td></tr>
 <tr><td><code>FunctionPolicyReasonTable</code></td><td>Direct3D</td><td>Looks up the reason a function is left out or unsupported (see <a href="#limits">What it does not do</a>).</td></tr>

@@ -225,7 +225,7 @@
   <rect class="box2" x="40" y="330" width="530" height="82" rx="6"/><text x="305" y="352" text-anchor="middle">shared/: used by every front end</text><text class="small" x="305" y="370" text-anchor="middle">ObjectTracker, MipChain, GeometrySampler, ClearOperationFactory, CallView,</text><text class="small" x="305" y="386" text-anchor="middle">FixedFunctionState, FixedFunctionVertexFormat, ResolutionHazardCounter,</text><text class="small" x="305" y="402" text-anchor="middle">FunctionPolicyReasonTable, UnsupportedUse</text>
   <path class="arrow" d="M450 56V84"/><path class="arrow" d="M400 132L220 160"/><path class="arrow" d="M450 132V160"/><path class="arrow" d="M97 224V250"/><path class="arrow" d="M232 224V250"/><path class="arrow" d="M572 193H618"/><path class="arrow" d="M165 328V300"/><path class="arrow" d="M450 328V226"/>
 </svg>
-<figcaption>The two Direct3D front ends derive from <code>FixedFunctionFrontendBase</code>; the OpenGL one derives from <code>IAPIFrontend</code> and uses classes of its own.</figcaption>
+<figcaption>The two Direct3D front ends derive from <code>FixedFunctionFrontendBase</code>, the one of Direct3D 8 through <code>D3DFrontendBase</code>; the OpenGL one derives from <code>IAPIFrontend</code> and uses classes of its own.</figcaption>
 </figure>
 <table>
 <tr><th>Folder</th><th>What is in it</th></tr>
@@ -240,10 +240,11 @@
 <tr><th>Class</th><th>What it does</th></tr>
 <tr><td><code>FixedFunctionFrontendBase</code> (<code>shared/</code>)</td><td>Follows the objects the program makes and the state of the fixed-function pipeline that does not depend on the API: transforms, lights, render states, textures, a release. Counts the calls it cannot follow.</td></tr>
 <tr><td><code>FixedFunctionState</code> (<code>shared/</code>)</td><td>Keeps that state and builds the state key of a draw, by the rules that each API gives it.</td></tr>
-<tr><td><code>D3D7Frontend</code>, <code>D3D8Frontend</code></td><td>Have the resources, the draws and the vertices. <code>D3D8Frontend</code> also has what an adapter needs without an instance: <code>get_vertex_count()</code> and <code>is_pre_transformed_vertex_shader()</code>.</td></tr>
-<tr><td><code>D3D7PipelineState</code>, <code>D3D8PipelineState</code></td><td>What a draw depends on in the device: buffers, textures, shaders or the vertex format, render states, texture stage states, lights.</td></tr>
-<tr><td><code>D3D7GeometryTracker</code>, <code>D3D8GeometryTracker</code></td><td>The contents of the vertex and index buffers, to find the vertices of a draw. It is for analysing a workload; a live converter keeps no buffer contents.</td></tr>
-<tr><td><code>D3D7ResourceDescriber</code>, <code>D3D8ResourceDescriber</code></td><td>Describe a resource in the terms of the model, from the call that creates it.</td></tr>
+<tr><td><code>D3DFrontendBase</code> (<code>shared/</code>)</td><td>What does not depend on the version in Direct3D 8 and 9: the order in which a call is looked at, the resources, the locks, the draws and their vertices. The methods that it follows are listed in <code>d3d_shared_calls.inl</code>; where the arguments of one differ, the front end of the version has a handler of the same name.</td></tr>
+<tr><td><code>D3D7Frontend</code>, <code>D3D8Frontend</code></td><td>What is special to the version. For Direct3D 7 that is everything beyond the fixed-function state; for Direct3D 8 the shaders, which are named by handles, <code>CopyRects</code>, and the methods with arguments of its own. <code>D3D8Frontend</code> also has what an adapter needs without an instance: <code>get_vertex_count()</code> and <code>is_pre_transformed_vertex_shader()</code>.</td></tr>
+<tr><td><code>D3D7PipelineState</code>, <code>D3DPipelineStateBase</code> (<code>shared/</code>), <code>D3D8PipelineState</code></td><td>What a draw depends on in the device: buffers, textures, shaders or the vertex format, render states, texture stage states, lights. <code>D3D8PipelineState</code> gives the base the rules of its states, and sets the shader or the format of the vertices.</td></tr>
+<tr><td><code>D3D7GeometryTracker</code>, <code>D3DGeometryTracker</code> (<code>shared/</code>)</td><td>The contents of the vertex and index buffers, to find the vertices of a draw. It is for analysing a workload; a live converter keeps no buffer contents.</td></tr>
+<tr><td><code>D3D7ResourceDescriber</code>, <code>D3DResourceDescriber</code> (<code>shared/</code>)</td><td>Describe a resource in the terms of the model, from the call that creates it.</td></tr>
 <tr><td><code>D3D7FunctionPolicy</code>, <code>D3D8FunctionPolicy</code></td><td>Which functions the front end may leave out, and why. Any other function ends the process.</td></tr>
 <tr><td><code>D3D8ResolutionHazards</code></td><td>The calls that depend on the pixel size of the render target.</td></tr>
 </table>

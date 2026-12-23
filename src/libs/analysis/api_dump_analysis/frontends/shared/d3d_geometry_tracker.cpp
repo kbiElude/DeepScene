@@ -2,22 +2,22 @@
  *
  * This code is licensed under MIT license (see LICENSE.txt for details)
  */
-#include "analysis/api_dump_analysis/frontends/D3D8/d3d8_geometry_tracker.h"
+#include "analysis/api_dump_analysis/frontends/shared/d3d_geometry_tracker.h"
 #include "analysis/api_dump_analysis/frontends/shared/geometry_sampler.h"
 #include <algorithm>
 #include <string.h>
 
-Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::D3D8GeometryTracker()
+Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::D3DGeometryTracker()
 {
     /* Stub */
 }
 
-void Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::forget(const Analysis::APIDumpAnalysis::ResourceId& in_id)
+void Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::forget(const Analysis::APIDumpAnalysis::ResourceId& in_id)
 {
     m_buffer_map.erase(in_id);
 }
 
-uint32_t Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::get_index_stride(const uint32_t& in_format)
+uint32_t Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::get_index_stride(const uint32_t& in_format)
 {
     constexpr uint32_t FORMAT_INDEX32 = 102; /* D3DFMT_INDEX32; D3DFMT_INDEX16 is 101 */
 
@@ -25,7 +25,7 @@ uint32_t Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::get_index_st
                                          : sizeof(uint16_t);
 }
 
-bool Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::is_position_fvf(const uint32_t& in_fvf)
+bool Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::is_position_fvf(const uint32_t& in_fvf)
 {
     /* The position mask of an FVF code: 2 is XYZ, 4 is XYZRHW (in pixels), and 6 to 14 are XYZ and blend weights. */
     constexpr uint32_t POSITION_MASK = 0x00E;
@@ -40,7 +40,7 @@ bool Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::is_position_fvf(
             position >= XYZB1);
 }
 
-bool Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::is_pre_transformed_fvf(const uint32_t& in_fvf)
+bool Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::is_pre_transformed_fvf(const uint32_t& in_fvf)
 {
     constexpr uint32_t POSITION_MASK = 0x00E;
     constexpr uint32_t XYZRHW        = 0x004;
@@ -48,9 +48,9 @@ bool Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::is_pre_transform
     return ((in_fvf & POSITION_MASK) == XYZRHW);
 }
 
-void Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::on_create_index_buffer(const Analysis::APIDumpAnalysis::ResourceId& in_id,
-                                                                                       const uint32_t&                              in_n_bytes,
-                                                                                       const uint32_t&                              in_format)
+void Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::on_create_index_buffer(const Analysis::APIDumpAnalysis::ResourceId& in_id,
+                                                                                      const uint32_t&                              in_n_bytes,
+                                                                                      const uint32_t&                              in_format)
 {
     constexpr uint32_t MAX_N_BYTES = 256 * 1024 * 1024;
 
@@ -67,8 +67,8 @@ void Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::on_create_index_
     }
 }
 
-void Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::on_create_vertex_buffer(const Analysis::APIDumpAnalysis::ResourceId& in_id,
-                                                                                        const uint32_t&                              in_n_bytes)
+void Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::on_create_vertex_buffer(const Analysis::APIDumpAnalysis::ResourceId& in_id,
+                                                                                       const uint32_t&                              in_n_bytes)
 {
     constexpr uint32_t MAX_N_BYTES = 256 * 1024 * 1024;
 
@@ -83,9 +83,9 @@ void Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::on_create_vertex
     }
 }
 
-void Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::on_lock(const Analysis::APIDumpAnalysis::ResourceId& in_id,
-                                                                        const uint32_t&                              in_offset,
-                                                                        const uint32_t&                              in_n_bytes)
+void Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::on_lock(const Analysis::APIDumpAnalysis::ResourceId& in_id,
+                                                                       const uint32_t&                              in_offset,
+                                                                       const uint32_t&                              in_n_bytes)
 {
     const auto buffer_iterator = m_buffer_map.find(in_id);
 
@@ -99,9 +99,9 @@ void Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::on_lock(const An
     }
 }
 
-void Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::on_unlock(const Analysis::APIDumpAnalysis::ResourceId& in_id,
-                                                                          const uint8_t*                               in_data_ptr,
-                                                                          const uint64_t&                              in_n_bytes)
+void Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::on_unlock(const Analysis::APIDumpAnalysis::ResourceId& in_id,
+                                                                         const uint8_t*                               in_data_ptr,
+                                                                         const uint64_t&                              in_n_bytes)
 {
     const auto buffer_iterator = m_buffer_map.find(in_id);
 
@@ -127,7 +127,7 @@ void Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::on_unlock(const 
     }
 }
 
-std::shared_ptr<const Analysis::APIDumpAnalysis::GeometrySample> Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::sample(const DrawRange& in_range)
+std::shared_ptr<const Analysis::APIDumpAnalysis::GeometrySample> Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::sample(const DrawRange& in_range)
 {
     /* The cache is bounded because a buffer that is written every frame produces a new sample every time. */
     constexpr size_t MAX_N_SAMPLES = 4096;
@@ -203,7 +203,7 @@ std::shared_ptr<const Analysis::APIDumpAnalysis::GeometrySample> Analysis::APIDu
     return result_ptr;
 }
 
-std::shared_ptr<const Analysis::APIDumpAnalysis::GeometrySample> Analysis::APIDumpAnalysis::Frontends::D3D8GeometryTracker::sample_memory(const MemoryRange& in_range)
+std::shared_ptr<const Analysis::APIDumpAnalysis::GeometrySample> Analysis::APIDumpAnalysis::Frontends::D3DGeometryTracker::sample_memory(const MemoryRange& in_range)
 {
     std::shared_ptr<const Analysis::APIDumpAnalysis::GeometrySample> result_ptr;
     const bool                                                       has_format         = is_position_fvf(in_range.fvf);

@@ -3,100 +3,26 @@
  * This code is licensed under MIT license (see LICENSE.txt for details)
  */
 #include "analysis/api_dump_analysis/frontends/D3D8/d3d8_pipeline_state.h"
-#include "utils/hashing/stable_hasher.h"
+
 #include "interception/hooks/D3D8/types.h"
 
-/* The limits of a device. An index beyond them does not exist in D3D8. */
-static constexpr uint32_t N_MAX_LIGHTS        = 256;
-static constexpr uint32_t N_MAX_RENDER_STATES = 256;
-static constexpr uint32_t N_MAX_STAGE_STATES  = 32;
-static constexpr uint32_t N_MAX_STAGES        = 8;
-static constexpr uint32_t N_MAX_STREAMS       = 16;
-
 Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::D3D8PipelineState()
-    :m_fixed_function_state(get_rules() ),
-     m_index_buffer_id     (Analysis::APIDumpAnalysis::ResourceId::NONE),
-     m_pixel_shader_id     (Analysis::APIDumpAnalysis::ResourceId::NONE),
-     m_vertex_layout_value (0),
-     m_vertex_shader_id    (Analysis::APIDumpAnalysis::ResourceId::NONE)
+    :D3DPipelineStateBase(get_rules() )
 {
     /* Stub */
 }
 
-Analysis::APIDumpAnalysis::DrawDescription Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::describe_draw(const Analysis::APIDumpAnalysis::PrimitiveTopology& in_topology,
-                                                                                                                  const uint32_t&                                     in_vertex_count,
-                                                                                                                  const bool&                                         in_is_indexed)
-{
-    Utils::Hashing::StableHasher               layout_hasher;
-    Analysis::APIDumpAnalysis::DrawDescription result        = m_fixed_function_state.describe_draw(in_topology,
-                                                                                                    in_vertex_count,
-                                                                                                    in_is_indexed);
-
-    result.index_buffer_id                                 = (in_is_indexed) ? m_index_buffer_id
-                                             : Analysis::APIDumpAnalysis::ResourceId::NONE;
-    result.shader_id_vec                                   = get_shader_id_vec();
-
-    /* The vertex format: the layout given by the format code or the declaration, and the stride between vertices. */
-    layout_hasher.add_u64(m_vertex_layout_value);
-    layout_hasher.add_u64(static_cast<uint64_t>(m_stream_binding_map.size() ));
-
-    result.vertex_buffer_id_vec.reserve(m_stream_binding_map.size() );
-
-    for (const auto& stream_pair : m_stream_binding_map)
-    {
-        layout_hasher.add_u32(stream_pair.first);
-        layout_hasher.add_u32(stream_pair.second.stride);
-
-        result.vertex_buffer_id_vec.push_back(stream_pair.second.id);
-    }
-
-    result.vertex_layout_key                               = layout_hasher.get_digest();
-
-    return result;
-}
-
-Analysis::APIDumpAnalysis::DrawDescription Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::describe_user_pointer_draw(const Analysis::APIDumpAnalysis::PrimitiveTopology& in_topology,
-                                                                                                                               const uint32_t&                                     in_vertex_count,
-                                                                                                                               const bool&                                         in_is_indexed,
-                                                                                                                               const uint32_t&                                     in_stride)
-{
-    Utils::Hashing::StableHasher               layout_hasher;
-    Analysis::APIDumpAnalysis::DrawDescription result        = m_fixed_function_state.describe_draw(in_topology,
-                                                                                                    in_vertex_count,
-                                                                                                    in_is_indexed);
-
-    result.shader_id_vec                                   = get_shader_id_vec();
-
-    /* The only vertex source is the application's memory. */
-    layout_hasher.add_u64(m_vertex_layout_value);
-    layout_hasher.add_u32(in_stride);
-
-    result.vertex_layout_key                               = layout_hasher.get_digest();
-
-    return result;
-}
-
-Analysis::APIDumpAnalysis::Frontends::FixedFunctionState& Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::get_fixed_function_state()
-{
-    return m_fixed_function_state;
-}
-
-uint32_t Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::get_fvf() const
-{
-    return (m_vertex_shader_id == Analysis::APIDumpAnalysis::ResourceId::NONE) ? static_cast<uint32_t>(m_vertex_layout_value)
-                                                                               : 0;
-}
-
-Analysis::APIDumpAnalysis::ResourceId Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::get_index_buffer_id() const
-{
-    return m_index_buffer_id;
-}
-
 Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::Rules Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::get_rules()
 {
-    constexpr uint32_t BLEND_DEFAULT   = 0; /* off */
-    constexpr uint32_t DEPTH_DEFAULT   = 1; /* on  */
-    constexpr uint32_t STENCIL_DEFAULT = 0; /* off */
+    constexpr uint32_t BLEND_DEFAULT       = 0; /* off */
+    constexpr uint32_t DEPTH_DEFAULT       = 1; /* on  */
+    constexpr uint32_t STENCIL_DEFAULT     = 0; /* off */
+
+    /* The limits of a device. An index beyond them does not exist in Direct3D 8. */
+    constexpr uint32_t N_MAX_LIGHTS        = 256;
+    constexpr uint32_t N_MAX_RENDER_STATES = 256;
+    constexpr uint32_t N_MAX_STAGE_STATES  = 32;
+    constexpr uint32_t N_MAX_STAGES        = 8;
 
     FixedFunctionState::Rules result;
 
@@ -112,45 +38,6 @@ Analysis::APIDumpAnalysis::Frontends::FixedFunctionState::Rules Analysis::APIDum
     result.n_max_stages                                    = N_MAX_STAGES;
     result.stencil_enable_default                          = STENCIL_DEFAULT;
     result.stencil_enable_state                            = Interception::Hooks::D3D8::D3DRS_STENCILENABLE;
-
-    return result;
-}
-
-std::vector<Analysis::APIDumpAnalysis::ResourceId> Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::get_shader_id_vec() const
-{
-    constexpr size_t N_STAGES_WITH_SHADERS = 2; /* vertex, pixel */
-
-    std::vector<Analysis::APIDumpAnalysis::ResourceId> result_vec;
-
-    result_vec.reserve(N_STAGES_WITH_SHADERS);
-
-    if (m_vertex_shader_id != Analysis::APIDumpAnalysis::ResourceId::NONE)
-    {
-        result_vec.push_back(m_vertex_shader_id);
-    }
-
-    if (m_pixel_shader_id != Analysis::APIDumpAnalysis::ResourceId::NONE)
-    {
-        result_vec.push_back(m_pixel_shader_id);
-    }
-
-    return result_vec;
-}
-
-bool Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::get_stream_source(const uint32_t&                        in_stream,
-                                                                                Analysis::APIDumpAnalysis::ResourceId* out_id_ptr,
-                                                                                uint32_t*                              out_stride_ptr) const
-{
-    const auto binding_iterator = m_stream_binding_map.find(in_stream);
-    bool       result           = false;
-
-    if (binding_iterator != m_stream_binding_map.end() )
-    {
-        *out_id_ptr     = binding_iterator->second.id;
-        *out_stride_ptr = binding_iterator->second.stride;
-
-        result = (binding_iterator->second.id != Analysis::APIDumpAnalysis::ResourceId::NONE);
-    }
 
     return result;
 }
@@ -219,49 +106,6 @@ bool Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::is_value_irrelevan
         {
             break;
         }
-    }
-
-    return result;
-}
-
-void Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::reset()
-{
-    *this = D3D8PipelineState();
-}
-
-void Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::set_index_buffer(const Analysis::APIDumpAnalysis::ResourceId& in_id)
-{
-    m_index_buffer_id = in_id;
-}
-
-void Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::set_pixel_shader(const Analysis::APIDumpAnalysis::ResourceId& in_id)
-{
-    m_pixel_shader_id = in_id;
-}
-
-bool Analysis::APIDumpAnalysis::Frontends::D3D8PipelineState::set_stream_source(const uint32_t&                              in_stream,
-                                                                                const Analysis::APIDumpAnalysis::ResourceId& in_id,
-                                                                                const uint32_t&                              in_stride)
-{
-    const bool result = (in_stream < N_MAX_STREAMS);
-
-    if (result == false)
-    {
-        /* Nothing to do. */
-    }
-    else
-    if (in_id == Analysis::APIDumpAnalysis::ResourceId::NONE)
-    {
-        m_stream_binding_map.erase(in_stream);
-    }
-    else
-    {
-        StreamBinding binding;
-
-        binding.id     = in_id;
-        binding.stride = in_stride;
-
-        m_stream_binding_map[in_stream] = binding;
     }
 
     return result;

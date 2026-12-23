@@ -2,7 +2,7 @@
  *
  * This code is licensed under MIT license (see LICENSE.txt for details)
  *
- * Tracks the contents of the vertex and index buffers of a Direct3D 8 device, so that the analysis can find the vertices of a draw. It is
+ * Tracks the contents of the vertex and index buffers of a Direct3D 8 or 9 device, so that the analysis can find the vertices of a draw. It is
  * used only when analyzing a workload, which has time for this. A converter that plays an application live does not keep buffer contents.
  *
  * A buffer is filled with the data of its unlocks, which the dumper stores with the call, at the offset given by the lock. The position
@@ -11,8 +11,8 @@
  * not read. The vertices of a draw from application memory (DrawPrimitiveUP and DrawIndexedPrimitiveUP) are stored with the call and are
  * sampled the same way.
  */
-#ifndef APIDUMPANALYSIS_FRONTENDS_D3D8_GEOMETRY_TRACKER_H
-#define APIDUMPANALYSIS_FRONTENDS_D3D8_GEOMETRY_TRACKER_H
+#ifndef APIDUMPANALYSIS_FRONTENDS_D3D_GEOMETRY_TRACKER_H
+#define APIDUMPANALYSIS_FRONTENDS_D3D_GEOMETRY_TRACKER_H
 
 #include "analysis/api_dump_analysis/types.h"
 #include <array>
@@ -28,7 +28,7 @@ namespace Analysis
     {
         namespace Frontends
         {
-            class D3D8GeometryTracker
+            class D3DGeometryTracker
             {
             public:
                 /* The vertices that a draw uses. */
@@ -58,7 +58,7 @@ namespace Analysis
                     size_t         vertex_n_bytes  = 0;
                 };
 
-                D3D8GeometryTracker();
+                D3DGeometryTracker();
 
                 /* Forgets a buffer that was destroyed. */
                 void forget(const Analysis::APIDumpAnalysis::ResourceId& in_id);
@@ -117,4 +117,4 @@ namespace Analysis
     }
 }
 
-#endif /* APIDUMPANALYSIS_FRONTENDS_D3D8_GEOMETRY_TRACKER_H */
+#endif /* APIDUMPANALYSIS_FRONTENDS_D3D_GEOMETRY_TRACKER_H */
