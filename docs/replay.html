@@ -243,7 +243,7 @@
 <tr><th>Step</th><th>What happens</th></tr>
 <tr><td>Once for a frame</td><td><code>EyeShiftPlanner</code> works out the shift of each eye from the separation, the convergence distance of the scene and the x scale of the camera. All draws of the frame get the same shift, because a program can draw an object again and test for the depth it has left: with a shift that is a little different, the object would vanish.</td></tr>
 <tr><td>The x scale</td><td>The analysis takes it from the position matrices of the draws (<code>CompletedFrame::projection_scale_x</code>, the median). A frame with no such draw, or a scene without a distance, has no shift: both eyes get the same image.</td></tr>
-<tr><td>Before a draw</td><td><code>StereoD3D9CallExecutor</code> gives the device the shift (<code>D3D9EyeShiftConstantWriter</code>), or 0 for a draw that the recipe leaves alone or whose shaders it says are not shifted (<code>DrawShiftDecider</code>).</td></tr>
+<tr><td>Before a draw</td><td><code>StereoD3D9CallExecutor</code> gives the device the shift (<code>D3D9DrawShiftBinder</code>), or 0 for a draw that the recipe leaves alone or whose shaders it says are not shifted (<code>DrawShiftDecider</code>).</td></tr>
 </table>
 <p>The replay stops, and says the hash of the shader and the frame where it knows them, when</p>
 <ul>

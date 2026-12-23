@@ -19,13 +19,6 @@ namespace Stereo
     {
         namespace EngineDLL
         {
-            /* A vertex shader that the replay has made. */
-            struct CreatedVertexShader
-            {
-                uint64_t                              code_hash         = 0;       /* of the code as the application gives it        */
-                const Analysis::Recipe::EditedShader* edited_shader_ptr = nullptr; /* nullptr if the recipe does not list the shader */
-            };
-
             /* Where the eyes are for a draw, in the units of the program's camera; 0 distances and limits mean none. */
             struct DrawDepth
             {
