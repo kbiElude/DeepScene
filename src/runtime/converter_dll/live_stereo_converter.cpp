@@ -111,6 +111,14 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
                                                                this);
                 }
             }
+            else
+            if (m_live_state.d3d9_renderer_ptr == nullptr                                                  &&
+                function                       == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3D9_CREATEDEVICE)
+            {
+                APIInterceptor::register_for_pre_callback(function,
+                                                         &LiveStereoConverter::on_unconverted_d3d9_device_callback,
+                                                          this);
+            }
 
             /* The hook of a call without a callback makes no data chunks, so there is nothing to release. */
             has_handler = true;
@@ -1572,6 +1580,26 @@ bool Stereo::ConverterDLL::LiveStereoConverter::on_set_transform(const uint32_t&
     }
 
     return result;
+}
+
+void Stereo::ConverterDLL::LiveStereoConverter::on_unconverted_d3d9_device_callback(APIInterceptor::APIFunction                in_api_func,
+                                                                                    uint32_t                                   in_n_arguments,
+                                                                                    const APIInterceptor::APIFunctionArgument* in_arguments_ptr,
+                                                                                    void*                                      in_user_arg_ptr,
+                                                                                    bool*                                      out_should_pass_through_ptr)
+{
+    (void) in_api_func;
+    (void) out_should_pass_through_ptr;
+
+    auto* const this_ptr = static_cast<LiveStereoConverter*>(in_user_arg_ptr);
+
+    if (this_ptr->m_is_unconverted_d3d9_device_told.exchange(true) == false)
+    {
+        this_ptr->m_log.write_failure("The application makes a Direct3D 9 device, and what it draws with it stays flat: the recipe has no shader_edits section");
+    }
+
+    release_chunks(in_n_arguments,
+                   in_arguments_ptr);
 }
 
 void Stereo::ConverterDLL::LiveStereoConverter::on_unused_post_callback(APIInterceptor::APIFunction                in_api_func,

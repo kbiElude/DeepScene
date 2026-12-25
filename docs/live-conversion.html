@@ -425,7 +425,7 @@
 
 <h2 id="d3d9">Direct3D 9</h2>
 <p>Here it is the other way round. The vertices are not placed until they are on the graphics card, and the only one who knows how is the shader. A program that computes its positions in vertex shaders has no matrices to change, so <code>D3D9EyeRenderer</code> gives the device the shaders as the recipe edits them (<a href="recipes.html#format-shaders">Positions computed in shaders</a>). Both eyes are drawn side by side into one surface that stands in for the back buffer. That is because such programs make thousands of draws, and going to another part of a surface costs the driver much less than going to another surface.</p>
-<p>All of this happens only if the recipe has <code>shader_edits</code>. With another recipe the calls of Direct3D 9 are not followed at all, and the program runs flat, as it is.</p>
+<p>All of this happens only if the recipe has <code>shader_edits</code>. With another recipe the calls of Direct3D 9 are not followed at all, and the program runs flat, as it is. The log then says so when the program makes its device, whether a log was asked for or not.</p>
 <table>
 <tr><th>What the program does</th><th>What the converter does</th></tr>
 <tr><td>Makes or resets the device</td><td>Makes the surface for both eyes, side by side (<code>D3D9SideBySideTarget</code>), each as large as the image of an eye. A depth buffer gets a stand-in of the same width, a texture, so that it can be read.</td></tr>
@@ -773,7 +773,7 @@
 </figure>
 
 <h2 id="log">The log and the switches</h2>
-<p>When something is wrong, there is no window to look at and no debugger attached, only somebody who says that it stutters. The log is what they can send you. It is off unless asked for: <code>--log</code> on the launcher and on the presenter, which the VR player passes on. It is the file <code>%TEMP%\apistereo_&lt;session&gt;.log</code>. Off, only what has to be said is written: why the converter stops the application, a frame that cannot be passed on, a headset that cannot be used.</p>
+<p>When something is wrong, there is no window to look at and no debugger attached, only somebody who says that it stutters. The log is what they can send you. It is off unless asked for: <code>--log</code> on the launcher and on the presenter, which the VR player passes on. It is the file <code>%TEMP%\apistereo_&lt;session&gt;.log</code>. Off, only what has to be said is written: why the converter stops the application, that a Direct3D 9 program stays flat for want of <code>shader_edits</code>, a frame that cannot be passed on, a headset that cannot be used.</p>
 
 <h3>What the log has</h3>
 <table>

@@ -159,6 +159,13 @@ namespace Stereo
                                          void*                                      in_user_arg_ptr,
                                          bool*                                      out_should_pass_through_ptr);
 
+            /* The application makes a Direct3D 9 device, and the recipe does not say how to convert it: writes that to the log, once, whether the session logs or not. */
+            static void on_unconverted_d3d9_device_callback(APIInterceptor::APIFunction                in_api_func,
+                                                            uint32_t                                   in_n_arguments,
+                                                            const APIInterceptor::APIFunctionArgument* in_arguments_ptr,
+                                                            void*                                      in_user_arg_ptr,
+                                                            bool*                                      out_should_pass_through_ptr);
+
             /* For the calls that the converter has no other use for: releases their data chunks. */
             static void on_unused_post_callback(APIInterceptor::APIFunction                in_api_func,
                                                 void*                                      in_user_arg_ptr,
@@ -235,6 +242,7 @@ namespace Stereo
             std::unique_ptr<PacedFramePublisher>             m_d3d9_paced_frame_publisher_ptr;
             std::unique_ptr<PacedFramePublisher>             m_gl_paced_frame_publisher_ptr;
             std::unique_ptr<PacedFramePublisher>             m_paced_frame_publisher_ptr;
+            std::atomic<bool>                                m_is_unconverted_d3d9_device_told = {false};
             LiveState                                        m_live_state;
             SessionLog                                       m_log;
             D3D8WindowedMode                                 m_windowed_mode;
