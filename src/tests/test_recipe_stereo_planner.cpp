@@ -99,6 +99,23 @@ TEST_F(StereoCoreTest, ARecipeThatIsNotBakedIsRefused)
               std::string::npos);
 }
 
+TEST_F(StereoCoreTest, ARecipeThatListsPixelShadersNeedsNoListOfDraws)
+{
+    std::vector<std::string> message_vec;
+    auto                     recipe = make_recipe("",
+                                                  "");
+
+    recipe.shader_edit_set.pixel_shader_vec.push_back(Analysis::Recipe::EditedPixelShader() );
+
+    Stereo::Core::RecipeStereoPlanner core(recipe,
+                                           [&](const std::string& in_message)
+                                           {
+                                               message_vec.push_back(in_message);
+                                           });
+
+    EXPECT_TRUE(message_vec.empty() );
+}
+
 TEST_F(StereoCoreTest, ARuleAboutAPassOrAFrameShapeIsRefusedForItCannotBeFollowedLive)
 {
     std::vector<std::string> message_vec;

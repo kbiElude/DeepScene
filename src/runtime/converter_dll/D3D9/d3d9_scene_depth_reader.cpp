@@ -138,10 +138,9 @@ void Stereo::ConverterDLL::D3D9SceneDepthReader::release()
     m_slot_vec.clear         ();
 }
 
-bool Stereo::ConverterDLL::D3D9SceneDepthReader::take_frame_depth(Stereo::Core::DepthRange* out_depth_range_ptr)
+bool Stereo::ConverterDLL::D3D9SceneDepthReader::take_frame_depth(Stereo::Core::DepthRange* out_depth_range_ptr,
+                                                                  float*                    out_projection_x_scale_ptr)
 {
-    float projection_x_scale = 0.0f; /* of a draw; the caller knows that of the camera */
-
     return m_measurer.take_ready(out_depth_range_ptr,
-                                &projection_x_scale);
+                                 out_projection_x_scale_ptr);
 }

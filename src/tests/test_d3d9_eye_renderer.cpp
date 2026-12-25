@@ -9,6 +9,7 @@
 #include "analysis/recipe/shader_bytecode_patcher.h"
 #include "common/callbacks.h"
 #include "D3D9/d3d9_eye_renderer.h"
+#include "D3D9/d3d9_scene_depth_reader.h"
 #include <algorithm>
 #include <array>
 #include <stdexcept>
@@ -526,7 +527,7 @@ namespace
                 in_device_func();
             }
 
-            if (Stereo::ConverterDLL::D3D9EyeRenderer::is_followed_after_the_call(in_function) )
+            if (m_renderer_ptr->is_followed_after_the_call(in_function) )
             {
                 m_renderer_ptr->on_post(in_function,
                                         in_argument_vec.data(),
@@ -946,6 +947,68 @@ TEST_F(D3D9EyeRendererTest, TheEyesAreShiftedToOppositeSidesWithTheCameraOfTheFr
               0.0f);
     EXPECT_EQ(m_device.draw_vec.back().shift_fp32vec4.at(1),
               0.0f);
+}
+
+TEST_F(D3D9EyeRendererTest, TheDepthComesWithTheCameraThatItWasMeasuredWith)
+{
+    constexpr float NEAREST_DISTANCE       = 10.0f;
+    constexpr float X_SCALE_OF_OTHER_DRAWS = 1.0f;
+    constexpr float X_SCALE_OF_SCENE       = 2.5f;
+
+    Stereo::Core::DepthRange                   depth_range;
+    std::string                                error;
+    bool                                       has_depth          = false;
+    Stereo::Core::PixelRect                    picture;
+    Analysis::APIDumpAnalysis::DrawProjection  projection;
+    float                                      projection_x_scale = 0.0f;
+    Stereo::ConverterDLL::D3D9SceneDepthReader reader            (true,  /* in_is_measuring  */
+                                                                  0.0f); /* in_near_fraction */
+
+    create_device   (Analysis::Recipe::LiveAnalysisKind::SHADERS);
+    use_depth_buffer();
+
+    FakeObject* const texture_ptr = make_texture_ptr(&m_device,
+                                                     EYE_WIDTH,
+                                                     EYE_HEIGHT);
+
+    m_device.nearest_distance = NEAREST_DISTANCE;
+    picture.height            = EYE_HEIGHT;
+    picture.width             = EYE_WIDTH;
+    projection.x_scale        = X_SCALE_OF_SCENE;
+    projection.z_scale        = Z_SCALE;
+    projection.z_shift        = Z_SHIFT;
+
+    reader.on_scene_draw(projection,
+                         picture);
+
+    /* The other cameras of the frame make more draws, but it is not their depth that is measured. */
+    projection.x_scale = X_SCALE_OF_OTHER_DRAWS;
+
+    reader.on_scene_draw(projection,
+                         picture);
+    reader.on_scene_draw(projection,
+                         picture);
+
+    ASSERT_TRUE(reader.end_pass(reinterpret_cast<D3D9::IDirect3DDevice9*>(&m_device),
+                                reinterpret_cast<D3D9::IDirect3DTexture9*>(texture_ptr),
+                                EYE_WIDTH,
+                                EYE_HEIGHT,
+                               &error) ) << error;
+
+    ASSERT_TRUE(reader.end_frame(&error) ) << error;
+    ASSERT_TRUE(reader.end_frame(&error) ) << error;
+
+    has_depth = reader.take_frame_depth(&depth_range,
+                                        &projection_x_scale);
+
+    ASSERT_TRUE(has_depth);
+    EXPECT_NEAR(depth_range.near_depth,
+                NEAREST_DISTANCE,
+                NEAREST_DISTANCE * 0.05f);
+    EXPECT_EQ  (projection_x_scale,
+                X_SCALE_OF_SCENE);
+
+    reader.release();
 }
 
 TEST_F(D3D9EyeRendererTest, TheDepthOfAFrameIsReportedOneFrameLaterWithItsOwnCamera)

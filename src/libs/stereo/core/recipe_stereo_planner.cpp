@@ -31,7 +31,11 @@ Stereo::Core::RecipeStereoPlanner::RecipeStereoPlanner(const Analysis::Recipe::R
                                0.0f, 0.0f, 1.0f, 0.0f,
                                0.0f, 0.0f, 0.0f, 1.0f};
 
-    require_fast_path(in_recipe.is_baked,
+    /* A draw is known by its signature, or by its pixel shader. */
+    const bool has_pixel_shader_list = (in_recipe.shader_edit_set.pixel_shader_vec.empty() == false);
+
+    require_fast_path(in_recipe.is_baked    ||
+                      has_pixel_shader_list,
                       "The recipe is not baked, so nothing tells the converter what the draws of the application are");
 
     for (const auto& rule : in_recipe.rule_vec)

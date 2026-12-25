@@ -90,13 +90,13 @@
 <tr><th>API</th><th>Folder</th><th>Classes</th></tr>
 <tr><td>Direct3D 8</td><td><code>runtime/converter_dll/D3D8</code></td><td><code>D3D8EyeRenderer</code>, <code>D3D8ResolutionScaler</code>, <code>D3D8WindowedMode</code>, <code>D3D8HostMemoryExporter</code></td></tr>
 <tr><td>Direct3D 7</td><td><code>runtime/converter_dll/D3D7</code></td><td><code>D3D7EyeRenderer</code>, <code>D3D7SurfaceTwins</code>, <code>D3D7WindowedMode</code>, <code>D3D7HostMemoryExporter</code></td></tr>
-<tr><td>Direct3D 9</td><td><code>runtime/converter_dll/D3D9</code></td><td><code>D3D9EyeRenderer</code>, <code>D3D9SideBySideTarget</code>, <code>D3D9EyeTextureTable</code>, <code>D3D9SceneDepthReader</code>, <code>D3D9ShaderDrawAnalyzer</code>, <code>D3D9DriverFunctions</code>, <code>D3D9ReadbackSurface</code>, <code>D3D9HostMemoryExporter</code>, <code>D3D9WindowHider</code></td></tr>
+<tr><td>Direct3D 9</td><td><code>runtime/converter_dll/D3D9</code></td><td><code>D3D9EyeRenderer</code>, <code>D3D9RenderTargetEyeRenderer</code>, <code>D3D9EyeRendererBase</code>, <code>D3D9SideBySideTarget</code>, <code>D3D9EyeTextureTable</code>, <code>D3D9SceneDepthReader</code>, <code>D3D9ShaderDrawAnalyzer</code>, <code>D3D9DriverFunctions</code>, <code>D3D9ReadbackSurface</code>, <code>D3D9HostMemoryExporter</code>, <code>D3D9WindowHider</code></td></tr>
 <tr><td>OpenGL</td><td><code>runtime/converter_dll/OpenGL</code></td><td><code>GLEyeRenderer</code>, <code>GLEyeTargets</code>, <code>GLFrameReader</code>, <code>GLResolutionScaler</code>, <code>GLFrameExporter</code>, <code>GLSharedImageWriter</code>, <code>GLDriverFunctions</code>, <code>GLExtensionFunctions</code>; for the textures <code>GLTextureTwinTable</code>, <code>GLTextureSelectionBinder</code>, <code>GLTextureStateStack</code>, <code>GLListTextureTracker</code>; for recorded blocks <code>GLBlockRecorder</code>, <code>GLRunRecorder</code>, <code>GLRunCallClassifier</code></td></tr>
 </table>
 <p><a href="components.html#converter">Components</a> says what each of them does. What the replay needs as well is not here but in <code>libs/stereo/D3D9</code> and <code>libs/stereo/OpenGL</code>: the edited shaders and how a draw gets its shift, for example, are the same code in both.</p>
 
 <h3>What a converter cannot know</h3>
-<p>A converter knows less when a draw is issued than a replay does. The pass is not known at that point, so a draw is told by its signature and the view matrix (in Direct3D 9 by its shaders), and a rule about a pass or a frame shape cannot be followed. Where a program needs more than that, the converter ends it at once, with a message, instead of producing wrong images (<code>RecipeStereoPlanner::require_fast_path</code>, <code>require_supported</code>). The same goes for a recipe that is not baked, and for a draw of Direct3D 7 or 8 that the recipe holds at a fixed depth, which only OpenGL can do.</p>
+<p>A converter knows less when a draw is issued than a replay does. The pass is not known at that point, so a draw is told by its signature and the view matrix (in Direct3D 9 by its shaders), and a rule about a pass or a frame shape cannot be followed. Where a program needs more than that, the converter ends it at once, with a message, instead of producing wrong images (<code>RecipeStereoPlanner::require_fast_path</code>, <code>require_supported</code>). The same goes for a recipe that neither is baked nor lists the pixel shaders of the program, and for a draw of Direct3D 7 or 8 that the recipe holds at a fixed depth, which only OpenGL can do.</p>
 <table>
 <tr><th>Adapter</th><th>Ends the program when it</th></tr>
 <tr><td>Direct3D 8</td><td><ul class="tight" style="margin:0">
@@ -436,6 +436,21 @@
 <tr><td>Presents</td><td>Copies the left eye to the back buffer, for the window of the program. Places the eyes for the next frame, and passes the images on to the frame channel (<code>D3D9HostMemoryExporter</code>). After the present it waits for the headset to want the next frame.</td></tr>
 </table>
 
+<h3 id="d3d9-textures">Programs that draw into textures first</h3>
+<p>The table above rests on one thing: the scene is drawn to the back buffer. A program that draws its scene into textures, and assembles the picture from them at the end, breaks that. Only its last few draws would be made for each eye, and they would show both eyes the same scene. Such a program needs a right eye for its textures, too, and that is what <code>D3D9RenderTargetEyeRenderer</code> gives it. The converter takes it in place of <code>D3D9EyeRenderer</code> if the recipe lists the <a href="recipes.html#format-pixel-shaders">pixel shaders</a> of the program, because only that list tells a draw of the scene from a step of a simulation.</p>
+<p>The program keeps drawing to what it has made, and that is the picture of the left eye. Each render target and depth buffer that comes to differ between the eyes gets a copy for the right one. How the calls are made for the two is a story of its own, told on the <a href="replay.html#two-eyes-calls">Replay</a> page. It is the same story here: both hand their calls to <code>D3D9EyeCallDispatcher</code>, so the two make the same of a program. What is left to the converter is this:</p>
+<table>
+<tr><th>What the program does</th><th>What the converter does</th></tr>
+<tr><td>Draws, clears, copies from target to target</td><td>Makes the call itself, once or for each eye. A draw that the device refuses is counted; a clear or a copy that it refuses ends the program.</td></tr>
+<tr><td>Sets a render target, a depth buffer, a viewport or a scissor rectangle</td><td>Makes the call itself, and takes note of it only if the device accepts it. Otherwise the converter would draw to a place that the program does not have.</td></tr>
+<tr><td>Sets constants, textures, shaders or render states</td><td>Takes note, and lets the call through. This renderer has to see the constants, since the camera of a draw is in them.</td></tr>
+<tr><td>Asks for the target, the depth buffer or a texture that is bound</td><td>Binds those of the left eye first, which are the program's own.</td></tr>
+<tr><td>Locks a surface that has a picture for each eye, to write to it</td><td>Ends the program: only the left eye would get what is written.</td></tr>
+<tr><td>Presents</td><td>Copies the two finished pictures side by side into the surface that is passed on. The back buffer has the left one already.</td></tr>
+</table>
+<p>Such a program can also have several cameras in one frame. Each draw is therefore shifted by the scale of its own camera, and how far apart the eyes may be is worked out with the camera that the measured depth was drawn with.</p>
+<p>The picture has the size that the program asks for: this renderer does not enlarge it, and ends a program for which that is asked.</p>
+
 <h3 id="d3d9-size">The size of the images</h3>
 <p>The picture is made as large as the image of an eye holds. A program with shaders also draws parts of its picture in a fixed size, a glow that it blurs in a corner, say, and those must not get larger. The calls do not tell the two apart, so the <a href="recipes.html#format-resolution">recipe</a> has a list of the areas of the picture and of the textures, with a mode for each. <code>ResolutionModeFinder</code> looks them up. Without the list the program is shown at the size it asks for, and the log says so.</p>
 <table>
@@ -449,7 +464,7 @@
 <p>An area or a texture that is not in the list ends the program with a message that names it. So does what cannot be enlarged: vertices in pixels, points, and reading back the pixels of a texture that got larger.</p>
 
 <h3 id="d3d9-draws">What a draw is</h3>
-<p>Following every call, as the other adapters do, would take longer than a frame lasts. So the renderer asks an <code>ILiveDrawAnalyzer</code> what a draw is, and does not know how the answer is found. The recipe names the analysis (<code>live_analysis</code>), so a program that is harder to understand can have another one. <code>D3D9ShaderDrawAnalyzer</code> follows only the calls that set a vertex shader: every draw belongs to the scene, and its shaders say whether it is shifted.</p>
+<p>Following every call, as the other adapters do, would take longer than a frame lasts. So <code>D3D9EyeRenderer</code> asks an <code>ILiveDrawAnalyzer</code> what a draw is, and does not know how the answer is found. The recipe names the analysis (<code>live_analysis</code>), so a program that is harder to understand can have another one. <code>D3D9ShaderDrawAnalyzer</code> follows only the calls that set a vertex shader: every draw belongs to the scene, and its shaders say whether it is shifted.</p>
 <table>
 <tr><th>What the renderer asks</th><th>What <code>D3D9ShaderDrawAnalyzer</code> answers</th></tr>
 <tr><td>Does the draw belong to the scene?</td><td>Always yes.</td></tr>
@@ -467,7 +482,7 @@
 </table>
 
 <h3>Only the calls that matter</h3>
-<p>A function that neither the renderer nor the analyzer follows gets no callback, so its hook copies no arguments. The constants that a program writes for its shaders are the largest part of its calls and are among these. The converter therefore does not see a program that writes the constant of the shift itself: it reads that constant back once a frame, and ends the program if it has changed.</p>
+<p>A function that neither the renderer nor the analyzer follows gets no callback, so its hook copies no arguments. The constants that a program writes for its shaders are the largest part of its calls and are among these. The converter therefore does not see a program that writes the constant of the shift itself: it reads that constant back once a frame, and ends the program if it has changed. A recipe that lists pixel shaders is the exception: its renderer follows the constants, and checks each write.</p>
 
 <h3>The images of the two eyes</h3>
 <p>Without a shift (a depth strength of 0), the left half has the picture of the program bit for bit. The right half differs from it by one or two levels in some pixels, and by more in a few, because the graphics card computes the same triangle at a place farther to the right.</p>

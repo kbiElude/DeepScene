@@ -517,6 +517,11 @@ Interception::Hooks::D3D9::IDirect3DSurface9* Stereo::D3D9::D3D9EyeCallRepeater:
     return result_ptr;
 }
 
+uint32_t Stereo::D3D9::D3D9EyeCallRepeater::get_n_right_copies() const
+{
+    return m_right_copy_table.get_n_right_copies();
+}
+
 uint32_t Stereo::D3D9::D3D9EyeCallRepeater::get_sampler_index(const uint32_t& in_sampler)
 {
     constexpr uint32_t FIRST_SPECIAL_SAMPLER = 256; /* D3DDMAPSAMPLER; the four of the vertex shader follow */

@@ -3,7 +3,7 @@
  * This code is licensed under MIT license (see LICENSE.txt for details)
  *
  * API-neutral decisions of a live converter that renders each eye. An adapter reports what the application does and carries out the answers.
- * The recipe must be baked (see RecipeBake). A draw is known only by signature and view matrix (see Recipe::draw_rule_vec), so pass or
+ * The recipe must be baked (see RecipeBake), or list the pixel shaders of the application. A draw is known only by signature and view matrix (see Recipe::draw_rule_vec), so pass or
  * frame-shape rules cannot be followed; the converter then fails through its fail function. Not thread-safe: call from the device thread.
  */
 #ifndef STEREO_CORE_RECIPE_STEREO_PLANNER_H
@@ -28,7 +28,7 @@ namespace Stereo
         class RecipeStereoPlanner
         {
         public:
-            /* Fails, through in_fail_func, if the recipe is not baked or has rules that cannot be followed while the application runs. */
+            /* Fails, through in_fail_func, if the recipe neither is baked nor lists pixel shaders, or has rules that cannot be followed while the application runs. */
             RecipeStereoPlanner(const Analysis::Recipe::Recipe& in_recipe,
                                 const FailFunc&                 in_fail_func);
 

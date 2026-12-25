@@ -20,9 +20,9 @@
 #include "D3D8/d3d8_host_memory_exporter.h"
 #include "D3D8/d3d8_resolution_scaler.h"
 #include "D3D8/d3d8_windowed_mode.h"
-#include "D3D9/d3d9_eye_renderer.h"
 #include "D3D9/d3d9_host_memory_exporter.h"
 #include "D3D9/d3d9_window_hider.h"
+#include "D3D9/i_d3d9_eye_renderer.h"
 #include "paced_frame_publisher.h"
 #include "OpenGL/gl_eye_renderer.h"
 #include "OpenGL/gl_frame_exporter.h"
@@ -232,7 +232,7 @@ namespace Stereo
                 std::set<uint64_t>                        scene_seen_set;                 /* shape keys of the scenes that were written (see is_scene_dump_enabled)
  */
                 std::unique_ptr<D3D8EyeRenderer>          d3d8_renderer_ptr;
-                std::unique_ptr<D3D9EyeRenderer>          d3d9_renderer_ptr; /* nullptr if the recipe has no shader edits: Direct3D 9 is left alone then */
+                std::unique_ptr<ID3D9EyeRenderer>         d3d9_renderer_ptr; /* nullptr if the recipe has no shader edits: Direct3D 9 is left alone then */
                 D3D9WindowHider                           d3d9_window_hider;
                 std::unique_ptr<D3D8ResolutionScaler>     scaler_ptr;
             };

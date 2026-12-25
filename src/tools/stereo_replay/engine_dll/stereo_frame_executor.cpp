@@ -10,6 +10,7 @@
 #include "capture/api_dump_names/function_names.h"
 #include "common/macros.h"
 #include "stereo/core/depth_range_measurer.h"
+#include "stereo/core/depth_replacement_detector.h"
 #include "stereo/core/eye_shift_planner.h"
 #include "stereo/core/push_shift_planner.h"
 #include "stereo/core/screen_parallax_planner.h"
@@ -17,10 +18,8 @@
 #include "frame_runner.h"
 #include "i_depth_reader.h"
 #include "i_eye_executor.h"
-#include "interception/hooks/D3D9/types.h"
 #include "stereo_frame_executor.h"
 #include "stereo_gl_call_executor.h"
-#include "common/argument_reader.h"
 #include "stereo/core/call_draw_class_combiner.h"
 #include "stereo/core/origin_depth_rules.h"
 #include "stereo/OpenGL/gl_recorded_call_player.h"
@@ -451,8 +450,12 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_both_eyes_call(cons
     Analysis::APIDumpAnalysis::DrawProjection projection;
     bool                                      result = true;
 
+    const bool is_depth_replaced = Core::DepthReplacementDetector::is_depth_replaced(in_call.func,
+                                                                                     static_cast<uint32_t>(in_call.arg_in_vec.size() ),
+                                                                                     in_call.arg_in_vec.data() );
+
     /* What the pass drew stays in the depth buffer until then. */
-    if (is_depth_replaced(in_call) )
+    if (is_depth_replaced)
     {
         result = measure_pass_depth();
     }
@@ -2089,61 +2092,6 @@ Analysis::Recipe::DrawDecision Stereo::Replay::EngineDLL::StereoFrameExecutor::d
     return result;
 }
 
-bool Stereo::Replay::EngineDLL::StereoFrameExecutor::is_depth_replaced(const Capture::APIDumpLoader::DumpedAPICall& in_call)
-{
-    uint32_t depth_flag       = 0;
-    size_t   n_flags_argument = 0;
-    bool     result           = false;
-
-    switch (in_call.func)
-    {
-        /* Clear(self, Count, pRects, Flags, Color, Z, Stencil) */
-        case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_CLEAR:
-        {
-            depth_flag       = Interception::Hooks::D3D9::D3DCLEAR_ZBUFFER;
-            n_flags_argument = 3;
-
-            break;
-        }
-
-        case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETDEPTHSTENCILSURFACE:
-        {
-            result = true;
-
-            break;
-        }
-
-        /* glClear(mask) */
-        case APIInterceptor::APIFUNCTION_GL_GLCLEAR:
-        {
-            constexpr uint32_t DEPTH_BUFFER_BIT = 0x00000100;
-
-            depth_flag = DEPTH_BUFFER_BIT;
-
-            break;
-        }
-
-        default:
-        {
-            break;
-        }
-    }
-
-    if (depth_flag                != 0                &&
-        in_call.arg_in_vec.size() >  n_flags_argument)
-    {
-        uint32_t flags = 0;
-
-        const bool is_read = APIInterceptor::read_number(in_call.arg_in_vec.at(n_flags_argument),
-                                                        &flags);
-
-        result = (is_read                    &&
-                  (flags & depth_flag) != 0);
-    }
-
-    return result;
-}
-
 bool Stereo::Replay::EngineDLL::StereoFrameExecutor::is_skipped_by_variant(const uint64_t& in_pass_key,
                                                                            const uint64_t& in_draw_key) const
 {
@@ -2453,6 +2401,10 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::read_pass_state(const Captu
 {
     bool result = true;
 
+    const bool is_depth_replaced = Core::DepthReplacementDetector::is_depth_replaced(in_call.func,
+                                                                                     static_cast<uint32_t>(in_call.arg_in_vec.size() ),
+                                                                                     in_call.arg_in_vec.data() );
+
     if (in_call.func == APIInterceptor::APIFUNCTION_GL_GLBEGIN)
     {
         /* The device cannot be asked for a matrix inside the block, so the projection of its draw is read here. */
@@ -2466,7 +2418,7 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::read_pass_state(const Captu
         }
     }
     else
-    if (is_depth_replaced(in_call) )
+    if (is_depth_replaced)
     {
         /* What the pass drew stays in the depth buffer until then. */
         result = measure_pass_depth();

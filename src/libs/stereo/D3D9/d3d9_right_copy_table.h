@@ -48,6 +48,8 @@ namespace Stereo
             /* Forgets the target, and releases its right copy. */
             void forget(const void* in_surface_ptr);
 
+            uint32_t get_n_right_copies() const;
+
             /* Looks at the surface if it is a new one. The target stays where it is until it is forgotten. */
             Target* get_target_ptr(Interception::Hooks::D3D9::IDirect3DSurface9* in_surface_ptr);
 

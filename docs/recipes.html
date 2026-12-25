@@ -74,7 +74,7 @@
 
 <h2 id="baking">Baking: from what is known offline to what is known live</h2>
 <p>Why is there a tool between writing a recipe and using it? Because the two places that use it do not see the same things. An offline replay knows more than a converter inside a running program. The replay knows the pass a draw belongs to; the converter, when the draw is issued, does not, since the pass is still open. A converter can only match a draw by its <a href="analysis.html#keys">signature</a> and the view matrix. The baker bridges the two.</p>
-<p>Direct3D 9 is the exception. There the shaders of a draw say what to do with it, and the depth is measured while the program runs, so nothing has to be looked up. Its recipe is baked all the same: the converter refuses one that is not.</p>
+<p>Direct3D 9 is the exception. There the shaders of a draw say what to do with it, and the depth is measured while the program runs, so nothing has to be looked up. Its recipe is baked all the same, unless it lists the <a href="#format-pixel-shaders">pixel shaders</a> of the program: the converter refuses one that has neither.</p>
 <figure>
 <svg viewBox="0 0 900 190" role="img" aria-label="What a replay knows and what a live converter knows">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -426,7 +426,7 @@
   { "binding": "ps_float_constant", "register": 14, "component": "x", "below": 0, "note": "the picture is on its side" }
 ]</code></pre>
 <p>As long as the number is <code>below</code> the limit, for one line of the list at least, the draw is made once, from the picture of the left eye, and both eyes see that. Only a shader that is drawn for <code>each_eye</code> can have it.</p>
-<p>A recipe with this list names every pixel shader that the program draws with, those of the <code>by_pixel_shader</code> lists included. It has no rules and no lists of draws, because the shaders say all there is to say. <code>RecipeLoader</code> reads and checks the list, and <code>DrawEyeDecider</code> answers for a draw. The replay follows it (<a href="replay.html#two-eyes-calls">Each call for both eyes</a>). The live converter does not: it stops at the first draw of a program whose recipe has the list, instead of showing a picture that is wrong.</p>
+<p>A recipe with this list names every pixel shader that the program draws with, those of the <code>by_pixel_shader</code> lists included. It has no rules and no lists of draws, because the shaders say all there is to say. <code>RecipeLoader</code> reads and checks the list, and <code>DrawEyeDecider</code> answers for a draw. The replay and the live converter follow it alike (<a href="replay.html#two-eyes-calls">Each call for both eyes</a>, <a href="live-conversion.html#d3d9-textures">Programs that draw into textures first</a>). Such a recipe needs no <code>baked</code> section.</p>
 
 <h3 id="format-resolution">Enlarging the picture</h3>
 <p>A picture made for a monitor of its time is too small for a headset, so the live converter can make it larger than the program asks for. In a Direct3D 9 program that is not just a matter of scaling everything. Next to the picture there are textures that are half its size, or one of 512 x 512 that a blur counts on, and nothing in the calls tells which is which. The <code>resolution</code> section says it, for the size of the picture that the lists were made at:</p>

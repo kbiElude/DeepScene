@@ -309,9 +309,6 @@ namespace Stereo
 
                 bool write_back_buffer(const std::vector<uint8_t>& in_pixel_u8_vec);
 
-                /* Whether the call clears the depth buffer, or gives the device another one. */
-                static bool is_depth_replaced(const Capture::APIDumpLoader::DumpedAPICall& in_call);
-
                 /* Whether the replay can keep a copy of a texture for each eye. in_group: of the call that ends the frame. */
                 static bool can_copy_textures_per_eye(const Capture::APIDumpLoader::APIGroup& in_group);
 

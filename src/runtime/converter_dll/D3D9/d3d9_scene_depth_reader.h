@@ -58,8 +58,9 @@ namespace Stereo
 
             void release();
 
-            /* The depth of a frame (see DEPTH_LAG), once. Returns false if it has none. */
-            bool take_frame_depth(Stereo::Core::DepthRange* out_depth_range_ptr);
+            /* The depth of a frame (see DEPTH_LAG), once, and the horizontal scale of the camera that it was drawn with. Returns false if it has none. */
+            bool take_frame_depth(Stereo::Core::DepthRange* out_depth_range_ptr,
+                                  float*                    out_projection_x_scale_ptr);
 
         private:
             /* A place for a copy that was made and not read yet. */

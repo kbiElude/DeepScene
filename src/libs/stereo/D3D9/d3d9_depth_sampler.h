@@ -38,7 +38,7 @@ namespace Stereo
 
             void release();
 
-            /* Copies the picture, a part of the depth texture, to the small copy, which gets the size of DepthRangeMeasurer::get_sample_rect(), and starts to bring it to
+            /* Copies the picture, as far as it is in the depth texture, to the small copy, which gets the size of DepthRangeMeasurer::get_sample_rect(), and starts to bring it to
              * the memory of the processor, without waiting. The state of the device is the same afterwards. Returns false, with the reason in the error, if the device refuses.
              */
             bool sample(Interception::Hooks::D3D9::IDirect3DDevice9*  in_device_ptr,

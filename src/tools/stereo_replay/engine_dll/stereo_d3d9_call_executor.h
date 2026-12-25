@@ -10,9 +10,11 @@
 #include "i_both_eyes_executor.h"
 #include "i_depth_reader.h"
 #include "i_eye_shift_executor.h"
+#include "replay_d3d9_call_arguments.h"
 #include "stereo/D3D9/d3d9_depth_sampler.h"
 #include "stereo/D3D9/d3d9_draw_shift_binder.h"
 #include "stereo/D3D9/d3d9_edited_shader_table.h"
+#include "stereo/D3D9/d3d9_eye_call_dispatcher.h"
 #include "stereo/D3D9/d3d9_eye_call_repeater.h"
 #include "stereo/D3D9/d3d9_readable_depth_binder.h"
 #include "types.h"
@@ -98,31 +100,15 @@ namespace Stereo
                                            std::string*                                   out_error_ptr);
 
                 /* Tells m_eye_call_repeater what a call that has succeeded has set or created. */
-                bool follow_call(const Capture::APIDumpLoader::DumpedAPICall&   in_call,
-                                 const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source,
-                                 std::string*                                   out_error_ptr);
+                bool follow_call(const Capture::APIDumpLoader::DumpedAPICall& in_call,
+                                 const ReplayD3D9CallArguments&               in_arguments,
+                                 std::string*                                 out_error_ptr);
 
                 /* The depth buffer that read_depth() reads, and its size; nullptr if there is none that can be read. */
                 Interception::Hooks::D3D9::IDirect3DTexture9* find_depth_texture_ptr(Interception::Hooks::D3D9::IDirect3DDevice9* in_device_ptr,
                                                                                      Interception::Hooks::D3D9::D3DSURFACE_DESC*  out_description_ptr) const;
 
                 void* get_back_buffer_ptr(void* in_device_ptr) override;
-
-                /* The live object that a call made; nullptr if the call failed when it was recorded. */
-                bool get_created_object(const Capture::APIDumpLoader::DumpedAPICall& in_call,
-                                        const size_t&                                in_n_argument,
-                                        void**                                       out_live_object_ptr_ptr,
-                                        std::string*                                 out_error_ptr) const;
-
-                /* The live object that a call is given; nullptr if it is given none. */
-                bool get_given_object(const Capture::APIDumpLoader::DumpedAPICall& in_call,
-                                      const size_t&                                in_n_argument,
-                                      void**                                       out_live_object_ptr_ptr,
-                                      std::string*                                 out_error_ptr) const;
-
-                /* Gets m_eye_call_repeater ready for a call that it does not make. Returns false, with the reason in the error, if the call cannot be made for both eyes. */
-                bool prepare_unrepeated_call(const Capture::APIDumpLoader::DumpedAPICall& in_call,
-                                             std::string*                                 out_error_ptr);
 
                 void release_device_objects() override;
 
@@ -135,47 +121,8 @@ namespace Stereo
                                            std::vector<uint32_t>*                         out_code_word_vec_ptr,
                                            std::string*                                   out_error_ptr);
 
-                /* The structure that a call is given; nullptr if it is given none. Returns false, with the reason in the error, if it is given one that the workload does not have. */
-                template<typename Structure>
-                static bool get_given_structure(const Capture::APIDumpLoader::DumpedAPICall&   in_call,
-                                                const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source,
-                                                const size_t&                                  in_n_argument,
-                                                const Structure**                              out_structure_ptr_ptr,
-                                                std::string*                                   out_error_ptr)
-                {
-                    const auto& argument = in_call.arg_in_vec.at(in_n_argument);
-                    bool        result   = true;
-
-                    *out_structure_ptr_ptr = nullptr;
-
-                    if (argument.type == APIInterceptor::ARGTYPE_DATA_CHUNK_ID)
-                    {
-                        const Capture::APIDumpLoader::DataChunk* const chunk_ptr = in_chunk_source.get_data_chunk_ptr(argument.get_data_chunk_id() );
-
-                        if (chunk_ptr == nullptr)
-                        {
-                            result = false;
-                        }
-                        else
-                        if (chunk_ptr->size() != 0) /* a null pointer is recorded as an empty chunk */
-                        {
-                            result                 = (chunk_ptr->size() >= sizeof(Structure) );
-                            *out_structure_ptr_ptr = (result) ? reinterpret_cast<const Structure*>(chunk_ptr->data() )
-                                                              : nullptr;
-                        }
-                    }
-                    else
-                    {
-                        result = (argument.get_ptr_as_u64() == 0);
-                    }
-
-                    if (result == false)
-                    {
-                        *out_error_ptr = "The workload does not have a rectangle or viewport that the application gave to a call.";
-                    }
-
-                    return result;
-                }
+                /* Whether the call resets the device or destroys it. That fails while there are objects of the replay on it, and they keep it alive. */
+                static bool is_device_given_up(const Capture::APIDumpLoader::DumpedAPICall& in_call);
 
                 /* CreatePixelShader(self, pFunction, ppShader) and CreateVertexShader(self, pFunction, ppShader): the dumper adds the code after the arguments. */
                 static constexpr size_t CODE_ARGUMENT           = 3;
@@ -189,8 +136,9 @@ namespace Stereo
                 Stereo::D3D9::D3D9ReadableDepthBinder m_readable_depth_binder;
                 Stereo::D3D9::D3D9EditedShaderTable   m_shader_table;
                 Analysis::Recipe::Eye                 m_shown_eye;
-                Stereo::D3D9::D3D9DrawShiftBinder     m_draw_shift_binder;     /* declared after the table, which it reads */
-                Stereo::D3D9::D3D9EyeCallRepeater     m_eye_call_repeater;     /* as above                                 */
+                Stereo::D3D9::D3D9DrawShiftBinder     m_draw_shift_binder;     /* declared after the table, which it reads   */
+                Stereo::D3D9::D3D9EyeCallRepeater     m_eye_call_repeater;     /* as above                                   */
+                Stereo::D3D9::D3D9EyeCallDispatcher   m_eye_call_dispatcher;   /* declared after the repeater, which it uses */
             };
         }
     }

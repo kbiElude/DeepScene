@@ -12,6 +12,8 @@
 #include "stereo/core/call_draw_class_combiner.h"
 #include "stereo/OpenGL/gl_recorded_call_player.h"
 #include "bitmap_file_writer.h"
+#include "D3D9/d3d9_eye_renderer.h"
+#include "D3D9/d3d9_render_target_eye_renderer.h"
 #include "environment_variable_reader.h"
 #include "own_call_scope.h"
 #include "scoped_tick_adder.h"
@@ -80,9 +82,21 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
             m_log.write(in_message);
         };
 
-        m_live_state.d3d9_renderer_ptr.reset(new D3D9EyeRenderer(in_recipe,
-                                                                 write_failure_func,
-                                                                 write_log_func) );
+        /* An application that computes with pixel shaders has a list of them in its recipe. */
+        const bool has_pixel_shader_list = (in_recipe.shader_edit_set.pixel_shader_vec.empty() == false);
+
+        if (has_pixel_shader_list)
+        {
+            m_live_state.d3d9_renderer_ptr.reset(new D3D9RenderTargetEyeRenderer(in_recipe,
+                                                                                 write_failure_func,
+                                                                                 write_log_func) );
+        }
+        else
+        {
+            m_live_state.d3d9_renderer_ptr.reset(new D3D9EyeRenderer(in_recipe,
+                                                                     write_failure_func,
+                                                                     write_log_func) );
+        }
     }
 
     for (uint32_t n_api_func = 0;
@@ -104,7 +118,7 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
                                                          &LiveStereoConverter::on_pre_callback,
                                                           this);
 
-                if (D3D9EyeRenderer::is_followed_after_the_call(function) )
+                if (m_live_state.d3d9_renderer_ptr->is_followed_after_the_call(function) )
                 {
                     APIInterceptor::register_for_post_callback(function,
                                                               &LiveStereoConverter::on_post_callback,
@@ -812,14 +826,13 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_d3d7_frame_ending(const APIIn
 
 void Stereo::ConverterDLL::LiveStereoConverter::on_d3d9_frame_ended()
 {
-    const uint32_t depth_lag = D3D9EyeRenderer::get_depth_lag();
-    const auto     report    = m_live_state.d3d9_renderer_ptr->take_frame_report();
+    const auto report = m_live_state.d3d9_renderer_ptr->take_frame_report();
 
     follow_frame(report.scene_key,
                  report.has_depth,
                  report.depth_range,
                  report.projection_x_scale,
-                 depth_lag);
+                 report.depth_lag);
 
     const float convergence_distance = m_live_state.core_ptr->get_effective_convergence_distance();
     const float eye_separation       = m_live_state.core_ptr->get_effective_eye_separation      ();
@@ -885,10 +898,20 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_d3d9_pre(const APIInterceptor
 
         if (is_present)
         {
+            count_frame(&log_line_vec);
+        }
+
+        *out_should_pass_through_ptr = m_live_state.d3d9_renderer_ptr->on_pre(in_api_func,
+                                                                              in_n_arguments,
+                                                                              in_arguments_ptr);
+
+        if (is_present)
+        {
             std::string dump_path;
 
-            count_frame(&log_line_vec);
+            on_d3d9_frame_ended();
 
+            /* The picture is finished now. */
             if (find_dump_path(&dump_path) )
             {
                 uint32_t             height       = 0;
@@ -910,15 +933,6 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_d3d9_pre(const APIInterceptor
                 log_line_vec.push_back((is_written) ? "A frame is written to a file"
                                                     : "A frame cannot be written to a file");
             }
-        }
-
-        *out_should_pass_through_ptr = m_live_state.d3d9_renderer_ptr->on_pre(in_api_func,
-                                                                              in_n_arguments,
-                                                                              in_arguments_ptr);
-
-        if (is_present)
-        {
-            on_d3d9_frame_ended();
         }
     }
 
@@ -1030,7 +1044,7 @@ void Stereo::ConverterDLL::LiveStereoConverter::on_post_callback(APIInterceptor:
                        in_arguments_out_ptr);
     }
     else
-    if (D3D9EyeRenderer::is_followed_after_the_call(in_api_func) )
+    if (Capture::APIDumpLoader::get_api_group(in_api_func) == Capture::APIDumpLoader::APIGroup::D3D9)
     {
         this_ptr->on_d3d9_post(in_api_func,
                                in_n_arguments_out,

@@ -66,6 +66,9 @@ namespace Stereo
             Interception::Hooks::D3D9::IDirect3DSurface9* get_eye_surface_ptr(Interception::Hooks::D3D9::IDirect3DSurface9* in_surface_ptr,
                                                                               const Analysis::Recipe::Eye&                  in_eye) const;
 
+            /* The render targets and depth buffers that exist once for each eye. */
+            uint32_t get_n_right_copies() const;
+
             /* Each of these makes a call of the application. in_call_func is called once or twice, for a copy once at most. The error is set unless in_call_func has failed. */
             bool make_clear(const CallFunction&                                    in_call_func,
                             const uint32_t&                                        in_n_rectangles,

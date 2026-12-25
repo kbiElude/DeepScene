@@ -82,7 +82,7 @@ bool Stereo::D3D9::D3D9DrawShiftBinder::find_treatment(Interception::Hooks::D3D9
 
     if (m_shader_table.has_pixel_shader_list() )
     {
-        *out_error_ptr = "The recipe says with the list shader_edits.pixel_shaders which draws are made for each eye. The live converter cannot do that: only the replay can.";
+        *out_error_ptr = "The recipe says with the list shader_edits.pixel_shaders which draws are made for each eye. This part of the program shifts whole draws, and cannot do that.";
 
         goto end;
     }

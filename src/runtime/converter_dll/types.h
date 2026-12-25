@@ -7,6 +7,7 @@
 #ifndef CONVERTERDLL_TYPES_H
 #define CONVERTERDLL_TYPES_H
 
+#include "stereo/core/depth_range_measurer.h"
 #include "stereo/core/types.h"
 #include <array>
 #include <stdint.h>
@@ -21,6 +22,24 @@ namespace Stereo
             uint32_t                frame_height = 0;
             uint32_t                frame_width  = 0;
             Stereo::Core::PixelRect picture;
+        };
+
+        /* What a renderer knows about the last frame, for placing the eyes. */
+        struct EyeFrameReport
+        {
+            uint32_t                 depth_lag          = 0;     /* the frames that the depth lags behind its scene          */
+            Stereo::Core::DepthRange depth_range;
+            bool                     has_depth          = false;
+            float                    projection_x_scale = 0.0f;  /* of the camera that the depth was measured with           */
+            uint64_t                 scene_key          = 0;     /* the same for all frames if the renderer knows no scenes */
+        };
+
+        struct EyeRendererStatistics
+        {
+            uint32_t n_eye_textures = 0; /* textures that exist once for each eye  */
+            uint64_t n_failed_draws = 0; /* that the device refused                */
+            uint64_t n_scene_draws  = 0; /* made for each eye                      */
+            uint64_t n_single_draws = 0; /* made once, because the eyes share them */
         };
 
         /* The image of one eye, in memory that the processor can read while its surface is locked. */

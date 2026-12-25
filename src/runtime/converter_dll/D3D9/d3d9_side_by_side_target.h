@@ -31,6 +31,11 @@ namespace Stereo
             D3D9SideBySideTarget           (const D3D9SideBySideTarget&) = delete;
             D3D9SideBySideTarget& operator=(const D3D9SideBySideTarget&) = delete;
 
+            /* Copies the pictures of the eyes, each as large as the back buffer, into the surface. Returns false, with the reason in the error, if the device refuses. */
+            bool copy_eyes(Interception::Hooks::D3D9::IDirect3DSurface9* in_left_surface_ptr,
+                           Interception::Hooks::D3D9::IDirect3DSurface9* in_right_surface_ptr,
+                           std::string*                                  out_error_ptr) const;
+
             /* Copies the picture of the left eye to the back buffer, for the window of the application. The picture is the part of the image that has it. */
             bool copy_to_back_buffer(const Stereo::Core::PixelRect& in_picture) const;
 
@@ -50,6 +55,7 @@ namespace Stereo
                                                                                  uint32_t*                                     out_height_ptr) const;
 
             uint32_t                                      get_back_buffer_height() const;
+            Interception::Hooks::D3D9::IDirect3DSurface9* get_back_buffer_ptr   () const;
             uint32_t                                      get_back_buffer_width () const;
             Interception::Hooks::D3D9::IDirect3DSurface9* get_color_surface_ptr () const;
             uint32_t                                      get_eye_height        () const;

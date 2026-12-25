@@ -28,6 +28,43 @@ Stereo::ConverterDLL::D3D9SideBySideTarget::~D3D9SideBySideTarget()
     /* The device may be gone by now, and its objects with it: release() is for the owner to call. */
 }
 
+bool Stereo::ConverterDLL::D3D9SideBySideTarget::copy_eyes(Interception::Hooks::D3D9::IDirect3DSurface9* in_left_surface_ptr,
+                                                           Interception::Hooks::D3D9::IDirect3DSurface9* in_right_surface_ptr,
+                                                           std::string*                                  out_error_ptr) const
+{
+    const LONG    eye_height    = static_cast<LONG>(m_eye_height);
+    const LONG    eye_width     = static_cast<LONG>(m_eye_width);
+    const RECT    left_rect     = {0,
+                                   0,
+                                   eye_width,
+                                   eye_height};
+    const RECT    right_rect    = {eye_width,
+                                   0,
+                                   eye_width * 2,
+                                   eye_height};
+    const HRESULT left_hresult  = m_functions.stretch_rect_func_ptr(m_device_ptr,
+                                                                    in_left_surface_ptr,
+                                                                    nullptr, /* pSourceRect */
+                                                                    m_color_surface_ptr,
+                                                                   &left_rect,
+                                                                    Interception::Hooks::D3D9::D3DTEXF_NONE);
+    const HRESULT right_hresult = m_functions.stretch_rect_func_ptr(m_device_ptr,
+                                                                    in_right_surface_ptr,
+                                                                    nullptr, /* pSourceRect */
+                                                                    m_color_surface_ptr,
+                                                                   &right_rect,
+                                                                    Interception::Hooks::D3D9::D3DTEXF_NONE);
+    const bool    result        = (SUCCEEDED(left_hresult)  &&
+                                   SUCCEEDED(right_hresult) );
+
+    if (result == false)
+    {
+        *out_error_ptr = "The device cannot copy the pictures of the eyes next to each other";
+    }
+
+    return result;
+}
+
 bool Stereo::ConverterDLL::D3D9SideBySideTarget::copy_to_back_buffer(const Stereo::Core::PixelRect& in_picture) const
 {
     const bool    is_same_size = (in_picture.height == m_back_buffer_height &&
@@ -149,6 +186,11 @@ Interception::Hooks::D3D9::IDirect3DTexture9* Stereo::ConverterDLL::D3D9SideBySi
 uint32_t Stereo::ConverterDLL::D3D9SideBySideTarget::get_back_buffer_height() const
 {
     return m_back_buffer_height;
+}
+
+Interception::Hooks::D3D9::IDirect3DSurface9* Stereo::ConverterDLL::D3D9SideBySideTarget::get_back_buffer_ptr() const
+{
+    return m_back_buffer_ptr;
 }
 
 uint32_t Stereo::ConverterDLL::D3D9SideBySideTarget::get_back_buffer_width() const

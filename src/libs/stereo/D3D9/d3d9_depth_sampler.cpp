@@ -6,6 +6,7 @@
 
 #include "common/vtable.h"
 #include "stereo/core/depth_range_measurer.h"
+#include <algorithm>
 #include <cstring>
 
 /* The method METHOD of the interface INTERFACE of the object. */
@@ -277,8 +278,20 @@ bool Stereo::D3D9::D3D9DepthSampler::sample(Interception::Hooks::D3D9::IDirect3D
                                             std::string*                                  out_error_ptr)
 {
     Interception::Hooks::D3D9::IDirect3DSurface9* depth_surface_ptr = nullptr;
-    const Core::PixelRect                         sample_rect       = Core::DepthRangeMeasurer::get_sample_rect(in_picture);
+    Core::PixelRect                               picture           = in_picture;
     RenderTargetArray                             target_ptr_array  = {};
+
+    /* The viewport of the application can reach past the depth buffer. */
+    picture.x      = (std::min)(picture.x,
+                                in_texture_width);
+    picture.y      = (std::min)(picture.y,
+                                in_texture_height);
+    picture.height = (std::min)(picture.height,
+                                in_texture_height - picture.y);
+    picture.width  = (std::min)(picture.width,
+                                in_texture_width - picture.x);
+
+    const Core::PixelRect sample_rect = Core::DepthRangeMeasurer::get_sample_rect(picture);
 
     bool result = (sample_rect.width > 0);
 
@@ -325,7 +338,7 @@ bool Stereo::D3D9::D3D9DepthSampler::sample(Interception::Hooks::D3D9::IDirect3D
                       in_depth_texture_ptr,
                       in_texture_width,
                       in_texture_height,
-                      in_picture);
+                      picture);
 
         /* The state comes last: binding a render target changes the viewport. */
         for (uint32_t n_target = 0;

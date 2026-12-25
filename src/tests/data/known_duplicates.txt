@@ -13,3 +13,5 @@
 9 src/libs/analysis/api_dump_analysis/frontends/D3D8/d3d8_frontend.h|src/libs/analysis/api_dump_analysis/frontends/D3D9/d3d9_frontend.h
 4 src/libs/analysis/api_dump_analysis/passes_file.cpp|src/libs/analysis/api_dump_dependencies/deps_file.cpp
 1 src/runtime/converter_dll/D3D7/d3d7_eye_renderer.cpp|src/runtime/converter_dll/D3D8/d3d8_eye_renderer.cpp
+4 src/runtime/converter_dll/D3D9/d3d9_eye_renderer.h|src/runtime/converter_dll/D3D9/d3d9_render_target_eye_renderer.h
+5 src/runtime/converter_dll/D3D9/live_d3d9_call_arguments.h|src/tools/stereo_replay/engine_dll/replay_d3d9_call_arguments.h

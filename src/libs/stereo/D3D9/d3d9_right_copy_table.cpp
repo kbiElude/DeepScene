@@ -203,6 +203,21 @@ void Stereo::D3D9::D3D9RightCopyTable::forget(const void* in_surface_ptr)
     }
 }
 
+uint32_t Stereo::D3D9::D3D9RightCopyTable::get_n_right_copies() const
+{
+    uint32_t result = 0;
+
+    for (const auto& target_pair : m_target_by_surface_map)
+    {
+        if (target_pair.second->right_surface_ptr != nullptr)
+        {
+            ++result;
+        }
+    }
+
+    return result;
+}
+
 Stereo::D3D9::D3D9RightCopyTable::Target* Stereo::D3D9::D3D9RightCopyTable::get_target_ptr(Interception::Hooks::D3D9::IDirect3DSurface9* in_surface_ptr)
 {
     Target* result_ptr = find_target_ptr(in_surface_ptr);
