@@ -38,6 +38,8 @@ Analysis::APIDumpIndex::StateEffect Analysis::APIDumpIndex::WindowSystemStateEff
         case APIInterceptor::APIFUNCTION_USER32_MOVEWINDOW:
         case APIInterceptor::APIFUNCTION_USER32_RELEASEDC:
         case APIInterceptor::APIFUNCTION_USER32_SETWINDOWPOS:
+        case APIInterceptor::APIFUNCTION_USER32_SHOWWINDOW:
+        case APIInterceptor::APIFUNCTION_USER32_SHOWWINDOWASYNC:
         case APIInterceptor::APIFUNCTION_WGL_WGLCOPYCONTEXT:
         case APIInterceptor::APIFUNCTION_WGL_WGLCREATECONTEXT:
         case APIInterceptor::APIFUNCTION_WGL_WGLCREATECONTEXTATTRIBSARB:
