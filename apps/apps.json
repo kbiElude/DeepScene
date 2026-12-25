@@ -168,6 +168,27 @@
         "unpacked_size": 186743,
         "page": "https://files.scene.org/view/parties/2007/breakpoint07/demo/fr-041_debris.zip"
       }
+    },
+    {
+      "id": "ceasefire",
+      "title": "Ceasefire (all falls down..) by CNCD & Fairlight (2010)",
+      "launch_button": "Run",
+      "untick_checkboxes": ["Fullscreen", "VSync"],
+      "recipe": "recipes/ceasefire.json",
+      "thumbnail": "https://content.pouet.net/files/screenshots/00055/00055558.jpg",
+      "executable": "ceasefire/ceasefire.exe",
+      "download": {
+        "urls": [
+          "https://mirror.netcologne.de/scene.org/parties/2010/assembly10/demo/ceasefire_all_fall_down_by_cncd_vs_fairlight.zip",
+          "https://mirror.scenesat.com/scene.org/parties/2010/assembly10/demo/ceasefire_all_fall_down_by_cncd_vs_fairlight.zip",
+          "https://archive.scene.org/pub/parties/2010/assembly10/demo/ceasefire_all_fall_down_by_cncd_vs_fairlight.zip",
+          "https://http.jp.scene.org/parties/2010/assembly10/demo/ceasefire_all_fall_down_by_cncd_vs_fairlight.zip"
+        ],
+        "sha256": "fbc7726b8cbd8b1f8112c46d0bdb63bc91c8f6a0fd0b6b069463c03ebfa1d190",
+        "size": 85729511,
+        "unpacked_size": 91927951,
+        "page": "https://files.scene.org/view/parties/2010/assembly10/demo/ceasefire_all_fall_down_by_cncd_vs_fairlight.zip"
+      }
     }
   ]
 }

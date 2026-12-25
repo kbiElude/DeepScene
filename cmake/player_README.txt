@@ -29,7 +29,7 @@ What you need
     app, or Windows Mixed Reality), with the headset connected. Without one, the picture is shown in
     a window on the monitor ("2D preview"), which also works for trying it out.
 
-  * An internet connection for the first launch of each demo (up to 8 MB each, from scene.org). After
+  * An internet connection for the first launch of each demo (up to 90 MB each, from scene.org). After
     that, nothing is needed from the network.
 
   * A folder that can be written to: the demos are downloaded into the "apps" folder next to

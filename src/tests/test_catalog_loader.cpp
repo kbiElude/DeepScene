@@ -307,31 +307,53 @@ TEST_F(CatalogLoaderTest, TheCatalogWhichComesWithTheRepositoryListsTheAppsOfThe
                                                           &m_catalog,
                                                           &m_error) ) << m_error;
     ASSERT_EQ  (m_catalog.app_vec.size(),
-                8u);
+                9u);
 
-    /* Chaos Theory (OpenGL): Fullscreen and V-sync unticked, GO! pressed, a picture of 4 to 3, no stall guard (it ends by itself), a recipe which
-     * is valid, and an archive to download. The catalog is sorted by name, so it comes first.
+    /* Ceasefire (Direct3D 9): Fullscreen and VSync unticked, Run pressed, and an archive to download. The catalog is sorted by name, so it comes
+     * first. There is no recipe for it yet, so it cannot be launched.
      */
     EXPECT_EQ(m_catalog.app_vec.at(0).id,
-              "chaos_theory");
+              "ceasefire");
     EXPECT_EQ(m_catalog.app_vec.at(0).name,
-              "Chaos Theory by Conspiracy (2006)");
-    EXPECT_TRUE(m_catalog.app_vec.at(0).unavailable_reason.empty() ) << m_catalog.app_vec.at(0).unavailable_reason;
+              "Ceasefire (all falls down..) by CNCD & Fairlight (2010)");
     EXPECT_EQ(m_catalog.app_vec.at(0).launch_button_text,
-              "GO!");
+              "Run");
     EXPECT_EQ(m_catalog.app_vec.at(0).untick_checkbox_text_vec,
-              (std::vector<std::string>{"Fullscreen", "V-sync"}) );
-    EXPECT_EQ(m_catalog.app_vec.at(0).eye_aspect.width,
-              4u);
-    EXPECT_EQ(m_catalog.app_vec.at(0).eye_aspect.height,
-              3u);
-    EXPECT_EQ(m_catalog.app_vec.at(0).stall_termination.after_n_seconds,
-              0u);
+              (std::vector<std::string>{"Fullscreen", "VSync"}) );
+    EXPECT_NE(m_catalog.app_vec.at(0).unavailable_reason.find("recipe"),
+              std::string::npos) << m_catalog.app_vec.at(0).unavailable_reason;
     EXPECT_GE(m_catalog.app_vec.at(0).install_spec.url_vec.size(),
               2u);
     EXPECT_EQ(m_catalog.app_vec.at(0).install_spec.sha256_hex.size(),
               64u);
     EXPECT_EQ(m_catalog.app_vec.at(0).install_spec.n_archive_bytes,
+              85729511u);
+    EXPECT_NE(m_catalog.app_vec.at(0).install_spec.install_directory.find("\\apps\\ceasefire"),
+              std::string::npos);
+
+    /* Chaos Theory (OpenGL): Fullscreen and V-sync unticked, GO! pressed, a picture of 4 to 3, no stall guard (it ends by itself), a recipe which
+     * is valid, and an archive to download.
+     */
+    EXPECT_EQ(m_catalog.app_vec.at(1).id,
+              "chaos_theory");
+    EXPECT_EQ(m_catalog.app_vec.at(1).name,
+              "Chaos Theory by Conspiracy (2006)");
+    EXPECT_TRUE(m_catalog.app_vec.at(1).unavailable_reason.empty() ) << m_catalog.app_vec.at(1).unavailable_reason;
+    EXPECT_EQ(m_catalog.app_vec.at(1).launch_button_text,
+              "GO!");
+    EXPECT_EQ(m_catalog.app_vec.at(1).untick_checkbox_text_vec,
+              (std::vector<std::string>{"Fullscreen", "V-sync"}) );
+    EXPECT_EQ(m_catalog.app_vec.at(1).eye_aspect.width,
+              4u);
+    EXPECT_EQ(m_catalog.app_vec.at(1).eye_aspect.height,
+              3u);
+    EXPECT_EQ(m_catalog.app_vec.at(1).stall_termination.after_n_seconds,
+              0u);
+    EXPECT_GE(m_catalog.app_vec.at(1).install_spec.url_vec.size(),
+              2u);
+    EXPECT_EQ(m_catalog.app_vec.at(1).install_spec.sha256_hex.size(),
+              64u);
+    EXPECT_EQ(m_catalog.app_vec.at(1).install_spec.n_archive_bytes,
               67787u);
 
     /* It is the only one whose card warns of its camera. */
@@ -340,128 +362,106 @@ TEST_F(CatalogLoaderTest, TheCatalogWhichComesWithTheRepositoryListsTheAppsOfThe
         EXPECT_EQ(app.has_intense_motion,
                   app.id == "chaos_theory") << app.id;
     }
-    EXPECT_NE(m_catalog.app_vec.at(0).install_spec.install_directory.find("\\apps\\chaos_theory"),
+    EXPECT_NE(m_catalog.app_vec.at(1).install_spec.install_directory.find("\\apps\\chaos_theory"),
               std::string::npos);
 
     /* Debris (Direct3D 9): Full screen and Wait for VSync unticked, Demo pressed, and an archive to download. */
-    EXPECT_EQ(m_catalog.app_vec.at(1).id,
-              "debris");
-    EXPECT_EQ(m_catalog.app_vec.at(1).name,
-              "Debris by Farbrausch (2007)");
-    EXPECT_EQ(m_catalog.app_vec.at(1).launch_button_text,
-              "Demo");
-    EXPECT_EQ(m_catalog.app_vec.at(1).untick_checkbox_text_vec,
-              (std::vector<std::string>{"Full screen", "Wait for VSync"}) );
-    EXPECT_TRUE(m_catalog.app_vec.at(1).unavailable_reason.empty() ) << m_catalog.app_vec.at(1).unavailable_reason;
-    EXPECT_GE(m_catalog.app_vec.at(1).install_spec.url_vec.size(),
-              2u);
-    EXPECT_EQ(m_catalog.app_vec.at(1).install_spec.sha256_hex.size(),
-              64u);
-    EXPECT_EQ(m_catalog.app_vec.at(1).install_spec.n_archive_bytes,
-              183462u);
-    EXPECT_NE(m_catalog.app_vec.at(1).install_spec.install_directory.find("\\apps\\debris"),
-              std::string::npos);
-
     EXPECT_EQ(m_catalog.app_vec.at(2).id,
-              "fr08");
+              "debris");
     EXPECT_EQ(m_catalog.app_vec.at(2).name,
-              "fr08 by Farbrausch (2000)");
-    EXPECT_EQ(m_catalog.app_vec.at(2).unavailable_reason.find("recipe"),
-              std::string::npos) << m_catalog.app_vec.at(2).unavailable_reason;
-
-    /* Where it comes from: mirrors which are https, and what the archive has to be. */
+              "Debris by Farbrausch (2007)");
+    EXPECT_EQ(m_catalog.app_vec.at(2).launch_button_text,
+              "Demo");
+    EXPECT_EQ(m_catalog.app_vec.at(2).untick_checkbox_text_vec,
+              (std::vector<std::string>{"Full screen", "Wait for VSync"}) );
+    EXPECT_TRUE(m_catalog.app_vec.at(2).unavailable_reason.empty() ) << m_catalog.app_vec.at(2).unavailable_reason;
     EXPECT_GE(m_catalog.app_vec.at(2).install_spec.url_vec.size(),
               2u);
     EXPECT_EQ(m_catalog.app_vec.at(2).install_spec.sha256_hex.size(),
               64u);
     EXPECT_EQ(m_catalog.app_vec.at(2).install_spec.n_archive_bytes,
-              66454u);
-    EXPECT_NE(m_catalog.app_vec.at(2).install_spec.install_directory.find("\\apps\\fr08"),
+              183462u);
+    EXPECT_NE(m_catalog.app_vec.at(2).install_spec.install_directory.find("\\apps\\debris"),
               std::string::npos);
 
-    /* fr08 wants its overlays (the text and circles of its scenes) in front of the screen: the recipe has an amount. */
-    EXPECT_GT(m_catalog.app_vec.at(2).overlay_parallax,
-              0.0f);
-
-    /* Gerbera (OpenGL): the archive is listed and the recipe is there (for the replay tools),, and it is started like the others. */
     EXPECT_EQ(m_catalog.app_vec.at(3).id,
-              "gerbera");
+              "fr08");
     EXPECT_EQ(m_catalog.app_vec.at(3).name,
-              "Gerbera by Moppi Productions (2001)");
-    EXPECT_TRUE(m_catalog.app_vec.at(3).unavailable_reason.empty() ) << m_catalog.app_vec.at(3).unavailable_reason;
+              "fr08 by Farbrausch (2000)");
+    EXPECT_EQ(m_catalog.app_vec.at(3).unavailable_reason.find("recipe"),
+              std::string::npos) << m_catalog.app_vec.at(3).unavailable_reason;
+
+    /* Where it comes from: mirrors which are https, and what the archive has to be. */
     EXPECT_GE(m_catalog.app_vec.at(3).install_spec.url_vec.size(),
               2u);
     EXPECT_EQ(m_catalog.app_vec.at(3).install_spec.sha256_hex.size(),
               64u);
     EXPECT_EQ(m_catalog.app_vec.at(3).install_spec.n_archive_bytes,
-              7877223u);
-    EXPECT_NE(m_catalog.app_vec.at(3).install_spec.install_directory.find("\\apps\\gerbera"),
+              66454u);
+    EXPECT_NE(m_catalog.app_vec.at(3).install_spec.install_directory.find("\\apps\\fr08"),
               std::string::npos);
 
-    /* Kasparov: a recipe which is valid, and an archive of the demo to download, from the mirrors of scene.org. */
+    /* fr08 wants its overlays (the text and circles of its scenes) in front of the screen: the recipe has an amount. */
+    EXPECT_GT(m_catalog.app_vec.at(3).overlay_parallax,
+              0.0f);
+
+    /* Gerbera (OpenGL): the archive is listed and the recipe is there (for the replay tools),, and it is started like the others. */
     EXPECT_EQ(m_catalog.app_vec.at(4).id,
-              "kasparov");
+              "gerbera");
     EXPECT_EQ(m_catalog.app_vec.at(4).name,
-              "Kasparov by Elitegroup (1999)");
-    EXPECT_EQ(m_catalog.app_vec.at(4).unavailable_reason.find("recipe"),
-              std::string::npos) << m_catalog.app_vec.at(4).unavailable_reason;
+              "Gerbera by Moppi Productions (2001)");
+    EXPECT_TRUE(m_catalog.app_vec.at(4).unavailable_reason.empty() ) << m_catalog.app_vec.at(4).unavailable_reason;
     EXPECT_GE(m_catalog.app_vec.at(4).install_spec.url_vec.size(),
               2u);
     EXPECT_EQ(m_catalog.app_vec.at(4).install_spec.sha256_hex.size(),
               64u);
     EXPECT_EQ(m_catalog.app_vec.at(4).install_spec.n_archive_bytes,
-              4389733u);
-    EXPECT_NE(m_catalog.app_vec.at(4).install_spec.install_directory.find("\\apps\\kasparov"),
+              7877223u);
+    EXPECT_NE(m_catalog.app_vec.at(4).install_spec.install_directory.find("\\apps\\gerbera"),
               std::string::npos);
 
-    /* Propaganda (OpenGL): a recipe which is valid, started like the others (Fullscreen unticked, Start pressed), and an archive to download.
-     * The catalog is sorted by name, so it comes before Tesla.
-     */
+    /* Kasparov: a recipe which is valid, and an archive of the demo to download, from the mirrors of scene.org. */
     EXPECT_EQ(m_catalog.app_vec.at(5).id,
-              "propaganda");
+              "kasparov");
     EXPECT_EQ(m_catalog.app_vec.at(5).name,
-              "Propaganda by INF (2001)");
-    EXPECT_TRUE(m_catalog.app_vec.at(5).unavailable_reason.empty() ) << m_catalog.app_vec.at(5).unavailable_reason;
-    EXPECT_EQ(m_catalog.app_vec.at(5).launch_button_text,
-              "Start");
-    EXPECT_EQ(m_catalog.app_vec.at(5).untick_checkbox_text_vec,
-              std::vector<std::string>{"Fullscreen"});
+              "Kasparov by Elitegroup (1999)");
+    EXPECT_EQ(m_catalog.app_vec.at(5).unavailable_reason.find("recipe"),
+              std::string::npos) << m_catalog.app_vec.at(5).unavailable_reason;
     EXPECT_GE(m_catalog.app_vec.at(5).install_spec.url_vec.size(),
               2u);
     EXPECT_EQ(m_catalog.app_vec.at(5).install_spec.sha256_hex.size(),
               64u);
     EXPECT_EQ(m_catalog.app_vec.at(5).install_spec.n_archive_bytes,
-              6030064u);
-    EXPECT_NE(m_catalog.app_vec.at(5).install_spec.install_directory.find("\\apps\\propaganda"),
+              4389733u);
+    EXPECT_NE(m_catalog.app_vec.at(5).install_spec.install_directory.find("\\apps\\kasparov"),
               std::string::npos);
 
-    /* Tesla (OpenGL): a recipe which is valid, and an archive of the demo to download. */
+    /* Propaganda (OpenGL): a recipe which is valid, started like the others (Fullscreen unticked, Start pressed), and an archive to download.
+     * The catalog is sorted by name, so it comes before Tesla.
+     */
     EXPECT_EQ(m_catalog.app_vec.at(6).id,
-              "tesla");
+              "propaganda");
     EXPECT_EQ(m_catalog.app_vec.at(6).name,
-              "Tesla by Sunflower (2000)");
-    EXPECT_EQ(m_catalog.app_vec.at(6).unavailable_reason.find("recipe"),
-              std::string::npos) << m_catalog.app_vec.at(6).unavailable_reason;
+              "Propaganda by INF (2001)");
+    EXPECT_TRUE(m_catalog.app_vec.at(6).unavailable_reason.empty() ) << m_catalog.app_vec.at(6).unavailable_reason;
+    EXPECT_EQ(m_catalog.app_vec.at(6).launch_button_text,
+              "Start");
+    EXPECT_EQ(m_catalog.app_vec.at(6).untick_checkbox_text_vec,
+              std::vector<std::string>{"Fullscreen"});
     EXPECT_GE(m_catalog.app_vec.at(6).install_spec.url_vec.size(),
               2u);
     EXPECT_EQ(m_catalog.app_vec.at(6).install_spec.sha256_hex.size(),
               64u);
     EXPECT_EQ(m_catalog.app_vec.at(6).install_spec.n_archive_bytes,
-              7367658u);
-    EXPECT_NE(m_catalog.app_vec.at(6).install_spec.install_directory.find("\\apps\\tesla"),
+              6030064u);
+    EXPECT_NE(m_catalog.app_vec.at(6).install_spec.install_directory.find("\\apps\\propaganda"),
               std::string::npos);
 
-    /* we cell (OpenGL): Fullscreen and VSync unticked (it would wait for the monitor and not for the headset), Run pressed, a recipe which is
-     * valid, and an archive to download.
-     */
+    /* Tesla (OpenGL): a recipe which is valid, and an archive of the demo to download. */
     EXPECT_EQ(m_catalog.app_vec.at(7).id,
-              "we_cell");
+              "tesla");
     EXPECT_EQ(m_catalog.app_vec.at(7).name,
-              "we cell by Kewlers (2004)");
-    EXPECT_EQ(m_catalog.app_vec.at(7).launch_button_text,
-              "Run");
-    EXPECT_EQ(m_catalog.app_vec.at(7).untick_checkbox_text_vec,
-              (std::vector<std::string>{"Fullscreen", "VSync"}) );
+              "Tesla by Sunflower (2000)");
     EXPECT_EQ(m_catalog.app_vec.at(7).unavailable_reason.find("recipe"),
               std::string::npos) << m_catalog.app_vec.at(7).unavailable_reason;
     EXPECT_GE(m_catalog.app_vec.at(7).install_spec.url_vec.size(),
@@ -469,8 +469,30 @@ TEST_F(CatalogLoaderTest, TheCatalogWhichComesWithTheRepositoryListsTheAppsOfThe
     EXPECT_EQ(m_catalog.app_vec.at(7).install_spec.sha256_hex.size(),
               64u);
     EXPECT_EQ(m_catalog.app_vec.at(7).install_spec.n_archive_bytes,
+              7367658u);
+    EXPECT_NE(m_catalog.app_vec.at(7).install_spec.install_directory.find("\\apps\\tesla"),
+              std::string::npos);
+
+    /* we cell (OpenGL): Fullscreen and VSync unticked (it would wait for the monitor and not for the headset), Run pressed, a recipe which is
+     * valid, and an archive to download.
+     */
+    EXPECT_EQ(m_catalog.app_vec.at(8).id,
+              "we_cell");
+    EXPECT_EQ(m_catalog.app_vec.at(8).name,
+              "we cell by Kewlers (2004)");
+    EXPECT_EQ(m_catalog.app_vec.at(8).launch_button_text,
+              "Run");
+    EXPECT_EQ(m_catalog.app_vec.at(8).untick_checkbox_text_vec,
+              (std::vector<std::string>{"Fullscreen", "VSync"}) );
+    EXPECT_EQ(m_catalog.app_vec.at(8).unavailable_reason.find("recipe"),
+              std::string::npos) << m_catalog.app_vec.at(8).unavailable_reason;
+    EXPECT_GE(m_catalog.app_vec.at(8).install_spec.url_vec.size(),
+              2u);
+    EXPECT_EQ(m_catalog.app_vec.at(8).install_spec.sha256_hex.size(),
+              64u);
+    EXPECT_EQ(m_catalog.app_vec.at(8).install_spec.n_archive_bytes,
               5760323u);
-    EXPECT_NE(m_catalog.app_vec.at(7).install_spec.install_directory.find("\\apps\\we_cell"),
+    EXPECT_NE(m_catalog.app_vec.at(8).install_spec.install_directory.find("\\apps\\we_cell"),
               std::string::npos);
 }
 
