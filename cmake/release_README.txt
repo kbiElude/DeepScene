@@ -16,7 +16,7 @@ tools\api_dumper\            Captures a program: APIDumper_x86.exe (or _x64) run
 
 tools\analysis\              Studies a capture and makes the recipe of an application.
     APIDumpAnalysisExtractor_x64.exe    .workload -> .passes (what each frame is made of)
-    APIDumpAnalysisQuery_x64.exe        asks questions of a .passes file (passes, draws, overlays, depth)
+    APIDumpAnalysisQuery_x64.exe        asks questions of a .passes file (passes, draws, shaders, overlays, depth)
     APIDumpDependencyExtractor_x64.exe  .workload -> .deps (which frames and textures each frame needs): makes seeks fast
     APIDumpDependencyQuery_x64.exe      asks questions of a .deps file
     APIDumpSlicer_x64.exe               cuts a part of a .workload out into a smaller one
@@ -25,10 +25,11 @@ tools\analysis\              Studies a capture and makes the recipe of an applic
     RecipeBake_x64.exe                  writes into a recipe what the analysis knows (and checks a recipe with --check)
 
 tools\stereo_replay\         Plays a capture again, without the application.
-    StereoReplayPlayer_x86.exe              the player; use this one for Direct3D 7 and 8 (StereoReplayPlayer_x64.exe is
-                                            for the rest)
-    StereoReplayInspector_x86.exe  replays and compares, takes screenshots, makes the overlay report
-                                            (also _x64)
+    StereoReplayPlayer_x64.exe              the player; it starts StereoReplayPlayer_x86.exe by itself for a capture that
+                                            needs it
+    StereoReplayInspector_x86.exe           replays and compares, takes screenshots, makes the overlay report; use this one
+                                            for captures of 32-bit programs of Direct3D 7, Direct3D 8 and OpenGL
+    StereoReplayInspector_x64.exe           the same, for captures of Direct3D 9 and of 64-bit programs
     StereoReplayEngineDLL_x86.dll           the engine both of them load (also _x64)
 
 Every program but VRPlayer has the architecture it is built for in its name, _x64 or _x86: a program which comes in two sizes has

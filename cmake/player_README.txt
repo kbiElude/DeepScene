@@ -5,9 +5,10 @@ DeepScene plays old 3D demos in stereo, live, without changing them. Pick a demo
 it is shown with a separate picture for each eye: in a VR headset (OpenXR), or side by side in a
 window on your monitor.
 
-The demos of the catalog are 2000-2001 productions for Direct3D 7, Direct3D 8 and OpenGL. DeepScene
-puts a converter into the running demo, which draws every frame twice, from two eye positions. The
-demo itself is not modified: it is downloaded unchanged from scene.org the first time you launch it.
+The demos of the catalog are productions of 1999 to 2007 for Direct3D 7, 8 and 9 and for OpenGL.
+DeepScene puts a converter into the running demo, which draws every frame twice, from two eye
+positions. The demo itself is not modified: it is downloaded unchanged from scene.org the first time
+you launch it.
 
 What you need
 -------------
@@ -28,7 +29,7 @@ What you need
     app, or Windows Mixed Reality), with the headset connected. Without one, the picture is shown in
     a window on the monitor ("2D preview"), which also works for trying it out.
 
-  * An internet connection for the first launch of each demo (4-8 MB each, from scene.org). After
+  * An internet connection for the first launch of each demo (up to 8 MB each, from scene.org). After
     that, nothing is needed from the network.
 
   * A folder that can be written to: the demos are downloaded into the "apps" folder next to
