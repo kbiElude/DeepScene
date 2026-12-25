@@ -25,7 +25,7 @@
 </nav></header>
 <main>
 <h1>Building &amp; testing</h1>
-<p class="lead">CMake, MSVC, C++14 (the compiler's default: CMake sets no standard). Two builds (32-bit and 64-bit) are needed because the injected parts are 32-bit and the presenter and the player 64-bit.</p>
+<p class="lead">One command builds everything: <code>build.bat</code>. This page says what to install before you type it, what it does, what you find afterwards, and how to check that it works. The one unusual thing is that everything is built twice. The demos are 32-bit, so what goes into them has to be 32-bit too; the headset can only be reached from a 64-bit program.</p>
 <ol class="toc">
   <li><a href="#get">Get the code</a></li>
   <li><a href="#build">Build</a></li>
@@ -43,7 +43,7 @@
 <table>
 <tr><th>Tool</th><th>Why</th></tr>
 <tr><td>Windows, Visual Studio 2026 (MSVC and the Windows SDK)</td><td>The generator is <code>Visual Studio 18 2026</code>, set in <code>deps\APIInterceptor\build.bat</code>. The Direct3D 12, DXGI and OpenGL libraries the project links come with the SDK.</td></tr>
-<tr><td>CMake that knows that generator</td><td>The project asks for 3.10; the OpenXR SDK in <code>deps/</code> asks for 3.16.</td></tr>
+<tr><td>CMake 4.2 or later</td><td>The first that knows that generator. (The files themselves ask for less: 3.10, and 3.16 for the OpenXR SDK in <code>deps/</code>.) No C++ standard is set, so the default of the compiler applies: C++14.</td></tr>
 <tr><td>git</td><td>API Interceptor, OpenXR and miniz are submodules.</td></tr>
 </table>
 <h3>Clone</h3>
@@ -98,7 +98,7 @@ build.bat --clean            :: wipe the two build trees, build nothing</code></
 </table>
 
 <h2 id="release">The collected build</h2>
-<p><code>build_final\</code> is what a release is, so that it can be zipped as it is and unpacked anywhere. <code>build.bat</code> empties it at the start of its collecting step, and then installs both build trees into it (<code>cmake --install</code> with <code>--prefix build_final</code>, once for <code>build_x86</code> and once for <code>build_x64</code>).</p>
+<p>Two build trees full of intermediate files are nothing to give to somebody. So the last step of the script collects what is worth keeping. <code>build_final\</code> is what a release is, so that it can be zipped as it is and unpacked anywhere. <code>build.bat</code> empties it at the start of its collecting step, and then installs both build trees into it (<code>cmake --install</code> with <code>--prefix build_final</code>, once for <code>build_x86</code> and once for <code>build_x64</code>).</p>
 
 <h3>What is in it</h3>
 <figure>
@@ -137,7 +137,7 @@ build.bat --clean            :: wipe the two build trees, build nothing</code></
 </table>
 
 <h2 id="github">A release on GitHub</h2>
-<p>A release is made on GitHub by a tag. Pushing a tag that starts with <code>v</code> (<code>v1.0.0</code>) starts the workflow <code>.github/workflows/release.yml</code>, which builds what <code>build.bat</code> builds, zips <code>build_final\</code> and puts the zip on the Releases page under the name of the tag. A release which is made by hand on that page makes the tag too: the workflow then adds the zip to it, and leaves its title and notes as they are.</p>
+<p>What other people download should not depend on what happens to be on your disk. So a release is not zipped by hand, it is built from the repository on a clean machine. It is made on GitHub by a tag. Pushing a tag that starts with <code>v</code> (<code>v1.0.0</code>) starts the workflow <code>.github/workflows/release.yml</code>, which builds what <code>build.bat</code> builds, zips <code>build_final\</code> and puts the zip on the Releases page under the name of the tag. A release which is made by hand on that page makes the tag too: the workflow then adds the zip to it, and leaves its title and notes as they are.</p>
 <figure>
 <svg viewBox="0 0 900 230" role="img" aria-label="The steps of the release workflow: a tag, then the build and the tests side by side, then the release">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -155,12 +155,13 @@ build.bat --clean            :: wipe the two build trees, build nothing</code></
 <tr><td>Name</td><td>The zip is <code>DeepScene-&lt;tag&gt;-windows.zip</code>, next to <code>SHA256SUMS.txt</code>. A tag with a <code>-</code> in it (<code>v1.1.0-beta1</code>) makes a pre-release.</td></tr>
 <tr><td>Without a tag</td><td>Running the workflow by hand (Actions, Release, Run workflow) builds the same zip as <code>DeepScene-dev-&lt;commit&gt;-windows.zip</code> and keeps it as an artifact of the run, without publishing anything: the way to try the workflow.</td></tr>
 <tr><td>Generator</td><td>Visual Studio 2026, the same as <code>build.bat</code> uses and the one the runners of GitHub have.</td></tr>
-<tr><td>Configuration</td><td>Release only. The tests are not part of the zip, and the Debug configuration is not built.</td></tr>
+<tr><td>Configuration</td><td>Release only; the Debug configuration is not built. The 64-bit tests are built and run beside it. A failure shows in the run, but does not stop the release. The tests are not part of the zip.</td></tr>
 <tr><td>Submodules</td><td>Fetched with the code. The address of API Interceptor is relative, so it is looked for in the same account; the token of the workflow reads it if it is public. A private one needs a token of its own in the checkout step.</td></tr>
 <tr><td>Rights</td><td>Only the last job may write to the repository (<code>contents: write</code>); the build and the tests only read it.</td></tr>
 </table>
 
 <h2 id="layout">Source layout</h2>
+<p>You have a build. The rest of this page is for changing it: where the source of a program is, how CMake finds it, and where it turns up in Visual Studio.</p>
 <table>
 <tr><th>What</th><th>Where</th></tr>
 <tr><td>A program</td><td>A folder named after its file in <code>snake_case</code>, without the prefix of its group, in the folder its file installs to (see <a href="architecture.html#tree">Source tree and release</a>).</td></tr>
@@ -208,12 +209,12 @@ build.bat --clean            :: wipe the two build trees, build nothing</code></
 </table>
 
 <h2 id="tests">Tests</h2>
-<p>One test program, <code>DemoVRPlayerTests</code>, with googletest.</p>
+<p>Most of this project cannot be tested by looking at it: a wrong key or a swapped eye is easy to miss in a headset. Whatever works without a window or a graphics card therefore has tests. There is one test program, <code>DemoVRPlayerTests</code>, with googletest.</p>
 <table>
 <tr><th>Topic</th><th>Detail</th></tr>
 <tr><td>Switch</td><td>Built when a tree is configured with <code>-DDEMOVRPLAYER_BUILD_TESTS=ON</code> (off by default). <code>build.bat</code> does not set it; a tree that is not wiped keeps it.</td></tr>
 <tr><td>Both trees</td><td>The 64-bit and the 32-bit build each make one. The 32-bit one leaves out the tests of the headset (<code>test_headset_session.cpp</code>, <code>test_openxr_vr_device_provider.cpp</code>, <code>test_screen_geometry.cpp</code>), since the headset is of the 64-bit programs.</td></tr>
-<tr><td>Running</td><td>Nothing runs them: <code>build.bat</code> builds them and the executables are run by hand.</td></tr>
+<tr><td>Running</td><td>By hand: <code>build.bat</code> builds them, but does not run them. Only the <a href="#github">release workflow</a> runs the 64-bit ones by itself.</td></tr>
 </table>
 
 <h3>Build and run</h3>
@@ -243,7 +244,7 @@ build_x86\bin\Release\DemoVRPlayerTests.exe</code></pre>
 <p>The conventions of API Interceptor apply (see its <a href="../deps/APIInterceptor/docs/building.html#conventions">Building &amp; testing</a>). The ones that matter most, and the tests that check what can be checked, are in <a href="contributing.html#conventions">Contributing</a>:</p>
 <ul>
   <li>named namespaces and qualified definitions;</li>
-  <li>no anonymous namespaces and no <code>using</code> directives (in <code>src/libs</code>, <code>src/runtime</code>, <code>src/tools</code> and <code>src/vr_player</code>; tests excepted);</li>
+  <li>no anonymous namespaces in new code, and no <code>using</code> directives (in <code>src/libs</code>, <code>src/runtime</code>, <code>src/tools</code> and <code>src/vr_player</code>; tests excepted);</li>
   <li>alphabetical members;</li>
   <li>one return per function;</li>
   <li>aligned runs of statements.</li>

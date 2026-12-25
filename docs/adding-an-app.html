@@ -25,14 +25,22 @@
 </nav></header>
 <main>
 <h1>Adding an app</h1>
-<p class="lead">How to take a 2D program from nothing to a recipe that turns it into stereo 3D, and to a line in the catalog of the VR player. The facts about the program are read from its analysis by an LLM; a person decides, and looks at the pictures.</p>
+<p class="lead">You have found a demo that you would love to stand inside. This page takes you there: from a program that nobody has converted, through a recording of it and a recipe for it, to a card in the VR player. The tools collect the facts, an LLM is good at reading them, and you make the decisions and look at the pictures.</p>
 
-<div class="note">The converter handles Direct3D 8 programs whose camera is set with <code>SetTransform</code>, Direct3D 7 programs whose vertices are already in pixels, and OpenGL programs of the fixed function (see <a href="#limits">What this does not cover</a>). The steps are the same for each of them; only what the rules can name changes (<a href="#draft">step 4</a>). For another API they are the same once it has its front end and its converter adapter (<a href="contributing.html#new-api">Adding an API</a>). The catalog has one program of each of the three APIs.</div>
+<p>First, see whether it can work at all. What matters is not how the program looks, but how it tells the graphics card where things are:</p>
+<table>
+<tr><th>The program uses</th><th>It can be converted if</th></tr>
+<tr><td>Direct3D 7</td><td>its vertices are already in pixels.</td></tr>
+<tr><td>Direct3D 8</td><td>it sets its camera with <code>SetTransform</code>.</td></tr>
+<tr><td>Direct3D 9</td><td>it computes its positions in vertex shaders.</td></tr>
+<tr><td>OpenGL</td><td>it uses the fixed function.</td></tr>
+</table>
+<p>You need not know this in advance: the first two steps tell you. The steps are the same for all of them, and only the recipe differs (<a href="#draft">step 4</a>). <a href="#limits">What this does not cover</a> has the fine print, and for an API that is not in the table there is <a href="contributing.html#new-api">Adding an API</a>.</p>
 
-<div class="note">The commands are written from the folder of a release (<code>build_final</code>): the programs are in <code>tools\api_dumper</code>, <code>tools\analysis</code>, <code>tools\stereo_replay</code> and <code>runtime</code> (see <a href="building.html#release">The collected build</a>). <code>my_demo</code> and <code>app.exe</code> stand for the program being added.</div>
+<div class="note">The commands are written from the folder of a release (<code>build_final</code>): the programs are in <code>tools\api_dumper</code>, <code>tools\analysis</code>, <code>tools\stereo_replay</code> and <code>runtime</code> (see <a href="building.html#release">The collected build</a>). <code>my_demo</code> and <code>app.exe</code> stand for the program being added. The analysis tools and the 64-bit replay tools end in <code>_x64.exe</code>; where the text calls a tool by its short name, add that.</div>
 
 <h2 id="steps">The steps</h2>
-<p>Eight steps, each ending in a file or a decision that the next step reads.</p>
+<p>Eight steps, each ending in a file or a decision that the next step reads. Do not expect to walk them once. The usual way is to get to step 6 quickly, see something odd, and go back.</p>
 <figure>
 <svg viewBox="0 0 900 335" role="img" aria-label="The steps of adding an app and what each produces">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -54,9 +62,10 @@
 </figure>
 
 <h2 id="capture">1. Capture the program</h2>
+<p>Everything that follows works on a recording, so that nobody has to catch a scene while it flies by. The dumper starts the program and writes down all that it says to the graphics API:</p>
 <pre><code>tools\api_dumper\APIDumper_x86.exe --dump-n-frames 3000 --max-frame-rate 60 c:\path\to\app.exe [app arguments]</code></pre>
 <p><strong>Result:</strong> <code>result_dump.workload</code>, a recording of every API call and of the data they point to. Run it from the folder of the program (the working directory is where the file goes).</p>
-<p>Capture the program the way the catalog launches it, with the same choices in its start dialog (<code>untick_checkboxes</code>, the video mode). A program that does not set a viewport draws to the whole of its window, and the size of the window is part of what identifies each draw: a recipe made from a capture of another mode matches nothing when the program is played.</p>
+<p>Capture the program the way the catalog launches it, with the same choices in its start dialog (<code>untick_checkboxes</code>, the video mode). A program that does not set a viewport draws to the whole of its window, and the size of the window is part of what identifies each draw: a recipe made from a capture of another mode matches nothing when the program is played. If the dialog offers full screen or waiting for the vertical sync, switch both off.</p>
 
 <h3>The options</h3>
 <table>
@@ -74,6 +83,7 @@
 <p>So one capture should walk through every kind of screen the program has: the loader, the menu, each scene, the transitions. Play it the way a user would, once.</p>
 
 <h2 id="extract">2. Extract the passes</h2>
+<p>A recording of a few minutes holds millions of calls, far too many to read for you or for an LLM. Two tools boil it down to what the program does over and over:</p>
 <pre><code>tools\analysis\APIDumpAnalysisExtractor_x64 result_dump.workload -o app.passes --stats
 tools\analysis\APIDumpDependencyExtractor_x64 result_dump.workload -o app.deps --stats</code></pre>
 <p><strong>Result:</strong> <code>app.passes</code> (the passes and frame shapes) and <code>app.deps</code> (which frames and textures each frame needs).</p>
@@ -90,14 +100,17 @@ tools\analysis\APIDumpDependencyExtractor_x64 result_dump.workload -o app.deps -
 <tr><th>Option</th><th>Effect</th></tr>
 <tr><td><code>-o file</code></td><td>The file to write; by default the name of the workload with <code>.passes</code> or <code>.deps</code>.</td></tr>
 <tr><td><code>--max-frames N</code></td><td>Stops after the Nth frame.</td></tr>
+<tr><td><code>--progress-interval N</code></td><td>How often the progress is printed.</td></tr>
+<tr><td><code>--skip-chunks-above N</code></td><td>Does not read data chunks above N bytes, which saves time when what is in them does not matter.</td></tr>
 <tr><td><code>--threads N</code></td><td>Threads that read the workload ahead of the analysis (the cores of the machine, up to 8, by default; 0: none).</td></tr>
 <tr><td><code>--stats</code></td><td>Prints what was found when done.</td></tr>
 <tr><td>Exit code</td><td>0 done, 1 bad arguments, 2 the workload cannot be read, 3 the output cannot be written.</td></tr>
 </table>
+<p>The first extractor has one option of its own: <code>--recipe recipe.json</code>. A program with vertex shaders needs it, because only a recipe can say where such a shader has its camera (<a href="#draft-shaders">below</a>). The first time you run it there is no recipe yet, and that is fine.</p>
 
 <h3>One script for steps 2 and 5, and the checks</h3>
 <pre><code>scripts\analyze_capture.ps1 -Workload result_dump.workload -Recipe recipe.json -OutDir folder [-MaxFrames N] [-ToolsDir dir]</code></pre>
-<p>It runs the two extractors, the bake of step 5, and then two checks of the baked recipe. The names come from the workload (<code>result_dump</code> here). <code>folder</code> must not be the folder of the recipe: the recipe is only read, and to use the baked one you copy it over by hand.</p>
+<p>Later, when you change a recipe for the tenth time, you will not want to type all this. The script, which is in the repository and not in a release, runs the two extractors, the bake of step 5, and then two checks of the baked recipe. The names come from the workload (<code>result_dump</code> here). <code>folder</code> must not be the folder of the recipe: the recipe is only read, and to use the baked one you copy it over by hand.</p>
 <table>
 <tr><th>Written into <code>folder</code></th><th>What it is</th></tr>
 <tr><td><code>result_dump.passes</code>, <code>result_dump.deps</code></td><td>The two files above.</td></tr>
@@ -106,7 +119,7 @@ tools\analysis\APIDumpDependencyExtractor_x64 result_dump.workload -o app.deps -
 <tr><td><code>parity.log</code></td><td><code>RecipeBake --parity</code>: the draws on which the replay and the live converter decide differently; exit 7 is a finding the script accepts, and it prints the first lines.</td></tr>
 <tr><td><code>extract_passes.log</code>, <code>extract_deps.log</code>, <code>bake.log</code></td><td>What each of the other tools printed.</td></tr>
 </table>
-<p><code>-ToolsDir</code> defaults to <code>build_final\tools\analysis</code>; the script runs the <code>_x64</code> tools.</p>
+<p><code>-ToolsDir</code> defaults to <code>build_final\tools\analysis</code>; the script runs the <code>_x64</code> tools. It stops when a tool fails, and a finding of <code>--check</code> (exit 5 or 6) counts as a failure. It does not pass <code>--recipe</code> to the extractor, so for a program with vertex shaders type the commands yourself.</p>
 
 <h3>Is the capture good?</h3>
 <p>Before going on, look at <code>APIDumpAnalysisQuery app.passes info</code>. The extractor's <code>--stats</code> prints the same numbers as lines (<code>unfollowed</code>, <code>unsupported</code>, <code>Key collisions</code>).</p>
@@ -120,7 +133,7 @@ tools\analysis\APIDumpDependencyExtractor_x64 result_dump.workload -o app.deps -
 </table>
 
 <h2 id="investigate">3. Investigate with an LLM</h2>
-<p>The question is the one the analysis deliberately does not answer (<a href="analysis.html#limits">What it does not do</a>): <strong>which passes of this program are the 3D scene, and which are an interface that must not be shifted?</strong> The analysis gives the facts; deciding is the work of whoever reads them.</p>
+<p>For a Direct3D 9 program with shaders you can skip this step: there each shader says what its draws are, and <a href="#draft-shaders">step 4</a> is where you decide. For all others, this is where the thinking happens. The question is the one the analysis deliberately does not answer (<a href="analysis.html#limits">What it does not do</a>): <strong>which passes of this program are the 3D scene, and which are an interface that must not be shifted?</strong> The analysis gives the facts; deciding is the work of whoever reads them.</p>
 <p><strong>Result:</strong> for every kind of pass, a decision (scene, interface or unclear) with the facts that support it.</p>
 
 <h3>Why an LLM can do this reading</h3>
@@ -201,7 +214,7 @@ marked unclear, with the question that would settle it.</code></pre>
 <p>Where the facts are not enough, a multimodal model can be given pictures of frames: <code>StereoReplayInspector --screenshot</code> and <code>--contact-sheet</code> (step 6) write them as PNG files. A capture made with <code>--dump-swapchain-on-present</code> also has the back buffers, which <code>APIDumpPrinter</code> writes as raw RGBA files, one for each frame, which is a lot of data. A person can always look.</p>
 
 <h2 id="draft">4. Draft the rules</h2>
-<p>The input of the baker is a recipe <em>without</em> the <code>baked</code> section: what the person knows, and what the analysis cannot.</p>
+<p>You know what the program draws. Now it has to be written down in a form that the converter can follow. The input of the baker is a recipe <em>without</em> the <code>baked</code> section: what the person knows, and what the analysis cannot.</p>
 <p><strong>Result:</strong> <code>recipe.json</code>, the hand-written part only.</p>
 
 <h3>A Direct3D 8 program that sets its camera with SetTransform</h3>
@@ -245,6 +258,27 @@ marked unclear, with the question that would settle it.</code></pre>
 </table>
 <p><a href="recipes.html#format">Recipe format</a> has each of them.</p>
 
+<h3 id="draft-shaders">Direct3D 9 with vertex shaders</h3>
+<p>Here nothing in the calls says where the camera is, because only the shaders know. The recipe therefore works at the shaders: for each one that the program draws with, it says whether its draws belong to the scene, and which words of its code to change so that it moves them for each eye. A demo has perhaps a dozen or two, and an LLM can read them. Work through it like this:</p>
+<ol>
+  <li><strong>Get the code of the shaders.</strong> <code>APIDumpPrinter</code> prints the calls, and with <code>--dump-chunks DIR</code> it writes the data that they refer to into files, the code given to <code>CreateVertexShader</code> and <code>CreatePixelShader</code> among them.</li>
+  <li><strong>Decide what each vertex shader is for.</strong> One that multiplies a vertex by a camera matrix draws the scene: <code>"shift": "always"</code>. One that passes positions through draws full-screen effects or text: <code>"never"</code>. If the program uses the same one for both, the pixel shader has to tell them apart: <code>"by_pixel_shader"</code>.</li>
+  <li><strong>Pick the constant for the shift.</strong> It must be one that no shader of the program uses. A high number such as 255 is a good first guess.</li>
+  <li><strong>Work out the edits, and say where the camera is.</strong> <a href="recipes.html#format-shaders">Positions computed in shaders</a> has the format, an example, and the mistakes that cost the most time. Give each shader that has a camera matrix its <code>position_matrix</code>.</li>
+  <li><strong>Add the rest of the recipe.</strong> It is short, because the depth is measured while the program runs:
+<pre><code>"rules": [],
+"live_analysis": "shaders",
+"comfort": { "max_near_parallax": 0.03, "max_far_parallax": 0.02, "balance_convergence": true,
+             "measure_depth": true, "detect_cuts_by_depth": true, "ease_by_time": true }</code></pre>
+    Leave out everything that names draws or scenes (<code>unaffected</code>, <code>pushed</code>, <code>scene_overrides</code> and the like); the live converter refuses it here.</li>
+  <li><strong>Extract again, with the recipe,</strong> so that the analysis can measure depth, and then bake (step 5):
+<pre><code>tools\analysis\APIDumpAnalysisExtractor_x64 result_dump.workload -o app.passes --recipe recipe.json</code></pre>
+    Do both again whenever a <code>position_matrix</code> changes.</li>
+  <li><strong>Replay it</strong> (step 6) with the <code>_x64</code> tools and <code>--depth-strength 1</code>. The replay stops at a shader that the recipe does not list, and its message has the hash. No tool prints all the hashes at once, so expect to do this a few times, adding one shader each time.</li>
+  <li><strong>Make it larger.</strong> At this point the program works at the size it asks for, which is small for a headset. The <a href="recipes.html#format-resolution"><code>resolution</code></a> section lists what may grow with the picture. If the program can run at two sizes, capture both and compare: what differs follows the picture.</li>
+</ol>
+<p>If the replay stops because a frame uses what an earlier one left in a texture, look at that frame. When it is a loading screen, or anything else that may be flat, <code>"on_carried_texture": "mono"</code> settles it.</p>
+
 <h3>Checking what the LLM wrote</h3>
 <p>An LLM can write this file, and the model of step 3 usually already has what it needs. Check three things:</p>
 <ol>
@@ -254,6 +288,7 @@ marked unclear, with the question that would settle it.</code></pre>
 </ol>
 
 <h2 id="bake">5. Bake the recipe</h2>
+<p>Your part of the recipe is judgement. The rest is arithmetic over the capture, and a tool does it:</p>
 <pre><code>tools\analysis\RecipeBake_x64 recipe.json app.passes --deps app.deps -o my_demo.json</code></pre>
 <p><strong>Result:</strong> <code>my_demo.json</code>, the recipe with its <code>baked</code> section.</p>
 
@@ -301,7 +336,7 @@ marked unclear, with the question that would settle it.</code></pre>
 <p>The offline replay tools take a recipe, so a recipe can be checked on the capture before it meets the program. This is the step where a person looks.</p>
 <pre><code>tools\stereo_replay\StereoReplayPlayer_x86.exe --recipe my_demo.json --eye both --eye-separation 0.1 --deps app.deps result_dump.workload
 tools\stereo_replay\StereoReplayInspector_x86.exe result_dump.workload --recipe my_demo.json --eye-separation 0.1 --from 0 --to 200 --dump-dir out</code></pre>
-<p><strong>Result:</strong> images of both eyes for frames of every shape, and a verdict on what to change.</p>
+<p><strong>Result:</strong> images of both eyes for frames of every shape, and a verdict on what to change. Create the folder for <code>--dump-dir</code> first. For a Direct3D 9 program use <code>_x64</code> in place of <code>_x86</code>, and <code>--depth-strength 1</code> in place of the separation.</p>
 
 <h3>The two tools</h3>
 <table>
@@ -314,7 +349,7 @@ tools\stereo_replay\StereoReplayInspector_x86.exe result_dump.workload --recipe 
 <h3>Looking without a window</h3>
 <table>
 <tr><th>Inspector option</th><th>Effect</th></tr>
-<tr><td><code>--screenshot FRAMES --out file.png --recipe my_demo.json</code></td><td>Writes the frames, both eyes side by side: FRAMES are numbers, ranges <code>A-B</code> and ranges with a step <code>A-B:S</code>, separated by commas (<code>569,1760-1990:10</code>), and the replay runs once for all of them. Several frames go to files with the frame number before the extension (<code>file_1800.png</code>), played as <code>--history</code> plays; a frame the workload does not have is not written, and is said. A single frame goes to <code>file.png</code>; <code>--eye left</code>, <code>right</code> or <code>anaglyph</code> (red-cyan) says otherwise. Without <code>--recipe</code> it is the frame as it is.</td></tr>
+<tr><td><code>--screenshot FRAMES --out file.png --recipe my_demo.json</code></td><td>Writes the frames, both eyes side by side: FRAMES are numbers, ranges <code>A-B</code> and ranges with a step <code>A-B:S</code>, separated by commas (<code>569,1760-1990:10</code>), and the replay runs once for all of them. Several frames go to files with the frame number before the extension (<code>file_1800.png</code>), played as <code>--history</code> plays; a frame the workload does not have is not written, and is said. A single frame goes to <code>file.png</code>; <code>--eye left</code>, <code>right</code>, <code>anaglyph</code> (red-cyan), <code>anaglyph-gray</code>, <code>blend</code> or <code>difference</code> says otherwise. At most 200 frames. Without <code>--recipe</code> it is the frame as it is; with one, say how far the eyes are apart (<code>--eye-separation</code> or <code>--depth-strength</code>), or both are the same.</td></tr>
 <tr><td><code>--contact-sheet K --out sheet.png</code></td><td>Puts K frames spread evenly from <code>--from</code> to <code>--to</code> on one picture, and prints their numbers in the order shown.</td></tr>
 <tr><td><code>--overlay-report candidates.json --recipe my_demo.json --dump-dir out</code></td><td>Takes the output of <code>RecipeBake --overlays</code> and makes, for each draw that may be an overlay, an animation of its frame with and without the draw, to look at in <code>index.html</code> of <code>--dump-dir</code>. <code>--deps</code> makes it quicker.</td></tr>
 </table>
@@ -330,10 +365,13 @@ tools\stereo_replay\StereoReplayInspector_x86.exe result_dump.workload --recipe 
 <tr><td>Something near (a wall at arm's length, an object that fills the view) has an extreme shift between the eyes</td><td>the limit of the eye separation of the scene is too generous, or the scene has none</td><td>the <code>comfort</code> of the recipe (below); bake again. <code>depth</code> shows <code>surface_depth_nearest</code> for the pass</td></tr>
 <tr><td>An interface or text appears inside the scene, at the depth of the screen, though things in the scene are nearer</td><td>the draws that the rules leave alone have no parallax of their own</td><td>the <code>comfort</code> of the recipe (below): <code>overlay_parallax</code></td></tr>
 <tr><td>A screen of the program is mono</td><td>its frame shape is not in <code>known_shape_keys</code></td><td>step 1: capture it, and 2 to 5 again</td></tr>
+<tr><td>Direct3D 9: surfaces have stripes or holes</td><td>the shaders that draw one surface do not all compute the shift with the same instructions</td><td>step 4: the edits of those shaders</td></tr>
+<tr><td>Direct3D 9: the shadows are in the wrong place</td><td>the shift is not multiplied by the w of the vertex, which is 0 for points at infinity</td><td>step 4: the edits of the shader that extends the shadows</td></tr>
+<tr><td>Direct3D 9: a glow is beside its light, or leaves a strip at the border</td><td>a full-screen effect is shifted like the scene, or reads the picture at the place it had without the shift</td><td>step 4: the <code>shift</code> of the shader, and its texture coordinates</td></tr>
 </table>
 
 <h3>Tuning the comfort</h3>
-<p>The <code>comfort</code> section of the recipe holds the numbers that step 6 changes. <code>RecipeBake --scenes</code> shows what they make of each scene. The recipe is baked again after each change.</p>
+<p>When the pictures are right, the question becomes whether they are pleasant. The <code>comfort</code> section of the recipe holds the numbers that step 6 changes. <code>RecipeBake --scenes</code> shows what they make of each scene. The recipe is baked again after each change.</p>
 <table>
 <tr><th>Option</th><th>Effect</th></tr>
 <tr><td><code>max_near_parallax</code></td><td>How far apart the pictures of the eyes may be at the nearest surface of a scene, as a part of the width of the picture (0.03 is three in a hundred). Lower it when something near has an extreme shift.</td></tr>
@@ -345,7 +383,7 @@ tools\stereo_replay\StereoReplayInspector_x86.exe result_dump.workload --recipe 
 <p>One more field, outside <code>comfort</code>: <code>frame_pacing</code> says what the converter does when no screen keeps time. <code>hold_to_rate</code> (the default, 60 frames a second) suits a program that ties its music to the clock; <code>screen_only</code> leaves it free. A program that draws wrongly when it runs too fast also gets <code>max_frames_per_second</code>, which holds with or without a screen. An OpenGL program that gives thousands of <code>glBegin</code> blocks a frame can have <code>record_immediate_mode_blocks</code> set to <code>true</code>: the converter then makes the blocks again for each eye from its own recording, not from a display list that the driver compiles for each block (<a href="recipes.html">the recipe fields</a>, <a href="live-conversion.html#gl-recorded-blocks">Recorded blocks</a>). With the blocks recorded, <code>render_left_then_right_eye</code> also draws the right eye once for a run of calls instead of at each block (<a href="live-conversion.html#gl-right-eye-run">The right eye once for a run</a>).</p>
 
 <h2 id="live">7. Try it live</h2>
-<p>Add the program to the catalog (step 8) and start it from <code>VRPlayer</code>. To try an entry without building again, run the release's player on the catalog of the repository, which also downloads the program into the repository's <code>apps\&lt;id&gt;\</code>:</p>
+<p>A replay is patient, a running program is not. It draws at its own times, and may show things that the capture does not have. So the last test is the real one. Add the program to the catalog (step 8) and start it from <code>VRPlayer</code>. To try an entry without building again, run the release's player on the catalog of the repository, which also downloads the program into the repository's <code>apps\&lt;id&gt;\</code>:</p>
 <pre><code>VRPlayer.exe --catalog c:\path\to\repository\apps\apps.json --log</code></pre>
 <p><strong>Result:</strong> the program running in stereo in the window of the presenter (or in the headset), and a session log to read.</p>
 
@@ -381,13 +419,13 @@ runtime\StereoLauncher_x86.exe --recipe my_demo.json --session test --log --wait
 <tr><th>In the log</th><th>Meaning</th></tr>
 <tr><td>Frames of a scene the recipe has no distance for (<code>scene_convergence</code>); the statistics line counts them</td><td>A program that is mostly in such frames is in screens that were not in the capture (step 1).</td></tr>
 <tr><td>A refusal (&ldquo;The application cannot be converted:&rdquo;)</td><td>A rule that depends on a pass or a frame shape (<code>pass_keys</code> or <code>shape_keys</code> in the <code>when</code> of a rule) cannot be followed live, since neither is known when a draw is issued, and the converter then stops the application with a message instead of drawing wrong images.</td></tr>
-<tr><td>A &ldquo;Warning:&rdquo; that <code>unaffected.pass_keys</code> names passes</td><td>The live converter does not know passes: it follows the draw rules that the baker made from them. <code>RecipeBake --parity</code> says whether the two agree.</td></tr>
-<tr><td>The statistics line</td><td>The numbers of affected, unaffected and skipped draws, of draws of a signature the recipe does not know, of frames of a scene it has no distance for, and of matrices kept, then the twins and the unmirrored calls (Direct3D 7, OpenGL), the counts of the OpenGL draws, and what the callbacks cost per frame. A large count of unknown draws means that the program draws things in play that were not in the capture.</td></tr>
+<tr><td>The program ends, and the message names a shader, an area of the picture or a texture (Direct3D 9)</td><td>The program uses something that the recipe does not list: add it to <code>shader_edits</code> or to <code>resolution</code>.</td></tr>
+<tr><td>The statistics line</td><td>The numbers of affected, unaffected and skipped draws, of draws of a signature the recipe does not know, of frames of a scene it has no distance for, and of matrices kept, then the twins and the unmirrored calls (Direct3D 7, OpenGL), the counts of the OpenGL draws, and what the callbacks cost per frame. A large count of unknown draws means that the program draws things in play that were not in the capture. For Direct3D 9 these counts stay 0, and the line has a part of its own: the draws made for each eye and once, and the frames whose depth was measured.</td></tr>
 </table>
 <p>Judge what you see in the window first and in the headset second: the window shows the same images, and it is where a fault is easiest to tell from discomfort.</p>
 
 <h2 id="catalog">8. Put it in the catalog</h2>
-<p>The catalog is <code>apps/apps.json</code>, and the recipes it names are in <code>apps/recipes/</code>. <code>build.bat</code> installs both into <code>build_final\apps\</code>, so a release has them. <code>VRPlayer</code> lists the programs alphabetically by name, ignoring case, and by id when names are equal.</p>
+<p>It works on your computer. For everybody else it takes one entry in a file. The catalog is <code>apps/apps.json</code>, and the recipes it names are in <code>apps/recipes/</code>. <code>build.bat</code> installs both into <code>build_final\apps\</code>, so a release has them. <code>VRPlayer</code> lists the programs alphabetically by name, ignoring case, and by id when names are equal.</p>
 <p><strong>Result:</strong> the program appears in the list of <code>VRPlayer</code>.</p>
 <div class="note"><code>build.bat</code> empties <code>build_final</code> first, which removes the programs that were downloaded into <code>build_final\apps\</code>, and it must not run while <code>VRPlayer</code> is open.</div>
 
@@ -469,7 +507,8 @@ runtime\StereoLauncher_x86.exe --recipe my_demo.json --session test --log --wait
 <tr><td>The recipe cannot be found or is not valid</td><td>The entry is listed as unavailable, with the reason.</td></tr>
 <tr><td>The executable cannot be found and the entry has no <code>download</code></td><td>The entry is listed as unavailable, with the reason.</td></tr>
 <tr><td>A field the loader does not know, a missing <code>id</code>, <code>recipe</code> or <code>executable</code>, an <code>id</code> with other characters or one that another entry has, a <code>catalog_version</code> that is not 0</td><td>The whole catalog is unreadable (the window says why).</td></tr>
-<tr><td>A <code>download</code> without <code>urls</code>, <code>sha256</code>, <code>size</code> or <code>unpacked_size</code>, an address that is not <code>https</code>, a hash that is not 64 hex digits</td><td>The whole catalog is unreadable.</td></tr>
+<tr><td>A <code>download</code> without <code>urls</code>, <code>sha256</code>, <code>size</code> or <code>unpacked_size</code>, an address (also that of a <code>thumbnail</code>) that is not <code>https</code>, a hash that is not 64 hex digits, a size out of range</td><td>The whole catalog is unreadable.</td></tr>
+<tr><td>A <code>has_intense_motion</code> that is not <code>true</code> or <code>false</code>, an <code>eye_aspect</code> or <code>terminate_when_stalled</code> with a missing number or one out of range, an empty <code>untick_checkboxes</code></td><td>The whole catalog is unreadable.</td></tr>
 <tr><td>An <code>executable</code> outside <code>apps/&lt;id&gt;/</code> in an entry with a <code>download</code></td><td>The whole catalog is unreadable.</td></tr>
 </table>
 
@@ -481,16 +520,19 @@ runtime\StereoLauncher_x86.exe --recipe my_demo.json --session test --log --wait
 <p><code>key_scheme_version</code> changes, the loader refuses the old recipe, and the whole of steps 2 to 5 is done again from the same capture.</p>
 
 <h2 id="limits">What this does not cover</h2>
+<p>If your program does one of these things, a recipe is not enough, and the converter has to learn something new:</p>
 <table>
 <tr><th>Limit</th><th>Detail</th></tr>
-<tr><td><strong>A Direct3D 8 camera has to be set with <code>SetTransform</code></strong></td><td>The live converter acts on <code>IDirect3DDevice8::SetTransform</code>. The loader accepts a rule on <code>IDirect3DDevice7::SetTransform</code> too (transform states <code>D3DTRANSFORMSTATE_VIEW</code> and so on), but a Direct3D 7 program is converted live only with vertices in pixels (next row). A program that passes its matrices to a vertex shader as constants (<code>SetVertexShaderConstant</code>) has a camera that the converter cannot move: the analysis follows such constants, but a rule that changes them is new work in the loader, the baker and the converter, not a recipe.</td></tr>
+<tr><td><strong>A Direct3D 8 camera has to be set with <code>SetTransform</code></strong></td><td>The live converter acts on <code>IDirect3DDevice8::SetTransform</code>. The loader accepts a rule on <code>IDirect3DDevice7::SetTransform</code> too (transform states <code>D3DTRANSFORMSTATE_VIEW</code> and so on), but a Direct3D 7 program is converted live only with vertices in pixels (next row). A Direct3D 8 program that passes its matrices to a vertex shader as constants (<code>SetVertexShaderConstant</code>) has a camera that the converter cannot move, and the analysis stops at the call. Only the shaders of Direct3D 9 can be edited.</td></tr>
+<tr><td><strong>Direct3D 9 with one ordinary device</strong></td><td>A second device, a device in full-screen mode, several render targets at once, and Direct3D 9Ex are not handled. Draws cannot be pushed toward the viewer or held at a depth, and vertices in pixels end the program when the picture is enlarged (see <a href="live-conversion.html#d3d9">Direct3D 9</a>).</td></tr>
 <tr><td><strong>Direct3D 7 for vertices in pixels only</strong></td><td>A Direct3D 7 program whose vertices a matrix moves has no adapter (see <a href="live-conversion.html#d3d7">Direct3D 7</a>).</td></tr>
 <tr><td><strong>Direct3D 8 draws with vertices in pixels</strong></td><td>They are moved for each eye when the vertices come with the call (<code>DrawPrimitiveUP</code>, <code>DrawIndexedPrimitiveUP</code>); those from a vertex buffer end the application.</td></tr>
-<tr><td><strong>OpenGL of the fixed function</strong></td><td>A camera that is the model-view matrix is converted (see <a href="live-conversion.html#opengl">OpenGL</a>). A program that loads its cameras inside display lists, or has more than one context, is not tried. See <a href="index.html#api">What is supported</a>.</td></tr>
+<tr><td><strong>OpenGL of the fixed function</strong></td><td>A camera that is the model-view matrix is converted (see <a href="live-conversion.html#opengl">OpenGL</a>). A program that loads its cameras inside display lists, or has more than one context, is not tried. See <a href="index.html#api">What it can play</a>.</td></tr>
 <tr><td><strong>The LLM reads facts; it does not see the program</strong></td><td>A fault that the facts cannot show (a pass that is an interface in some frames and a scene in others, with the same structure) is found by a person, in step 6.</td></tr>
 </table>
 
 <h2 id="checklist">Checklist</h2>
+<p>Before you call it done:</p>
 <ul>
   <li>Captured every screen of the program.</li>
   <li><code>info</code>: no unfollowed or unsupported calls, no key collisions, hazards understood, a small number of shapes.</li>

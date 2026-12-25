@@ -25,7 +25,7 @@
 </nav></header>
 <main>
 <h1>Live conversion</h1>
-<p class="lead">The converter lives inside the program it converts. It watches each call, decides how a draw is treated, renders the second eye, and hands both images to another process. This page covers its structure, the resolution, the pacing, the adapters of Direct3D 7, Direct3D 8, Direct3D 9 and OpenGL, the frame channel and the log.</p>
+<p class="lead">A program draws a frame, and it has about fourteen milliseconds to do it before somebody in a headset notices. In that time we slip in between the program and the graphics card, find out what each draw is, draw everything a second time from another place, and hand two pictures to another process. The program must not notice any of it. This page tells how the converter does that: first what all APIs have in common, then the tricks that each of them needs, and at the end how to find out what went wrong.</p>
 <ol class="toc">
   <li><a href="#inside">Inside the program</a></li>
   <li><a href="#adapters">Decisions and adapters</a></li>
@@ -40,6 +40,7 @@
 </ol>
 
 <h2 id="inside">Inside the program</h2>
+<p>The converter is a DLL, and the launcher puts it into the program before the program runs its first line. From then on it is a part of the process: it runs on the threads of the program, sees its memory, and is called before and after each API call that it has asked for.</p>
 <figure>
 <svg viewBox="0 0 900 350" role="img" aria-label="Components of the injected converter">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -49,7 +50,7 @@
   <rect class="box" x="380" y="48" width="260" height="40" rx="6"/><text x="510" y="73" text-anchor="middle">LiveCallAnalyzer → AnalysisSession</text>
   <rect class="box" x="380" y="100" width="260" height="40" rx="6"/><text x="510" y="125" text-anchor="middle">RecipeStereoPlanner: class of a draw</text>
   <rect class="box" x="380" y="152" width="260" height="40" rx="6"/><text x="510" y="177" text-anchor="middle">LiveStereoConverter: orders each call</text>
-  <rect class="box2" x="380" y="204" width="260" height="40" rx="6"/><text x="510" y="229" text-anchor="middle">adapter (D3D7, D3D8, OpenGL): 2nd eye</text>
+  <rect class="box2" x="380" y="204" width="260" height="40" rx="6"/><text x="510" y="229" text-anchor="middle">adapter (one for each API): 2nd eye</text>
   <rect class="box3" x="30" y="204" width="130" height="50" rx="6"/><text x="95" y="226" text-anchor="middle">recipe</text><text class="small" x="95" y="242" text-anchor="middle">read at start</text>
   <rect class="box3" x="200" y="278" width="440" height="36" rx="6"/><text x="420" y="301" text-anchor="middle">exporter of the adapter → frame channel</text>
   <path class="arrow" d="M160 85H198"/><path class="arrow" d="M330 72L378 68"/><path class="arrow" d="M330 98L378 118"/>
@@ -59,17 +60,17 @@
   <rect class="box2" x="710" y="130" width="170" height="64" rx="6"/><text x="795" y="156" text-anchor="middle">StereoPresenter</text><text class="small" x="795" y="174" text-anchor="middle">64-bit, shows the images</text>
   <path class="arrow" d="M640 296H690V194L708 180"/>
 </svg>
-<figcaption>The call analyzer gives the analysis each call as a dump would; <code>RecipeStereoPlanner</code> answers per draw what the converter must do with it; the adapter does it.</figcaption>
+<figcaption>The call analyzer gives the analysis each call as a dump would; <code>RecipeStereoPlanner</code> answers per draw what the converter must do with it; the adapter does it. Direct3D 9 leaves out the first two: its adapter asks the shaders (<a href="#d3d9-draws">What a draw is</a>).</figcaption>
 </figure>
 
 <h2 id="adapters">Decisions and adapters</h2>
-<p>The converter is made of an <strong>adapter</strong>, which knows the API of the application, and of decisions that do not. <code>RecipeStereoPlanner</code>, <code>ConvergenceModel</code>, <code>MatrixSlots</code>, the frame channel, the presenter and the VR player have no API in them: an adapter tells <code>RecipeStereoPlanner</code> what the application does (it sets a matrix, it draws) and does what it answers.</p>
+<p>Four APIs could easily have become four converters, each with its own idea of comfort. What keeps them one is a line drawn through the middle. The converter is made of an <strong>adapter</strong>, which knows the API of the application, and of decisions that do not. <code>RecipeStereoPlanner</code>, <code>ConvergenceModel</code>, <code>MatrixSlots</code>, the frame channel, the presenter and the VR player have no API in them: an adapter tells <code>RecipeStereoPlanner</code> what the application does (it sets a matrix, it draws) and does what it answers.</p>
 
 <h3>The pieces</h3>
 <table>
 <tr><th>Piece</th><th>Job</th></tr>
-<tr><td><code>LiveStereoConverter</code></td><td>Registers the callbacks and orders the work of each call: feed the analysis, keep matrices, classify and render draws, take the settings the VR player changed. A call that nothing reads gets no callback: the OpenGL calls that set a color, a normal or a texture coordinate (unless the recipe serves pixel reads from one picture, which drops the picture on any call), and the callback after a vertex call, which has no result and is analysed before it is made.</td></tr>
-<tr><td><code>LiveCallAnalyzer</code></td><td>Gives the analysis each call as a dump would, for Direct3D 7, Direct3D 8 and OpenGL alike; keeps the calls that wait for results in per-thread pools, which hand their vectors back to the next call.</td></tr>
+<tr><td><code>LiveStereoConverter</code></td><td>Registers the callbacks and orders the work of each call: feed the analysis, keep matrices, classify and render draws, take the settings the VR player changed. A call that nothing reads costs next to nothing. The OpenGL calls that set a color, a normal or a texture coordinate are of this kind (unless the recipe serves pixel reads from one picture, which drops the picture on any call): they get only a small callback that frees the copied arguments, without the lock and without the analysis. In Direct3D 9 such calls get none at all.</td></tr>
+<tr><td><code>LiveCallAnalyzer</code></td><td>Gives the analysis each call as a dump would, for Direct3D 7, Direct3D 8 and OpenGL alike (Direct3D 9 does without it); keeps the calls that wait for results in per-thread pools, which hand their vectors back to the next call.</td></tr>
 <tr><td><code>RecipeStereoPlanner</code></td><td>The decisions: the class of a draw from the recipe and the view matrix, unknown draws and frames. Owns <code>SceneDepthTracker</code> (which follows the depth of the scenes and has a <code>ConvergenceModel</code> say where the eyes converge and how far apart they are) and <code>MatrixSlots</code> (the matrices a rule is about, and which to put in before a draw).</td></tr>
 <tr><td>The adapter for an API</td><td>Renders the second eye, scales the resolution, shows the program in a window or hides it, and exports the frames. The classes are listed below.</td></tr>
 <tr><td><code>PacedFramePublisher</code>, <code>SessionLog</code></td><td>What the adapters share: pass the presented frame on to the channel (at most one in 8 ms) and wait for the headset to want the next (<code>HostMemoryExporterBase::pace()</code>, in the base of every exporter, does the waiting and the hold to a rate); one log line per event.</td></tr>
@@ -90,11 +91,12 @@
 <tr><td>Direct3D 8</td><td><code>runtime/converter_dll/D3D8</code></td><td><code>D3D8EyeRenderer</code>, <code>D3D8ResolutionScaler</code>, <code>D3D8WindowedMode</code>, <code>D3D8HostMemoryExporter</code></td></tr>
 <tr><td>Direct3D 7</td><td><code>runtime/converter_dll/D3D7</code></td><td><code>D3D7EyeRenderer</code>, <code>D3D7SurfaceTwins</code>, <code>D3D7WindowedMode</code>, <code>D3D7HostMemoryExporter</code></td></tr>
 <tr><td>Direct3D 9</td><td><code>runtime/converter_dll/D3D9</code></td><td><code>D3D9EyeRenderer</code>, <code>D3D9SideBySideTarget</code>, <code>D3D9EyeTextureTable</code>, <code>D3D9SceneDepthReader</code>, <code>D3D9ShaderDrawAnalyzer</code>, <code>D3D9DriverFunctions</code>, <code>D3D9ReadbackSurface</code>, <code>D3D9HostMemoryExporter</code>, <code>D3D9WindowHider</code></td></tr>
-<tr><td>OpenGL</td><td><code>runtime/converter_dll/OpenGL</code></td><td><code>GLEyeRenderer</code>, <code>GLEyeTargets</code>, <code>GLFrameReader</code>, <code>GLResolutionScaler</code>, <code>GLFrameExporter</code>, <code>GLSharedImageWriter</code>, <code>GLDriverFunctions</code>, <code>GLExtensionFunctions</code></td></tr>
+<tr><td>OpenGL</td><td><code>runtime/converter_dll/OpenGL</code></td><td><code>GLEyeRenderer</code>, <code>GLEyeTargets</code>, <code>GLFrameReader</code>, <code>GLResolutionScaler</code>, <code>GLFrameExporter</code>, <code>GLSharedImageWriter</code>, <code>GLDriverFunctions</code>, <code>GLExtensionFunctions</code>; for the textures <code>GLTextureTwinTable</code>, <code>GLTextureSelectionBinder</code>, <code>GLTextureStateStack</code>, <code>GLListTextureTracker</code>; for recorded blocks <code>GLBlockRecorder</code>, <code>GLRunRecorder</code>, <code>GLRunCallClassifier</code></td></tr>
 </table>
+<p><a href="components.html#converter">Components</a> says what each of them does. What the replay needs as well is not here but in <code>libs/stereo/D3D9</code> and <code>libs/stereo/OpenGL</code>: the edited shaders and how a draw gets its shift, for example, are the same code in both.</p>
 
 <h3>What a converter cannot know</h3>
-<p>A converter knows less when a draw is issued than a replay does. The pass is not known at that point, so a draw is told by its signature and the view matrix, and a rule about a pass or a frame shape cannot be followed. Where a program needs more than that, the converter ends it at once, with a message, instead of producing wrong images (<code>RecipeStereoPlanner::require_fast_path</code>, <code>require_supported</code>). The same goes for a recipe that is not baked.</p>
+<p>A converter knows less when a draw is issued than a replay does. The pass is not known at that point, so a draw is told by its signature and the view matrix (in Direct3D 9 by its shaders), and a rule about a pass or a frame shape cannot be followed. Where a program needs more than that, the converter ends it at once, with a message, instead of producing wrong images (<code>RecipeStereoPlanner::require_fast_path</code>, <code>require_supported</code>). The same goes for a recipe that is not baked, and for a draw of Direct3D 7 or 8 that the recipe holds at a fixed depth, which only OpenGL can do.</p>
 <table>
 <tr><th>Adapter</th><th>Ends the program when it</th></tr>
 <tr><td>Direct3D 8</td><td><ul class="tight" style="margin:0">
@@ -111,7 +113,8 @@
   <li>uses state blocks or patches, or draws vertices that the call carries;</li>
   <li>draws its scene without a depth buffer;</li>
   <li>fills the screen while its images are shown elsewhere: it has to run in a window;</li>
-  <li>asks for its render target or depth buffer, draws into a copy of its picture, or writes to the picture or a copy of it from memory.</li>
+  <li>asks for its render target or depth buffer, draws into a copy of its picture, or writes to the picture or a copy of it from memory;</li>
+  <li>copies its picture to something other than a texture with one level, copies one part of the picture to another, or gives a copy of the picture to a vertex shader.</li>
 </ul></td></tr>
 <tr><td>OpenGL</td><td><ul class="tight" style="margin:0">
   <li>does what depends on the size of what it renders to, while it is rendered larger or in another place of the image (see <a href="#opengl">Refused calls</a>);</li>
@@ -129,13 +132,14 @@
 <tr><td>OpenGL</td><td>When the channel has an eye size.</td><td>The program renders to the framebuffers of <code>GLEyeTargets</code> and never to its window.</td></tr>
 </table>
 <ul>
-  <li>The VR player always writes an eye size to the channel before the program starts (0 &times; 0 without a headset and without a chosen resolution), so a Direct3D 7 or OpenGL program is hidden whenever the presenter shows it.</li>
-  <li>A run without the VR player has no size in the channel. The program then stays on the screen as it is, unless <code>APISTEREO_TARGET_EYE_WIDTH</code> and <code>_HEIGHT</code> are both set.</li>
+  <li>The VR player always writes an eye size to the channel before the program starts (0 &times; 0 without a headset and without a chosen resolution), so a Direct3D 7, Direct3D 9 or OpenGL program is hidden whenever the presenter shows it.</li>
+  <li>A run without the VR player has no size in the channel, unless the presenter was started first with <code>--eye-size</code>. The program then stays on the screen as it is, unless <code>APISTEREO_TARGET_EYE_WIDTH</code> and <code>_HEIGHT</code> are both set.</li>
   <li><code>InvisibleWindowManager</code> makes a window fully transparent and click-through. It is not hidden, because some programs pause while their window is hidden. It also tells the program that its window is always active, because some pause while it is not, and an invisible window is never the foreground one.</li>
   <li>The manager makes the window invisible again after each frame, since a program may restyle its window.</li>
 </ul>
 
 <h2 id="frame">A frame</h2>
+<p>With the parts in place, let us follow one frame of a program through them.</p>
 <figure>
 <svg viewBox="0 0 900 250" role="img" aria-label="From a draw of the program to the images in the channel">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -157,6 +161,7 @@
   <li><code>RecipeStereoPlanner</code> looks the draw up in the recipe. A scene draw is made for each eye with the eye's matrices; an interface draw is made once; a skipped one is not made. The maths of the matrices, the separation and the convergence is on the <a href="stereo.html">Stereo</a> page.</li>
   <li>At the end of the frame the images go to the frame channel.</li>
 </ol>
+<p>In Direct3D 9 the first two steps are shorter. The converter does not analyse the draw and does not look it up: every draw belongs to the scene, and its shaders say whether it is moved. <code>RecipeStereoPlanner</code> only says how far.</p>
 
 <h3>How the images reach the channel</h3>
 <p>Each adapter has an exporter that passes the two eyes on through the frame channel, side by side. They differ in who does the copy, and where to.</p>
@@ -167,6 +172,7 @@
   <li>A thread of the exporter (a <code>Utils::Parallel::JobThread</code>) copies the rows of the left eye to the channel while the program renders the next frame. A second thread copies the right eye.</li>
   <li>The program waits for the threads only when it has the next frame to hand over.</li>
 </ul></td></tr>
+<tr><td>Direct3D 9</td><td>As Direct3D 8 (both derive from <code>ThreadedHostMemoryExporterBase</code>), except that the GPU copies one surface, which has both eyes already.</td></tr>
 <tr><td>OpenGL</td><td>The graphics card copies the eyes into a texture that both programs have. Where that cannot be done, it fills pixel buffers and one thread turns the rows over into the channel (see <a href="#opengl">OpenGL</a>, The images).</td></tr>
 <tr><td>Direct3D 7</td><td>No thread. The program's own thread locks the surfaces and copies the rows into the channel, converted to B, G, R of 8 bits. The images are small.</td></tr>
 </table>
@@ -175,7 +181,7 @@
 <p>The converter handles one call at a time, under a lock. <code>GetDC</code> is the exception: a graphics driver calls it from threads of its own while a thread of the program, which holds the lock, waits for the driver. A <code>GetDC</code> that finds the lock taken therefore goes to Windows without the converter seeing it.</p>
 
 <h2 id="resolution">Resolution</h2>
-<p>A program that asks for a back buffer of 800 × 600 gives a small picture in a headset. The converter therefore renders it larger, at the resolution of the headset.</p>
+<p>So far the second picture is as good as the first, and that is not good enough. A program that asks for a back buffer of 800 × 600 gives a small picture in a headset. The converter therefore renders it larger, at the resolution of the headset.</p>
 
 <h3>Where the size comes from</h3>
 <ol>
@@ -210,7 +216,7 @@
 <tr><td><code>RenderScalePlanner</code></td><td>The scale: the least of what fits the eye, what the channel holds (<code>EyeImageLimits</code>) and what a surface of the API can be. <code>ResolutionPolicy</code> keeps it between 1 and 4.</td></tr>
 <tr><td><code>PicturePlacement</code></td><td>Holds what was decided: the scale, the size of the image and where the picture is in it. Says where a pixel, a rectangle or an area of the program is in the image.</td></tr>
 <tr><td><code>ResolutionPolicy::scale_rect</code></td><td>The scaling of a rectangle.</td></tr>
-<tr><td><code>ResolutionHazardGate</code></td><td>The reasons that a program is stopped for when it does what depends on the size of what it renders to (Direct3D 8, Direct3D 9 and OpenGL).</td></tr>
+<tr><td><code>ResolutionHazardGate</code></td><td>The reasons that a program is stopped for when it does what depends on the size of what it renders to (all four APIs).</td></tr>
 <tr><td>The lines of the log</td><td>The same wording for all APIs.</td></tr>
 </table>
 
@@ -231,7 +237,7 @@
 <tr><td><em>Half of the pixels</em></td><td>0.707 of it (the square root of one half).</td></tr>
 <tr><td><em>A quarter of the pixels</em></td><td>0.5 of it.</td></tr>
 </table>
-<p>Without a headset (the preview window alone) these choices are disabled, and the list starts at 1920 x 1080.</p>
+<p>Without a headset (the preview window alone) these choices are disabled, and 1920 x 1080 is selected.</p>
 
 <h3 id="eyelayout">A size per eye</h3>
 <p>The VR player can instead ask for a size per eye (<code>FrameChannel::set_target_eye_size()</code>; <code>StereoPresenter --eye-size</code> does the same), with or without a headset. The image of each eye has exactly that size. The program is rendered at its own proportions with the scale above, and <code>RenderScalePlanner::choose_layout</code> places that picture in the middle of the image. A program whose picture does not fit (it would have to be smaller than it asks, or the API cannot make the surface) is made as large as it asks, and the image is that size.</p>
@@ -247,10 +253,11 @@
 <ul>
   <li>Direct3D 8: the scaler writes the original sizes back into the device parameters that the call analyzer sees (<code>D3D8ResolutionScaler::restore_chunk</code>, installed with <code>LiveCallAnalyzer::set_chunk_func</code>).</li>
   <li>Direct3D 7 and OpenGL: where a call must differ, the converter does not make the program's call but its own. The call reaches the analysis as the program made it.</li>
+  <li>Direct3D 9: there is no analysis of the calls to mislead. The shaders are found by the code that the program gave, not by the edited one.</li>
 </ul>
 
 <h2 id="pacing">Keeping the frames even</h2>
-<p>In a headset two things are felt: how <em>late</em> a picture is, and whether the motion is <em>even</em>. A frame that is shown twice with the one after it skipped is judder, and it is felt even when every frame is fast. The converter and the presenter therefore do three things:</p>
+<p>A sharp picture that stutters is worse than a soft one that does not. In a headset two things are felt: how <em>late</em> a picture is, and whether the motion is <em>even</em>. A frame that is shown twice with the one after it skipped is judder, and it is felt even when every frame is fast. The converter and the presenter therefore do three things:</p>
 <ul>
   <li>they get a frame from the program to the headset with as little work on the program's own thread as they can;</li>
   <li>they make the program produce one frame for each frame of the headset;</li>
@@ -258,7 +265,7 @@
 </ul>
 
 <h3>The way of a frame</h3>
-<p>Each frame passes four threads. None waits for the one after it, except that the program waits for the exporter's thread when it has its next frame to hand over. The figure is that of Direct3D 8, and of OpenGL when its images go through the memory of the channel; with Direct3D 7 the program's own thread does the copy to the channel.</p>
+<p>Each frame passes four threads. None waits for the one after it, except that the program waits for the exporter's thread when it has its next frame to hand over. The figure is that of Direct3D 8 and 9, and of OpenGL when its images go through the memory of the channel; with Direct3D 7 the program's own thread does the copy to the channel.</p>
 <figure>
 <svg viewBox="0 0 900 350" role="img" aria-label="The way of a frame through four threads, in time">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -289,7 +296,7 @@
   <path class="arrow" d="M584 188V226"/>
   <path class="arrow" d="M801 268V298H760"/>
 </svg>
-<figcaption>The program hands a frame over when the GPU copies are made; a thread of the converter then copies it to the shared memory while the program goes on with the next frame. A thread of the presenter, which waits for nothing but the frames, copies it to the images of the headset. With Direct3D 8 the rows of the right eye are copied by a second thread of the converter, at the same time as those of the left.</figcaption>
+<figcaption>The program hands a frame over when the GPU copies are made; a thread of the converter then copies it to the shared memory while the program goes on with the next frame. A thread of the presenter, which waits for nothing but the frames, copies it to the images of the headset. With Direct3D 8 and 9 the rows of the right eye are copied by a second thread of the converter, at the same time as those of the left.</figcaption>
 </figure>
 
 <h3 id="pacing-signal">One frame for each frame of the headset</h3>
@@ -367,7 +374,7 @@
 </ul>
 
 <h2 id="d3d7">Vertices in pixels: Direct3D 7 and 8</h2>
-<p>A program of Direct3D 7 whose vertices are all in pixels is converted by the same pieces with a different renderer. The same <code>LiveCallAnalyzer</code> follows its calls through the analysis, <code>RecipeStereoPlanner</code> decides each draw from the recipe, and what is done to the vertices is decided by <code>ScreenParallaxPlanner</code>, which the replay uses too, with the bytes moved by <code>Stereo::Core::ScreenSpaceVertexShifter</code>.</p>
+<p>That was what all programs share. The rest is about how they differ, and we start with the oldest kind: programs that work out for themselves where each vertex is on the screen, and give the graphics card the finished numbers. A program of Direct3D 7 whose vertices are all in pixels is converted by the same pieces with a different renderer. The same <code>LiveCallAnalyzer</code> follows its calls through the analysis, <code>RecipeStereoPlanner</code> decides each draw from the recipe, and what is done to the vertices is decided by <code>ScreenParallaxPlanner</code>, which the replay uses too, with the bytes moved by <code>Stereo::Core::ScreenSpaceVertexShifter</code>.</p>
 <p>Only vertices that are already in pixels (pre-transformed) are moved. A matrix that the device applies is left alone: such a draw looks the same in both eyes.</p>
 <table>
 <tr><th>Call</th><th>Used by</th></tr>
@@ -417,12 +424,13 @@
 <p>The back buffer is read before a flip, or before the blit of the surface the program rendered to onto the primary surface (how a program in a window shows a frame). It is converted to B, G, R of 8 bits and put into the channel, the two eyes side by side. When no screen keeps time (no program that shows the images, or one that does not say), the converter holds the program to a frame rate (see <a href="#switches">the switches</a>).</p>
 
 <h2 id="d3d9">Direct3D 9</h2>
-<p>A program that computes its positions in vertex shaders has no matrices to change, so <code>D3D9EyeRenderer</code> gives the device the shaders as the recipe edits them (<a href="recipes.html#format-shaders">Positions computed in shaders</a>). Both eyes are drawn side by side into one surface that stands in for the back buffer.</p>
+<p>Here it is the other way round. The vertices are not placed until they are on the graphics card, and the only one who knows how is the shader. A program that computes its positions in vertex shaders has no matrices to change, so <code>D3D9EyeRenderer</code> gives the device the shaders as the recipe edits them (<a href="recipes.html#format-shaders">Positions computed in shaders</a>). Both eyes are drawn side by side into one surface that stands in for the back buffer. That is because such programs make thousands of draws, and going to another part of a surface costs the driver much less than going to another surface.</p>
+<p>All of this happens only if the recipe has <code>shader_edits</code>. With another recipe the calls of Direct3D 9 are not followed at all, and the program runs flat, as it is.</p>
 <table>
 <tr><th>What the program does</th><th>What the converter does</th></tr>
 <tr><td>Makes or resets the device</td><td>Makes the surface for both eyes, side by side (<code>D3D9SideBySideTarget</code>), each as large as the image of an eye. A depth buffer gets a stand-in of the same width, a texture, so that it can be read.</td></tr>
 <tr><td>Draws to the back buffer</td><td>Makes the draw twice, in the viewport of each eye and with the shift of that eye. The next draw starts with the eye that the last one ended with, so the viewport changes once for a draw.</td></tr>
-<tr><td>Draws to another target</td><td>Makes the draw once, without a shift.</td></tr>
+<tr><td>Draws to another target</td><td>Makes the draw once, without a shift, and with the textures of the left eye. An effect that is computed there from a copy of the picture is therefore that of the left eye in both.</td></tr>
 <tr><td>Clears or fills the picture</td><td>Does it in both halves.</td></tr>
 <tr><td>Copies the picture to a texture</td><td>Copies the picture of each eye. The right eye's goes to a texture of its own (<code>D3D9EyeTextureTable</code>), which the right eye samples from in place of it. If the texture is enlarged with the picture, the left eye has one of its own too.</td></tr>
 <tr><td>Presents</td><td>Copies the left eye to the back buffer, for the window of the program. Places the eyes for the next frame, and passes the images on to the frame channel (<code>D3D9HostMemoryExporter</code>). After the present it waits for the headset to want the next frame.</td></tr>
@@ -440,13 +448,13 @@
 </table>
 <p>An area or a texture that is not in the list ends the program with a message that names it. So does what cannot be enlarged: vertices in pixels, points, and reading back the pixels of a texture that got larger.</p>
 
-<h3>What a draw is</h3>
-<p>The renderer asks an <code>ILiveDrawAnalyzer</code> what a draw is, and does not know how the answer is found. The recipe names the analysis (<code>live_analysis</code>), so a program that is harder to understand can have another one. <code>D3D9ShaderDrawAnalyzer</code> follows only the calls that set a vertex shader: every draw belongs to the scene, and its shaders say whether it is shifted.</p>
+<h3 id="d3d9-draws">What a draw is</h3>
+<p>Following every call, as the other adapters do, would take longer than a frame lasts. So the renderer asks an <code>ILiveDrawAnalyzer</code> what a draw is, and does not know how the answer is found. The recipe names the analysis (<code>live_analysis</code>), so a program that is harder to understand can have another one. <code>D3D9ShaderDrawAnalyzer</code> follows only the calls that set a vertex shader: every draw belongs to the scene, and its shaders say whether it is shifted.</p>
 <table>
 <tr><th>What the renderer asks</th><th>What <code>D3D9ShaderDrawAnalyzer</code> answers</th></tr>
 <tr><td>Does the draw belong to the scene?</td><td>Always yes.</td></tr>
 <tr><td>What is the projection of its camera?</td><td>The one in the matrix that the vertex shader reads, from the constants that the device has. The recipe says where the matrix is; without it the draw has no projection.</td></tr>
-<tr><td>Which scene is drawn?</td><td>It does not tell scenes apart. The recipe therefore has to measure the depth (<code>measure_depth</code>), and one with settings for single scenes is refused.</td></tr>
+<tr><td>Which scene is drawn?</td><td>It does not tell scenes apart. The recipe therefore has to measure the depth (<code>measure_depth</code>), and one that says something about single draws or scenes is refused (<a href="recipes.html#format-top"><code>live_analysis</code></a> has the list).</td></tr>
 </table>
 
 <h3>Where the eyes are</h3>
@@ -465,7 +473,7 @@
 <p>Without a shift (a depth strength of 0), the left half has the picture of the program bit for bit. The right half differs from it by one or two levels in some pixels, and by more in a few, because the graphics card computes the same triangle at a place farther to the right.</p>
 
 <h2 id="opengl">OpenGL</h2>
-<p>A program of OpenGL (fixed function, a camera that is the model-view matrix) is converted by the same pieces with <code>GLEyeRenderer</code>.</p>
+<p>OpenGL is the longest chapter, because it is the API with the most ways to say one thing. The camera is easy: there is always a model-view matrix to put ours in front of. What takes the work is everything that the driver remembers for the program (display lists, stacks of attributes, a block that is only half given) and that has to be right for two eyes at once. A program of OpenGL (fixed function, a camera that is the model-view matrix) is converted by the same pieces with <code>GLEyeRenderer</code>.</p>
 
 <h3>Which calls draw</h3>
 <ul>
@@ -701,7 +709,7 @@
 </ul>
 
 <h4>Convergence by time</h4>
-<p>The nearest and farthest depth of a frame go through <code>RecipeStereoPlanner::on_frame_ended()</code> to <code>SceneDepthTracker</code>, which has the eyes converge and the separation limited as <code>RecipeApplier::get_comfort_limits()</code> says (the function that bakes the limits of a scene). The eyes then follow those values over the frames. Two comfort options of the recipe set how; both are off by default.</p>
+<p>The nearest and farthest depth of a frame go through <code>RecipeStereoPlanner::on_frame_ended()</code> to <code>SceneDepthTracker</code>, which has the eyes converge and the separation limited as <code>RecipeApplier::get_comfort_limits()</code> says (the function that bakes the limits of a scene). The eyes then follow those values over the frames. Three comfort options of the recipe set how, and all are off by default. This holds for every API; the last one takes the place of the second, so a recipe has at most one of the two.</p>
 <table>
 <tr><th>Option</th><th>Off (default)</th><th>On</th></tr>
 <tr><td><code>comfort.ease_by_time</code></td><td>5 percent of the way per frame.</td><td>They go by the time that passes: 5 percent of the way in the time of a frame at 72 Hz (a time constant of about 0.27 s), the same at any rate (<code>ConvergenceModel::get_fraction_of_the_way</code>). The converter measures how long each frame took, so a run that is not held to a rate sees the same adaptation as the headset does.</td></tr>
@@ -730,7 +738,7 @@
 </table>
 
 <h2 id="channel">The frame channel</h2>
-<p>Shared memory between the 32-bit program and the 64-bit presenter, named from the session (<code>Local\APIStereo_&lt;session&gt;</code>).</p>
+<p>Whichever way they were made, there are now two pictures in a 32-bit process, and they have to get into a 64-bit one, sixty times a second or more. The frame channel is the bridge: shared memory between the 32-bit program and the 64-bit presenter, named from the session (<code>Local\APIStereo_&lt;session&gt;</code>).</p>
 <ul>
   <li>Images start at multiples of 64 KB and rows at multiples of 256 bytes, so the GPU can import the memory as a heap.</li>
   <li>The two sides say how they can pass images (a mask of transport kinds), and the producer uses the best that both can: a texture shared on the graphics card (OpenGL), or else the memory of the channel. A producer of the first falls back to the second for the frames that cannot go that way.</li>
@@ -765,20 +773,20 @@
 </figure>
 
 <h2 id="log">The log and the switches</h2>
-<p>The log is off unless asked for: <code>--log</code> on the launcher and on the presenter, which the VR player passes on. It is the file <code>%TEMP%\apistereo_&lt;session&gt;.log</code>. Off, only what has to be said is written: why the converter stops the application, a frame that cannot be passed on, a headset that cannot be used.</p>
+<p>When something is wrong, there is no window to look at and no debugger attached, only somebody who says that it stutters. The log is what they can send you. It is off unless asked for: <code>--log</code> on the launcher and on the presenter, which the VR player passes on. It is the file <code>%TEMP%\apistereo_&lt;session&gt;.log</code>. Off, only what has to be said is written: why the converter stops the application, a frame that cannot be passed on, a headset that cannot be used.</p>
 
 <h3>What the log has</h3>
 <table>
 <tr><th>When</th><th>What is written</th></tr>
 <tr><td>Each second</td><td>Statistics lines, each series as its count (<code>n</code>), <code>mean</code>, <code>worst</code> and how many were <code>late</code>, in milliseconds (see below).</td></tr>
-<tr><td>Every 600 frames</td><td>One line of the converter's counts: draws affected, unaffected and skipped; draws of a signature the recipe does not know; frames of a scene it has no distance for; matrices kept; twins; for OpenGL its own counters; how long the callbacks took a frame, and how much of it in the draws.</td></tr>
+<tr><td>Every 600 frames</td><td>One line of the converter's counts: draws affected, unaffected and skipped; draws of a signature the recipe does not know; frames of a scene it has no distance for; matrices kept; twins; for OpenGL its own counters; how long the callbacks took a frame, and how much of it in the draws. For Direct3D 9 the counts of draws and the time in them stay 0. It has a part of its own: the draws made for each eye, made once and refused by the device, the textures with a copy for each eye, the frames whose depth was measured, and where the eyes are.</td></tr>
 <tr><td>When it happens</td><td>The first frame; a setting that the VR player changed; a call that was not made for the right eye (the first of each kind); the size a surface was made; a scene that has settled (<code>APISTEREO_DUMP_SCENES</code>).</td></tr>
 </table>
 
 <h3>The statistics lines</h3>
 <table>
 <tr><th>Line</th><th>Entries</th><th>What it tells</th></tr>
-<tr><td><em>Pacing</em> (the converter)</td><td>app presents, frames passed on, copy cost; for Direct3D 8 also asking for the copies, locking, copy to the channel (thread), waiting for the thread, waiting for the screen</td><td>The time between the program's frames; what the program waits for to give a frame away; the thread's copy; whether the program waits for it or for the headset</td></tr>
+<tr><td><em>Pacing</em> (the converter)</td><td>app presents, frames passed on, copy cost; for Direct3D 8 and 9 also asking for the copies, locking, copy to the channel (thread), waiting for the thread, waiting for the screen</td><td>The time between the program's frames; what the program waits for to give a frame away; the thread's copy; whether the program waits for it or for the headset</td></tr>
 <tr><td><em>Frames to the headset</em> (the presenter)</td><td>arrivals; images ready into the frame, pace delay, the person's eye distance; taking the images; copy to the images</td><td>When frames reach the presenter; where in a frame of the headset the images are ready, and the delay that aims at 0.3 of it; the IPD the headset reports; the wait for the headset's images; the GPU copy to them</td></tr>
 <tr><td><em>Frames of the compositor</em></td><td>frames; wait for frame; wait for the lock; wait for new images; end of frame; images new, repeated, empty, skipped</td><td>The headset's own frames; how often and how long a frame was held for an image (wait for new images); what the frames showed</td></tr>
 </table>
@@ -787,6 +795,7 @@
 <ul>
   <li>If the program's presents are even and the repeats are many, the delay is ours.</li>
   <li>Seconds in which the program itself stalls (a scene that loads) show as fewer presents and many repeats, and nothing downstream can show images the program has not made.</li>
+  <li>With Direct3D 9 the first frames always count as frames of a scene without a distance, because nothing has been measured yet. It is a fault only if the number keeps growing.</li>
   <li>With <code>--log --wait</code> the launcher reads the last statistics line when the application exits and says what the run came to. It reports:
     <ul class="tight">
       <li>the frames seen, and how many draws were affected, unaffected and skipped;</li>

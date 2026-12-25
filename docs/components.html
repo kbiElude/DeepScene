@@ -25,7 +25,7 @@
 </nav></header>
 <main>
 <h1>Components</h1>
-<p class="lead">What each project is for, in the order of the source tree. The pages before this one follow the jobs; this one follows the code, for the reader who has a project name and wants to know where it fits.</p>
+<p class="lead">You met a name, in the source, in a log or in a stack trace, and want to know what it is and who it belongs to. The other pages follow the jobs and tell how things work. This one follows the source tree and is for looking things up: use the search of your browser, or walk down from the picture below to the library or program, and from there to the class.</p>
 <ol class="toc">
   <li><a href="#tree">The tree and the release</a></li>
   <li><a href="#libs">Libraries</a></li>
@@ -62,16 +62,16 @@
 </figure>
 
 <h2 id="tree">The tree and the release</h2>
-<p>A project is one of three kinds.</p>
+<p>The picture has every project once. The programs at the top are what you start, or what is started for you; nearly all of the thinking is in the libraries below them, so that the live converter and the replay cannot come to different results. A project is one of three kinds.</p>
 <table>
 <tr><th>Kind</th><th>What it is</th></tr>
 <tr><td><strong>Library</strong></td><td>Linked into other projects.</td></tr>
 <tr><td><strong>DLL</strong></td><td>Loaded into a process, usually injected into the program that is being studied.</td></tr>
-<tr><td><strong>Program</strong></td><td>Started by a person.</td></tr>
+<tr><td><strong>Program</strong></td><td>Started by a person or by another program.</td></tr>
 </table>
 
 <h3>Naming</h3>
-<p>The folders of the source are the folders of the release. A program has a folder in the folder of its group (<code>runtime</code>, <code>tools/analysis</code>, <code>tools/stereo_replay</code>), named after the program in <code>snake_case</code> without the prefix of its group. The libraries are in <code>src/libs</code>, with the headers beside the sources. Folders are lower-case with underscores, except the ones named after an API (<code>D3D7</code>, <code>D3D8</code>, <code>OpenGL</code>); the namespaces are the same words in PascalCase.</p>
+<p>The folders of the source are the folders of the release. A program has a folder in the folder of its group (<code>runtime</code>, <code>tools/analysis</code>, <code>tools/stereo_replay</code>), named after the program in <code>snake_case</code> without the prefix of its group. The libraries are in <code>src/libs</code>, with the headers beside the sources. Folders are lower-case with underscores, except the ones named after an API (<code>D3D7</code>, <code>D3D8</code>, <code>D3D9</code>, <code>OpenGL</code>); the namespaces are the same words in PascalCase.</p>
 <figure>
 <svg viewBox="0 0 900 230" role="img" aria-label="How a folder name gives the file, the namespace and the include">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -124,7 +124,7 @@
 <tr><td>CommandLine</td><td>What the command lines of the programs share.</td><td><code>ArgumentWalker</code>, <code>ArgumentCursor</code>, <code>ProgramOptionFunc</code>, <code>NumberParser</code></td></tr>
 <tr><td>Cpu</td><td>What the processor can do: whether it has AVX2 and the system saves its registers. The code that has a faster path for it (<code>StableHasher</code>, <code>FastDepthRangeMeasurer</code>) asks once.</td><td><code>CpuFeatures</code></td></tr>
 <tr><td>D3D12</td><td>A list of Direct3D 12 commands recorded, run by a queue and waited for, and the images of a swap chain filled with black.</td><td><code>D3D12CommandRunner</code>, <code>D3D12TextureClearer</code></td></tr>
-<tr><td>Files</td><td>A file from the network, checked and unpacked, and the file system under it. The downloader is behind an interface so that what installs needs no network to be tested.</td><td><code>HttpDownloader</code>, <code>IDownloader</code>, <code>Sha256</code>, <code>ZipExtractor</code>, <code>DirectoryOperations</code>, <code>WindowsPathEncoding</code></td></tr>
+<tr><td>Files</td><td>A file from the network, checked and unpacked, and the file system under it. The downloader is behind an interface so that what installs needs no network to be tested.</td><td><code>HttpDownloader</code>, <code>IDownloader</code>, <code>Sha256</code>, <code>ZipExtractor</code>, <code>DirectoryOperations</code>, <code>FileWriter</code>, <code>WindowsPathEncoding</code></td></tr>
 <tr><td>Graphics</td><td>What the texels of a texture are, in the words of no API: a named format for each layout the programs follow. The front end of each API turns its own formats into these, and the files of the analysis store them.</td><td><code>TextureFormat</code>, <code>TextureFormats</code></td></tr>
 <tr><td>Hashing</td><td>64-bit digests of bytes and of values, the same on every machine and in every run.</td><td><code>StableHasher</code>, <code>StableHasherAvx2</code></td></tr>
 <tr><td>Images</td><td>Images as plain data: written, compared and put together. The tools that look at frames use it, so that none has a writer of its own.</td><td><code>PngWriter</code>, <code>GifWriter</code>, <code>ImageComparer</code>, <code>ImageComposer</code></td></tr>
@@ -147,6 +147,7 @@
 <tr><td><code>Sha256</code></td><td>Files</td><td>Hashes a download with the cryptography of the system.</td></tr>
 <tr><td><code>ZipExtractor</code></td><td>Files</td><td>Unpacks a zip file with miniz. It refuses a name that would put a file outside the directory.</td></tr>
 <tr><td><code>DirectoryOperations</code></td><td>Files</td><td>File operations with UTF-8 names and paths longer than <code>MAX_PATH</code>: directories and what they share.</td></tr>
+<tr><td><code>FileWriter</code></td><td>Files</td><td>Replaces a file with the bytes it is given, and says if that did not work.</td></tr>
 <tr><td><code>WindowsPathEncoding</code></td><td>Files</td><td>Converts the UTF-8 names to the UTF-16 that Windows takes, with backslashes and the prefix for a long path.</td></tr>
 <tr><td><code>StableHasher</code></td><td>Hashing</td><td>xxHash (the one of Zstandard), with integers little-endian and floats by their bits. The match keys of the analysis are built with it, so what it gives for a value never changes.</td></tr>
 <tr><td><code>StableHasherAvx2</code></td><td>Hashing</td><td>The loop over 32-byte stripes for larger blocks of bytes, in a file built with AVX2; it gives the same digests.</td></tr>
@@ -184,11 +185,12 @@
 <p>The analysis itself and nothing that is of one API. It is where an API is added to the analysis, by giving it a front end. The reading and writing of bytes and of JSON and the hasher which it uses are in <code>Utils</code>.</p>
 <table>
 <tr><th>Group</th><th>Class</th><th>What it does</th></tr>
-<tr><td rowspan="7">Session and model builder</td><td><code>AnalysisSession</code></td><td>Reads a workload a segment at a time and hands each call to the front end of its API (see the front ends).</td></tr>
+<tr><td rowspan="9">Session and model builder</td><td><code>AnalysisSession</code></td><td>Reads a workload a segment at a time and hands each call to the front end of its API (see the front ends).</td></tr>
 <tr><td><code>ModelBuilder</code></td><td>Builds the model from what the front ends report: a draw arrives with the resources it uses, not with the calls that bound them. It decides where a pass ends.</td></tr>
 <tr><td><code>PassTracker</code></td><td>Keeps the open pass and completes it.</td></tr>
-<tr><td><code>RenderTargetTracker</code></td><td>The views of the color target and of the depth and stencil target that the application renders to, which the front ends of all the APIs keep here (Direct3D 7 and 8, and the default framebuffer of OpenGL). It tells the model builder when they change, which ends the open pass.</td></tr>
+<tr><td><code>RenderTargetTracker</code></td><td>The views of the color target and of the depth and stencil target that the application renders to, which the front ends of all the APIs keep here (Direct3D 7, 8 and 9, and the default framebuffer of OpenGL). It tells the model builder when they change, which ends the open pass.</td></tr>
 <tr><td><code>DrawMeasurer</code></td><td>Measures what a draw looks like through its camera: its depth, how much of the picture it covers, whether it blends, and whether the projection is perspective (<code>is_perspective_projection</code>). The matrices come one by one from constants with a meaning, or as the one matrix that a shader reads, which it splits into a camera and a projection.</td></tr>
+<tr><td><code>DrawKeyCache</code></td><td>Remembers the keys of a draw, so that they are not worked out again for one that is the same in everything that decides them.</td></tr>
 <tr><td><code>StructureInterner</code></td><td>Keeps one copy of each structure that a capture repeats, and numbers the copies.</td></tr>
 <tr><td><code>RepresentativeStore</code></td><td>Keeps the detail of a few frames of each shape, so that what is kept does not grow with the length of the capture.</td></tr>
 <tr><td><code>TimelineBuilder</code></td><td>Puts the frames in time order: runs of frames of one shape, how often each shape occurs, and the setup frames.</td></tr>
@@ -223,7 +225,7 @@
   <rect class="box" x="330" y="162" width="240" height="62" rx="6"/><text x="450" y="183" text-anchor="middle">OpenGL front end</text><text class="small" x="450" y="201" text-anchor="middle">contexts, threads that have them</text><text class="small" x="450" y="215" text-anchor="middle">current, dispatch of the calls</text>
   <rect class="group" x="620" y="150" width="270" height="200" rx="8"/><text class="small" x="755" y="170" text-anchor="middle">main classes of OpenGL/</text>
   <text class="small" x="636" y="192">GLTextureHandler, GLMatrixHandler,</text><text class="small" x="636" y="212">GLListHandler, GLStateHandler,</text><text class="small" x="636" y="232">GLDrawHandler, GLWindow,</text><text class="small" x="636" y="252">GLArgumentReader</text><text class="small" x="636" y="282">A handler keeps no address of the</text><text class="small" x="636" y="298">front end: what it needs of the</text><text class="small" x="636" y="314">others is given with the call.</text>
-  <rect class="box2" x="40" y="330" width="530" height="82" rx="6"/><text x="305" y="352" text-anchor="middle">shared/: used by every front end</text><text class="small" x="305" y="370" text-anchor="middle">ObjectTracker, MipChain, GeometrySampler, ClearOperationFactory, CallView,</text><text class="small" x="305" y="386" text-anchor="middle">FixedFunctionState, FixedFunctionVertexFormat, ResolutionHazardCounter,</text><text class="small" x="305" y="402" text-anchor="middle">FunctionPolicyReasonTable, UnsupportedUse</text>
+  <rect class="box2" x="40" y="330" width="530" height="82" rx="6"/><text x="305" y="352" text-anchor="middle">shared/: used by several front ends</text><text class="small" x="305" y="370" text-anchor="middle">ObjectTracker, MipChain, GeometrySampler, ClearOperationFactory, CallView,</text><text class="small" x="305" y="386" text-anchor="middle">FixedFunctionState, FixedFunctionVertexFormat, ResolutionHazardCounter,</text><text class="small" x="305" y="402" text-anchor="middle">FunctionPolicyReasonTable, UnsupportedUse</text>
   <path class="arrow" d="M450 56V84"/><path class="arrow" d="M400 132L220 160"/><path class="arrow" d="M450 132V160"/><path class="arrow" d="M79 224V250"/><path class="arrow" d="M165 224V250"/><path class="arrow" d="M251 224V250"/><path class="arrow" d="M572 193H618"/><path class="arrow" d="M165 328V300"/><path class="arrow" d="M450 328V226"/>
 </svg>
 <figcaption>The three Direct3D front ends derive from <code>FixedFunctionFrontendBase</code>, those of Direct3D 8 and 9 through <code>D3DFrontendBase</code>; the OpenGL one derives from <code>IAPIFrontend</code> and uses classes of its own.</figcaption>
@@ -242,7 +244,8 @@
 <tr><td><code>FixedFunctionFrontendBase</code> (<code>shared/</code>)</td><td>Follows the objects the program makes and the state of the fixed-function pipeline that does not depend on the API: transforms, lights, render states, textures, a release. Counts the calls it cannot follow.</td></tr>
 <tr><td><code>FixedFunctionState</code> (<code>shared/</code>)</td><td>Keeps that state and builds the state key of a draw, by the rules that each API gives it. For Direct3D 9 the key leaves out what cannot change the draw: the settings of a feature that is off, and the states of a sampler with no texture, or whose texture the pixel shader does not read.</td></tr>
 <tr><td><code>D3DFrontendBase</code> (<code>shared/</code>)</td><td>What does not depend on the version in Direct3D 8 and 9: the order in which a call is looked at, the resources, the locks, the draws and their vertices. The methods that it follows are listed in <code>d3d_shared_calls.inl</code>; where the arguments of one differ, the front end of the version has a handler of the same name.</td></tr>
-<tr><td><code>D3D7Frontend</code>, <code>D3D8Frontend</code></td><td>What is special to the version. For Direct3D 7 that is everything beyond the fixed-function state; for Direct3D 8 the shaders, which are named by handles, <code>CopyRects</code>, and the methods with arguments of its own. <code>D3D8Frontend</code> also has what an adapter needs without an instance: <code>get_vertex_count()</code> and <code>is_pre_transformed_vertex_shader()</code>.</td></tr>
+<tr><td><code>D3D7Frontend</code>, <code>D3D8Frontend</code></td><td>What is special to the version. For Direct3D 7 that is everything beyond the fixed-function state; for Direct3D 8 the shaders, which are named by handles, <code>CopyRects</code>, and the methods with arguments of its own. An adapter can ask <code>D3D8Frontend::is_pre_transformed_vertex_shader()</code> and <code>D3DFrontendBase::get_vertex_count()</code> without having a front end.</td></tr>
+<tr><td><code>D3D9PixelShaderSamplerFinder</code></td><td>Finds which samplers a pixel shader reads, so that a texture that is only left bound does not count as used.</td></tr>
 <tr><td><code>D3D9Frontend</code></td><td>What is special to Direct3D 9: shaders and vertex declarations that are objects, sampler states, the scissor rectangle (a clear that it cuts does not cover the target), stream offsets, and the copies <code>StretchRect</code>, <code>UpdateSurface</code>, <code>GetRenderTargetData</code> and <code>ColorFill</code>. It also follows the float constants of the vertex shaders, if a recipe says where the shaders find the matrix for the position (<code>set_shader_position_matrices</code>). A second render target and instanced geometry end the process. A texture counts as read by a draw only if the pixel shader reads its sampler, which <code>D3D9PixelShaderSamplerFinder</code> finds in the code of the shader; without a pixel shader every bound texture counts.</td></tr>
 <tr><td><code>D3D7PipelineState</code>, <code>D3DPipelineStateBase</code> (<code>shared/</code>), <code>D3D8PipelineState</code>, <code>D3D9PipelineState</code></td><td>What a draw depends on in the device: buffers, textures, shaders or the vertex format, render states, texture stage states, lights. The classes of Direct3D 8 and 9 give the base the rules of their states, and set the shader and the layout of the vertices. The states that both treat in a special way are listed in <code>d3d_shared_states.inl</code>.</td></tr>
 <tr><td><code>D3D7GeometryTracker</code>, <code>D3DGeometryTracker</code> (<code>shared/</code>)</td><td>The contents of the vertex and index buffers, to find the vertices of a draw. It is for analysing a workload; a live converter keeps no buffer contents.</td></tr>
@@ -275,12 +278,12 @@
 <p>A handler keeps no address of the front end: what it needs of the others (the window, the texture handler, the counter of the hazards) is given with the call.</p>
 
 <h4>What the front ends share (<code>shared/</code>)</h4>
-<p>What every API does the same way.</p>
+<p>What more than one API does the same way.</p>
 <table>
 <tr><th>Class</th><th>What it does</th></tr>
 <tr><td><code>CallView</code></td><td>A call as the dumper stored it, read by argument number. A missing or wrongly typed argument reads as 0, so a damaged call does not stop the analysis.</td></tr>
 <tr><td><code>ClearOperationFactory</code></td><td>Builds the clear for the APIs whose clear call takes flags, an ARGB colour, a depth and a stencil.</td></tr>
-<tr><td><code>FixedFunctionVertexFormat</code></td><td>What a flexible vertex format says of the vertices: whether the positions are in pixels. Both Direct3D front ends, the converter and the replay engine use it.</td></tr>
+<tr><td><code>FixedFunctionVertexFormat</code></td><td>What a flexible vertex format says of the vertices: whether the positions are in pixels. The Direct3D front ends, the converter and the replay engine use it.</td></tr>
 <tr><td><code>FunctionPolicyReasonTable</code></td><td>The lookup table of the Direct3D function policies: a function name and the reason it is listed.</td></tr>
 <tr><td><code>GeometrySampler</code></td><td>A few dozen vertices of a draw, in the space of the model, for the analysis of the geometry. It chooses which vertices are sampled (<code>get_n_samples()</code>, <code>get_sample_vertex()</code>) for every API.</td></tr>
 <tr><td><code>IAPIFrontend</code></td><td>What every front end is: it follows the calls of one API, keeps its state, and tells the model builder what the calls amount to.</td></tr>
@@ -309,7 +312,7 @@
 <tr><td><code>WorkloadIndex</code></td><td>Builds, saves and loads the index: the segments, their calls and frames, whether each segment starts inside a display list, and the state frames. It is of one workload only.</td></tr>
 <tr><td><code>StateSegmentBuilder</code></td><td>Writes the state frame of a segment.</td></tr>
 <tr><td><code>StateCoalescer</code>, <code>StateCoalescerVerifier</code></td><td>Choose the calls of a state frame, and check the choice on a model of state.</td></tr>
-<tr><td><code>IStateEffectDescriber</code> and its describers</td><td>Say what the calls of one API do to state (OpenGL, the window system, Direct3D 7 and 8).</td></tr>
+<tr><td><code>IStateEffectDescriber</code> and its describers</td><td>Say what the calls of one API do to state (OpenGL, the window system, Direct3D 7, 8 and 9).</td></tr>
 <tr><td><code>CallDescriberSet</code>, <code>ICallDescriber</code> and its describers</td><td>Say whether a call is content, state or conditional (<code>CallClass</code>).</td></tr>
 <tr><td><code>GLFunctionClassifier</code></td><td>Says what an OpenGL function is (<code>GLFunctionKind</code>: content, a value for the vertices, a query, a state call, unknown...) and whether the analysis follows it, and why not if it does not (<code>GLFunctionSupport</code>). The call describer, the state coalescing and the policy of the front end all ask it, so no layer accepts a function that another does not know.</td></tr>
 </table>
@@ -337,11 +340,11 @@
 <p>What a recipe is, and the things done with it that are not baking.</p>
 <table>
 <tr><th>Part</th><th>What it does</th><th>Used by</th></tr>
-<tr><td><code>types.h</code></td><td>The recipe as data: <code>MatrixRule</code>, <code>DrawSelector</code>, the convergence of scenes and draws, <code>ScreenParallaxSettings</code>, the policy for unknown frames, and <code>Comfort</code> (the parallax limits, <code>ease_by_time</code>, <code>snap_at_cuts</code>, <code>automatic_layers</code>).</td><td>everything below</td></tr>
+<tr><td><code>types.h</code></td><td>The recipe as data: <code>MatrixRule</code>, <code>DrawSelector</code>, the convergence of scenes and draws, <code>ScreenParallaxSettings</code>, the shader edits, the areas and textures that follow the picture, the policy for unknown frames, and <code>Comfort</code> (the parallax limits, <code>ease_by_time</code>, <code>snap_at_cuts</code>, <code>detect_cuts_by_depth</code>, <code>automatic_layers</code>).</td><td>everything below</td></tr>
 <tr><td><code>RecipeLoader</code></td><td>Reads a recipe and checks it.</td><td>everything that reads a recipe: the replay player and inspector, the launcher, the converter, <code>RecipeBake</code> and the catalog loader</td></tr>
 <tr><td><code>RecipeApplier</code></td><td>Applies a recipe (below).</td><td>the replay engine and the converter; neither needs to bake</td></tr>
-<tr><td><code>DrawShiftDecider</code></td><td>Says whether a draw is shifted, from the entry of its vertex shader in the recipe and its pixel shader (<a href="recipes.html#format-shaders">Positions computed in shaders</a>).</td><td>the replay engine</td></tr>
-<tr><td><code>ShaderBytecodePatcher</code></td><td>Applies the shader edits of a recipe to the code of a shader (<a href="recipes.html#format-shaders">Positions computed in shaders</a>), and computes the hash that names a shader.</td><td>the replay engine</td></tr>
+<tr><td><code>DrawShiftDecider</code></td><td>Says whether a draw is shifted, from the entry of its vertex shader in the recipe and its pixel shader (<a href="recipes.html#format-shaders">Positions computed in shaders</a>).</td><td>the replay engine and the converter, through <code>D3D9EditedShaderTable</code></td></tr>
+<tr><td><code>ShaderBytecodePatcher</code></td><td>Applies the shader edits of a recipe to the code of a shader (<a href="recipes.html#format-shaders">Positions computed in shaders</a>), and computes the hash that names a shader.</td><td>the same two, and the analysis, for the hash</td></tr>
 </table>
 <table>
 <tr><th>Question to <code>RecipeApplier</code></th><th>What it answers</th></tr>
@@ -356,6 +359,8 @@
 <table>
 <tr><th>Part</th><th>What it is for</th><th>Classes</th></tr>
 <tr><td>Core</td><td>The decisions of the conversion, without an API (below).</td><td></td></tr>
+<tr><td>D3D9</td><td>What the replay and the converter do the same way for Direct3D 9: edited shaders, the shift of a draw, a depth buffer that can be read.</td><td><code>D3D9EditedShaderTable</code>, <code>D3D9DrawShiftBinder</code>, <code>D3D9EyeShiftConstantWriter</code>, <code>D3D9ReadableDepthBinder</code>, <code>D3D9DepthSampler</code></td></tr>
+<tr><td>OpenGL</td><td>The same for OpenGL: recorded calls, render targets, reading the depth.</td><td><code>GLRecordedCallPlayer</code>, <code>GLRenderTargetOperations</code>, <code>GLDepthSampler</code></td></tr>
 <tr><td>Session</td><td>How the launcher hands a playback over to the converter in the application.</td><td><code>SessionEnvironment</code>, <code>SessionInfo</code></td></tr>
 <tr><td>Transport</td><td>The channel between the converter and the presenter, in shared memory.</td><td><code>FrameChannel</code>, <code>IFrameExporter</code>, <code>IFrameImporter</code>, <code>ChannelFrameImporter</code></td></tr>
 </table>
@@ -373,18 +378,19 @@
 </table>
 <p>The converter does not know what is on the other end of the interfaces.</p>
 
-<h4>Core</h4>
+<h4>Core, D3D9 and OpenGL</h4>
+<p>The names that begin with an API are in the folder of that API; all others are in <code>core/</code> and know none.</p>
 <table>
 <tr><th>Group</th><th>Class</th><th>What it does</th></tr>
 <tr><td rowspan="8">Classes of draws</td><td><code>RecipeStereoPlanner</code></td><td>Decides the class of a draw from the recipe and the view matrix, and what to do with draws and frames the recipe does not know. An adapter tells it what the application does and carries out its answers.</td></tr>
 <tr><td><code>RecipeStereoPlanner</code> questions</td><td><code>is_last_draw_attached_to_camera()</code> says whether a draw is made as it is for both eyes, <code>get_eye_parallax()</code> how far apart the eyes move a point of a given depth, and <code>plan_push_shift_with_layer()</code> how far a pushed draw that the eyes also move is shifted.</td></tr>
 <tr><td><code>SceneDepthTracker</code></td><td>Follows how deep the scene is, frame by frame: it moves the eyes of a <code>ConvergenceModel</code> toward what the recipe or a measured depth gives for the scene of a completed frame.</td></tr>
-<tr><td><code>ConvergenceModel</code></td><td>Says where the eyes converge and how far apart they are. It eases toward the values of a scene, by the frame or, with <code>ease_by_time</code>, by the time, and with <code>snap_at_cuts</code> jumps at a cut.</td></tr>
+<tr><td><code>ConvergenceModel</code></td><td>Says where the eyes converge and how far apart they are. It eases toward the values of a scene, by the frame or, with <code>ease_by_time</code>, by the time, and jumps at a cut with <code>snap_at_cuts</code> or <code>detect_cuts_by_depth</code>.</td></tr>
 <tr><td><code>CallDrawClassCombiner</code></td><td>What is made of a call that makes several draws (a display list): one class, and whether it is pushed.</td></tr>
 <tr><td><code>OriginDepthRules</code></td><td>What the depth of a draw's origin says (OpenGL): whether it is attached to the camera, the parallax of that depth, and the shift of a protruding part.</td></tr>
 <tr><td><code>MatrixSlots</code></td><td>Which matrices a rule is about and which to put in before a draw.</td></tr>
 <tr><td><code>ResolutionPolicy</code></td><td>How much larger than the application asks the converter renders, in each direction.</td></tr>
-<tr><td rowspan="4">Vertices already in the space of the picture</td><td><code>ScreenParallaxPlanner</code></td><td>Decides what is done to the vertices of a draw that are already in the space of the picture (moved by their depth, pushed as a whole, or left alone), for the replay engine and the live converter alike. An API adapter asks it what to do and does it.</td></tr>
+<tr><td rowspan="5">How far a draw moves</td><td><code>ScreenParallaxPlanner</code></td><td>Decides what is done to the vertices of a draw that are already in the space of the picture (moved by their depth, pushed as a whole, or left alone), for the replay engine and the live converter alike. An API adapter asks it what to do and does it.</td></tr>
 <tr><td><code>ScreenSpaceVertexShifter</code></td><td>Moves the bytes of such vertices (<code>make_parameters()</code> and <code>apply_plan()</code> turn a plan into the move). It works on the bytes, so the replay engine, with a dumped draw, and the live converter, with the application's draw, share it.</td></tr>
 <tr><td><code>RecipeStereoPlanner::make_screen_vertices()</code></td><td>Gives an adapter the moved copy of a draw's vertices.</td></tr>
 <tr><td><code>EyeShiftPlanner</code></td><td>Works out the shift (an <code>EyeShift</code>) that edited vertex shaders give the scene for an eye.</td></tr>
@@ -418,14 +424,17 @@
 <p><em>Library</em> (the target is <code>VRPlayerBackend</code>, since <code>VRPlayer</code> is the program). What the VR player is made of, besides the headset and the window: the part of the player which does not draw. The namespace is <code>VRPlayer</code>, the same as the program's. See <a href="vr-player.html">VR player</a>.</p>
 <table>
 <tr><th>Part</th><th>What it is for</th><th>Classes</th></tr>
-<tr><td>AppCatalog</td><td>The list of applications that can be launched, read from the catalog file, which is strict: an unknown field is refused and an error says where it is.</td><td><code>CatalogLoader</code></td></tr>
+<tr><td>AppCatalog</td><td>The list of applications that can be launched, read from the catalog file, which is strict: an unknown field is refused and an error says where it is. Also makes the size of an eye fit the shape that an entry asks for (<code>eye_aspect</code>).</td><td><code>CatalogLoader</code>, <code>EyeSizeFitter</code></td></tr>
 <tr><td>AppInstaller</td><td>Puts an application where it is played: downloads the zip file over https, checks it against the hash of the catalog and unpacks it (with what <code>Utils::Files</code> has for the three), on a thread of its own, and reports the progress.</td><td><code>AppInstaller</code></td></tr>
+<tr><td>AppThumbnails</td><td>Downloads the pictures of the applications on the cards, once, and keeps them.</td><td><code>ThumbnailFetcher</code></td></tr>
 </table>
 <table>
 <tr><th>What an entry of the catalog has</th><th>Fields</th></tr>
 <tr><td>What to start, and where</td><td>the executable, <code>arguments</code>, the working directory</td></tr>
 <tr><td>How to convert it</td><td>the recipe; the name and the description come from the recipe if the catalog does not give them (<code>title</code>)</td></tr>
 <tr><td>The dialog that the application shows first</td><td><code>launch_button</code>, the button that the launcher presses; <code>untick_checkboxes</code>, the checkboxes it unticks first</td></tr>
+<tr><td>How it is shown</td><td><code>thumbnail</code>, the address of the picture on its card; <code>eye_aspect</code>, the shape of the image of an eye, for a program that has to fill it</td></tr>
+<tr><td>A program that hangs at its end</td><td><code>terminate_when_stalled</code>, when the launcher ends it</td></tr>
 <tr><td>What to warn of</td><td><code>has_intense_motion</code>, a camera that can cause nausea in a headset</td></tr>
 <tr><td>If it is not there</td><td><code>download</code>, where to get it from; <code>unavailable_reason</code>, why it cannot be launched</td></tr>
 </table>
@@ -448,16 +457,18 @@
   <rect class="box3" x="330" y="10" width="240" height="50" rx="6"/><text x="450" y="32" text-anchor="middle">LiveStereoConverter</text><text class="small" x="450" y="48" text-anchor="middle">orders the work of each call</text>
   <rect class="box" x="10" y="10" width="250" height="50" rx="6"/><text x="135" y="32" text-anchor="middle">LiveCallAnalyzer</text><text class="small" x="135" y="48" text-anchor="middle">gives the analysis the calls as a dump would</text>
   <rect class="box4" x="640" y="10" width="250" height="50" rx="6"/><text x="765" y="32" text-anchor="middle">PacedFramePublisher, SessionLog</text><text class="small" x="765" y="48" text-anchor="middle">pass frames on, log the session</text>
-  <rect class="box4" x="10" y="100" width="280" height="176" rx="8"/><text class="title" x="150" y="122" text-anchor="middle">D3D8/</text>
-  <text class="small" x="24" y="146">D3D8EyeRenderer: second eye, draws of</text><text class="small" x="24" y="162">vertices in pixels for both eyes</text><text class="small" x="24" y="182">D3D8ResolutionScaler</text><text class="small" x="24" y="200">D3D8WindowedMode: forces windowed mode</text><text class="small" x="24" y="220">D3D8HostMemoryExporter: frame and right</text><text class="small" x="24" y="236">eye copied on two JobThreads</text>
-  <rect class="box4" x="310" y="100" width="280" height="176" rx="8"/><text class="title" x="450" y="122" text-anchor="middle">D3D7/</text>
-  <text class="small" x="324" y="146">D3D7EyeRenderer</text><text class="small" x="324" y="166">D3D7SurfaceTwins</text><text class="small" x="324" y="186">D3D7WindowedMode</text><text class="small" x="324" y="206">D3D7HostMemoryExporter</text><text class="small" x="324" y="236">the right eye on twin surfaces;</text><text class="small" x="324" y="252">no resolution scaler</text>
-  <rect class="box4" x="610" y="100" width="280" height="176" rx="8"/><text class="title" x="750" y="122" text-anchor="middle">OpenGL/</text>
-  <text class="small" x="624" y="146">GLEyeRenderer, GLEyeTargets: both eyes</text><text class="small" x="624" y="162">rendered into targets of its own</text><text class="small" x="624" y="182">GLFrameReader: reads the frame</text><text class="small" x="624" y="202">GLResolutionScaler: scales resolution</text><text class="small" x="624" y="222">GLFrameExporter: frame to channel</text><text class="small" x="624" y="242">GLDriverFunctions, GLExtensionFunctions</text><text class="small" x="624" y="258">the functions of the driver</text>
+  <rect class="box4" x="10" y="100" width="208" height="176" rx="8"/><text class="title" x="114" y="122" text-anchor="middle">D3D7/</text>
+  <text class="small" x="22" y="146">D3D7EyeRenderer</text><text class="small" x="22" y="166">D3D7SurfaceTwins</text><text class="small" x="22" y="186">D3D7WindowedMode</text><text class="small" x="22" y="206">D3D7HostMemoryExporter</text><text class="small" x="22" y="236">the right eye is drawn on</text><text class="small" x="22" y="252">twins of the surfaces</text>
+  <rect class="box4" x="234" y="100" width="208" height="176" rx="8"/><text class="title" x="338" y="122" text-anchor="middle">D3D8/</text>
+  <text class="small" x="246" y="146">D3D8EyeRenderer</text><text class="small" x="246" y="166">D3D8ResolutionScaler</text><text class="small" x="246" y="186">D3D8WindowedMode</text><text class="small" x="246" y="206">D3D8HostMemoryExporter</text><text class="small" x="246" y="236">each draw is made again with</text><text class="small" x="246" y="252">the matrices of the other eye</text>
+  <rect class="box4" x="458" y="100" width="208" height="176" rx="8"/><text class="title" x="562" y="122" text-anchor="middle">D3D9/</text>
+  <text class="small" x="470" y="146">D3D9EyeRenderer</text><text class="small" x="470" y="162">D3D9SideBySideTarget</text><text class="small" x="470" y="178">D3D9SceneDepthReader</text><text class="small" x="470" y="194">D3D9ShaderDrawAnalyzer</text><text class="small" x="470" y="210">D3D9HostMemoryExporter</text><text class="small" x="470" y="236">edited shaders draw both eyes</text><text class="small" x="470" y="252">side by side in one surface</text>
+  <rect class="box4" x="682" y="100" width="208" height="176" rx="8"/><text class="title" x="786" y="122" text-anchor="middle">OpenGL/</text>
+  <text class="small" x="694" y="146">GLEyeRenderer, GLEyeTargets</text><text class="small" x="694" y="162">GLResolutionScaler</text><text class="small" x="694" y="178">GLFrameReader</text><text class="small" x="694" y="194">GLFrameExporter</text><text class="small" x="694" y="210">GLSharedImageWriter</text><text class="small" x="694" y="236">each eye has a framebuffer</text><text class="small" x="694" y="252">of the converter's own</text>
   <rect class="box2" x="10" y="298" width="880" height="90" rx="8"/><text class="title" x="450" y="320" text-anchor="middle">Helpers the adapters share</text><text class="small" x="450" y="342" text-anchor="middle">RenderScalePlanner, ResolutionHazardGate (decide the scale) · EyeImageLimits · PixelRowWriter</text><text class="small" x="450" y="358" text-anchor="middle">InvisibleWindowManager (hides the application's windows) · OwnCallScope (keeps the converter's own calls apart)</text><text class="small" x="450" y="374" text-anchor="middle">HostMemoryExporterBase (what the exporters share) · EnvironmentVariableReader · ScopedTickAdder</text>
-  <path class="arrow" d="M330 35H262"/><path class="arrow" d="M400 60L200 98"/><path class="arrow" d="M450 60V98"/><path class="arrow" d="M500 60L700 98"/><path class="arrow" d="M570 35H638"/><path class="arrow" d="M450 276V296"/>
+  <path class="arrow" d="M330 35H262"/><path class="arrow" d="M370 60L130 98"/><path class="arrow" d="M420 60L346 98"/><path class="arrow" d="M480 60L554 98"/><path class="arrow" d="M530 60L770 98"/><path class="arrow" d="M570 35H638"/><path class="arrow" d="M450 276V296"/>
 </svg>
-<figcaption><code>LiveStereoConverter</code> gives each call to the adapter of its API; the adapters use the shared helpers. The adapter of Direct3D 9 (<code>D3D9/</code>, not drawn) gets its calls past the <code>LiveCallAnalyzer</code>.</figcaption>
+<figcaption><code>LiveStereoConverter</code> gives each call to the adapter of its API; the adapters use the shared helpers. Only the main classes are drawn. The calls of Direct3D 9 do not go through the <code>LiveCallAnalyzer</code>.</figcaption>
 </figure>
 <table>
 <tr><th>Group</th><th>Class</th><th>What it does</th></tr>
@@ -481,16 +492,18 @@
 <tr><td><code>D3D7SurfaceTwins</code></td><td>Holds the right eye's copies of the surfaces that the application renders to.</td></tr>
 <tr><td><code>D3D7WindowedMode</code></td><td>Makes the application render to a window and makes it invisible.</td></tr>
 <tr><td><code>D3D7HostMemoryExporter</code></td><td>Exports the eye images into the channel's memory by locking the surfaces.</td></tr>
-<tr><td rowspan="9">OpenGL adapter (<code>OpenGL/</code>)</td><td><code>GLEyeRenderer</code></td><td>Renders the second eye while the application runs.</td></tr>
+<tr><td rowspan="11">OpenGL adapter (<code>OpenGL/</code>)</td><td><code>GLEyeRenderer</code></td><td>Renders the second eye while the application runs.</td></tr>
 <tr><td><code>GLEyeTargets</code></td><td>One framebuffer per eye, and a small one for reading the depth. The color has the channels of the window's pixel format (<code>GLColorTargetFormats</code>).</td></tr>
 <tr><td><code>GLBlockRecorder</code></td><td>The calls of one <code>glBegin</code> to <code>glEnd</code> block, made again for each eye with the driver's functions (see <a href="live-conversion.html#gl-recorded-blocks">Recorded blocks</a>).</td></tr>
 <tr><td><code>GLRunRecorder</code>, <code>GLRunCallClassifier</code></td><td>What the right eye does once for a run of the program's calls: the blocks and state calls that are kept and played together, and the rule that every other call plays the run first (see <a href="live-conversion.html#gl-right-eye-run">The right eye once for a run</a>).</td></tr>
+<tr><td><code>GLTextureTwinTable</code>, <code>GLTextureSelectionBinder</code></td><td>The textures that the right eye has in place of those with a picture in them, and the binding of the right ones for a draw.</td></tr>
+<tr><td><code>GLTextureStateStack</code>, <code>GLListTextureTracker</code>, <code>GLZeroFilledPixels</code></td><td>Follow the bound textures where no call shows them (a <code>glPopAttrib</code>, a display list), and tell a texture that is given nothing but zeros.</td></tr>
 <tr><td><code>GLFrameReader</code></td><td>Reads the eye images without making the application wait for the graphics card; a frame is handed out one frame later.</td></tr>
 <tr><td><code>GLResolutionScaler</code></td><td>Scales the resolution.</td></tr>
 <tr><td><code>GLFrameExporter</code></td><td>Passes the frame on: through shared textures, or into the channel's memory on a <code>JobThread</code>.</td></tr>
 <tr><td><code>GLSharedImageWriter</code></td><td>Has the graphics card copy the eye images into the textures that the presenter shares.</td></tr>
 <tr><td><code>GLDriverFunctions</code>, <code>GLExtensionFunctions</code></td><td>The functions that the converter calls straight from the driver, not through the hooks, and the ones that <code>opengl32.dll</code> does not export.</td></tr>
-<tr><td rowspan="13">Shared</td><td><code>PacedFramePublisher</code></td><td>Passes the frames that the application is about to present to the viewer, at the pace at which the viewer shows them.</td></tr>
+<tr><td rowspan="15">Shared</td><td><code>PacedFramePublisher</code></td><td>Passes the frames that the application is about to present to the viewer, at the pace at which the viewer shows them.</td></tr>
 <tr><td><code>SessionLog</code></td><td>The log of the session, which the programs around the application read.</td></tr>
 <tr><td><code>HostMemoryExporterBase</code></td><td>The base of the exporters that pass the images through the host memory of the channel: the transport kind, and <code>pace()</code>, the wait for the viewer and, when no viewer keeps time, the hold to the rate of the recipe's <code>frame_pacing</code>, whose ceiling holds with a viewer too.</td></tr>
 <tr><td><code>ThreadedHostMemoryExporterBase</code></td><td>The base of the exporters of Direct3D 8 and 9. Copies the images to the channel on two <code>JobThread</code>s, one for each eye, while the application goes on. The exporters have two sets of surfaces: the threads read one while the other is filled.</td></tr>
@@ -517,11 +530,13 @@
 <tr><td><code>--untick-checkbox</code></td><td>Unticks the checkbox of that text in the same dialog just before the button is pressed: the option to run full screen, which would change the screen resolution and cover the window that shows the images, or the one to wait for the vertical sync. It may be given once for each checkbox. It is of use only with <code>--click-button</code>.</td></tr>
 <tr><td><code>--log</code></td><td>The converter logs what it does. Without it, only why it stops the application is written.</td></tr>
 <tr><td><code>--wait</code></td><td>Waits until the application exits. With <code>--log</code> it then prints a summary of the run from the log.</td></tr>
+<tr><td><code>--terminate-stalled-after</code>, <code>--stalled-seconds</code></td><td>For a program that hangs at its end: ends it when the first number of seconds has passed since its first frame and no frame has come for the second. Given together, and with <code>--wait</code>.</td></tr>
 </table>
 <table>
 <tr><th>Class</th><th>What it does</th></tr>
 <tr><td><code>ButtonClicker</code></td><td>Searches the windows of the process for the button until it exits or a minute passes, unticks the checkboxes that are named, and presses the button.</td></tr>
 <tr><td><code>CheckboxOutcome</code></td><td>What became of a checkbox: already unticked, not found, still ticked after the click, or unticked. The launcher says it for each.</td></tr>
+<tr><td><code>StalledApplicationDetector</code></td><td>Tells when a program that is known to hang at its end has done so.</td></tr>
 <tr><td><code>LogSummarizer</code></td><td>The summary of a run, from the last statistics line of the converter's log: the frames converted, and what the converter could not do.</td></tr>
 </table>
 <p>Exit codes: 0 done, 1 bad arguments, 2 the application could not be started, 3 the converter stopped the application.</p>
@@ -665,35 +680,36 @@
 <h3>StereoReplayEngineDLL</h3>
 <p><em>DLL, built for 32 and 64 bits.</em> The replay engine. It is the replay engine of the interceptor with what stereo needs added. It exports <code>aiCreateReplayEngine</code> and <code>aiDestroyReplayEngine</code>.</p>
 <figure>
-<svg viewBox="0 0 900 396" role="img" aria-label="The replay engine of the interceptor and what stereo adds">
+<svg viewBox="0 0 900 450" role="img" aria-label="The replay engine of the interceptor and what stereo adds">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
-  <rect class="group" x="10" y="8" width="300" height="380" rx="10"/><text class="title" x="24" y="30">From the interceptor</text>
-  <rect class="box3" x="26" y="48" width="268" height="60" rx="6"/><text x="160" y="72" text-anchor="middle">executors</text><text class="small" x="160" y="88" text-anchor="middle">DirectDraw 7 and Direct3D 7, Direct3D 8,</text><text class="small" x="160" y="102" text-anchor="middle">OpenGL, Win32 windows</text>
+  <rect class="group" x="10" y="8" width="300" height="434" rx="10"/><text class="title" x="24" y="30">From the interceptor</text>
+  <rect class="box3" x="26" y="48" width="268" height="60" rx="6"/><text x="160" y="72" text-anchor="middle">executors</text><text class="small" x="160" y="88" text-anchor="middle">DirectDraw 7, Direct3D 7, 8 and 9,</text><text class="small" x="160" y="102" text-anchor="middle">OpenGL, Win32 windows</text>
   <rect class="box3" x="26" y="124" width="268" height="44" rx="6"/><text x="160" y="150" text-anchor="middle">remapping of objects</text>
   <rect class="box3" x="26" y="184" width="268" height="44" rx="6"/><text x="160" y="210" text-anchor="middle">locks and client arrays</text>
-  <rect class="group" x="340" y="8" width="550" height="380" rx="10"/><text class="title" x="354" y="30">Added for stereo</text>
+  <rect class="group" x="340" y="8" width="550" height="434" rx="10"/><text class="title" x="354" y="30">Added for stereo</text>
   <rect class="box4" x="356" y="44" width="518" height="56" rx="6"/><text x="615" y="66" text-anchor="middle">StereoReplayEngine: wraps the engine of the interceptor</text><text class="small" x="615" y="84" text-anchor="middle">FrameBuffer and FrameRunner hold and run a frame; OverlayChunkSource</text>
   <rect class="box" x="356" y="108" width="518" height="56" rx="6"/><text x="615" y="130" text-anchor="middle">StereoFrameExecutor: plays a frame twice</text><text class="small" x="615" y="148" text-anchor="middle">FrameRewriter and EyeMatrixBinder bind the matrix of each eye</text>
   <rect class="box" x="356" y="174" width="250" height="44" rx="6"/><text x="481" y="200" text-anchor="middle">PacedFrameExecutor: paces frames</text>
   <rect class="box" x="624" y="174" width="250" height="44" rx="6"/><text x="749" y="194" text-anchor="middle">StereoD3D7CallExecutor</text><text class="small" x="749" y="210" text-anchor="middle">a copy of some objects per eye</text>
   <rect class="box" x="356" y="228" width="250" height="44" rx="6"/><text x="481" y="248" text-anchor="middle">StereoGLCallExecutor</text><text class="small" x="481" y="264" text-anchor="middle">a copy of the textures per eye</text>
   <rect class="box2" x="624" y="228" width="250" height="44" rx="6"/><text x="749" y="248" text-anchor="middle">D3D7/: D3D7DrawRewriter</text><text class="small" x="749" y="264" text-anchor="middle">vertices of a draw for an eye</text>
-  <rect class="box2" x="356" y="282" width="518" height="58" rx="6"/><text x="615" y="302" text-anchor="middle">seeking: HurriedFrameSelector, SliceSkipper, PresentSkipper</text><text class="small" x="615" y="318" text-anchor="middle">OpenGL helpers that a skipped frame needs:</text><text class="small" x="615" y="332" text-anchor="middle">GLDisplayListTracker, GLAttributeCoverage, GLTextureParameterCache</text>
-  <rect class="box4" x="356" y="348" width="518" height="30" rx="6"/><text x="615" y="368" text-anchor="middle">NullReplayObserver: an observer that does nothing, to derive from</text>
+  <rect class="box" x="356" y="282" width="518" height="44" rx="6"/><text x="615" y="302" text-anchor="middle">StereoD3D9CallExecutor</text><text class="small" x="615" y="318" text-anchor="middle">edited shaders, the shift of each eye, a depth buffer that can be read</text>
+  <rect class="box2" x="356" y="336" width="518" height="58" rx="6"/><text x="615" y="356" text-anchor="middle">seeking: HurriedFrameSelector, SliceSkipper, PresentSkipper</text><text class="small" x="615" y="372" text-anchor="middle">OpenGL helpers that a skipped frame needs:</text><text class="small" x="615" y="386" text-anchor="middle">GLDisplayListTracker, GLAttributeCoverage, GLTextureParameterCache</text>
+  <rect class="box4" x="356" y="402" width="518" height="30" rx="6"/><text x="615" y="422" text-anchor="middle">NullReplayObserver: an observer that does nothing, to derive from</text>
   <path class="arrow" d="M294 78H354"/>
 </svg>
 <figcaption>The engine reuses the executors of the interceptor and adds the classes that play a frame once for each eye.</figcaption>
 </figure>
 <table>
 <tr><th>Job</th><th>Classes</th></tr>
-<tr><td>The engine</td><td><code>StereoReplayEngine</code> wraps the base engine: it plays the frames for the eyes of a recipe at the pace of the dumped process, and executes the Direct3D 7 and OpenGL calls for two eyes. It implements <code>IReplayEngine</code> and <code>IPlaybackController</code>.</td></tr>
+<tr><td>The engine</td><td><code>StereoReplayEngine</code> wraps the base engine: it plays the frames for the eyes of a recipe at the pace of the dumped process, and executes the Direct3D 7, Direct3D 9 and OpenGL calls for two eyes. It implements <code>IReplayEngine</code> and <code>IPlaybackController</code>.</td></tr>
 <tr><td>Hold and run a frame</td><td><code>FrameBuffer</code> keeps the calls of a frame and their data chunks, copied out of the segments they were read from; <code>VertexSpanReader</code> finds the vertex calls that are kept as <a href="replay.html#two-eyes-spans">spans</a>; <code>FrameRunner</code> executes them once or more (twice for the two eyes, or once per variant). It asks the executor of the API which calls run in which execution, and whether the frame can only be executed once (<code>ICallExecutor::needs_recorded_order()</code>)</td></tr>
 <tr><td>Play a frame twice</td><td><code>StereoFrameExecutor</code>, with <code>FrameRewriter</code> and <code>EyeMatrixBinder</code> to bind the matrix of each eye; <code>DrawStartList</code> says at which calls the draws begin, and <code>ModelviewKeeper</code> keeps the model-view matrix of OpenGL that was read from the device</td></tr>
 <tr><td>Pace the frames</td><td><code>PacedFrameExecutor</code>, with <code>FramePacer</code></td></tr>
 <tr><td>Keep a copy of some objects for each eye</td><td><code>IEyeExecutor</code> is the interface of such an executor; <code>StereoD3D7CallExecutor</code> (Direct3D 7) and <code>StereoGLCallExecutor</code> (OpenGL, for the textures) implement it</td></tr>
-<tr><td>Read the depth of what was drawn</td><td><code>IDepthReader</code> is the interface of an executor that can; <code>StereoD3D9CallExecutor</code> and <code>StereoGLCallExecutor</code> implement it</td></tr>
-<tr><td>Change the vertex shaders of Direct3D 9</td><td><code>StereoD3D9CallExecutor</code> replays <code>CreateVertexShader</code> with the code that <code>D3D9EditedShaderTable</code> makes from the <a href="recipes.html#format-shaders">shader edits</a> of the recipe (<a href="replay.html#two-eyes-shaders">Replay</a>)</td></tr>
-<tr><td>Seek</td><td><code>HurriedFrameSelector</code>, <code>SliceSkipper</code> (with a handler for each API) and <code>PresentSkipper</code>. The OpenGL helpers that a skipped frame needs (<code>GLDisplayListTracker</code>, <code>GLAttributeCoverage</code>, <code>GLTextureParameterCache</code>) are used by OpenGL calls only: an interceptor names the APIs it wants (<code>ICallInterceptor::get_api_groups()</code>), and the engine gives it those calls.</td></tr>
+<tr><td>Read the depth of what was drawn</td><td><code>IDepthReader</code> is the interface of an executor that can; <code>StereoD3D9CallExecutor</code> and <code>StereoGLCallExecutor</code> implement it. <code>ReplaySceneDepth</code> makes of it where the eyes converge, as live</td></tr>
+<tr><td>Change the vertex shaders of Direct3D 9</td><td><code>StereoD3D9CallExecutor</code> replays <code>CreateVertexShader</code> with the code that <code>D3D9EditedShaderTable</code> makes from the <a href="recipes.html#format-shaders">shader edits</a> of the recipe (<a href="replay.html#two-eyes-shaders">Replay</a>), and gives them the shift of each eye (<code>IEyeShiftExecutor</code>)</td></tr>
+<tr><td>Seek</td><td><code>HurriedFrameSelector</code>, <code>SliceSkipper</code> and <code>PresentSkipper</code>. <code>SliceSkipper</code> has an <code>ISliceCallHandler</code> for each API that it can leave calls out of (<code>ContentSliceCallHandler</code> for Direct3D 7 and 8, <code>GLSliceCallHandler</code>); the calls of Direct3D 9 are all made. The OpenGL helpers that a skipped frame needs (<code>GLDisplayListTracker</code>, <code>GLAttributeCoverage</code>, <code>GLTextureParameterCache</code>) are used by OpenGL calls only: an interceptor names the APIs it wants (<code>ICallInterceptor::get_api_groups()</code>), and the engine gives it those calls.</td></tr>
 <tr><td>Put chunks of its own over the workload's</td><td><code>OverlayChunkSource</code> holds chunks that hide the ones of the same ID in the chunk source under it, for a draw that is played with other vertices, or a shader that is made from other code</td></tr>
 <tr><td>Hand out the images</td><td><code>IFrameImageSink</code> gets the back buffer after each execution of a frame, before it is presented</td></tr>
 <tr><td>Observe</td><td><code>NullReplayObserver</code> is an observer that does nothing, for a program to derive from and override what it cares about (the player's <code>FrameRangePlayer</code>, the inspector's <code>LastFramePauser</code>)</td></tr>
@@ -702,11 +718,12 @@
 <p>The engine's public headers (<code>i_playback_controller.h</code>, <code>types.h</code> and the others) are in its folder, beside its sources.</p>
 
 <h3>StereoReplayPlayer</h3>
-<p><em>Program.</em> A control window around the replay engine: choose a workload and optionally a recipe, play, pause and seek. A 64-bit player starts the 32-bit one for a 32-bit workload.</p>
+<p><em>Program.</em> A control window around the replay engine: choose a workload and optionally a recipe, play, pause and seek. The 64-bit player starts the 32-bit one for a 32-bit workload of Direct3D 7, Direct3D 8 or OpenGL. One of Direct3D 9 it plays itself.</p>
 <table>
 <tr><th>Option</th><th>What it does</th></tr>
 <tr><td><code>file.workload</code></td><td>The workload. Without it, a window asks for one.</td></tr>
 <tr><td><code>--recipe</code>, <code>--eye</code>, <code>--eye-separation</code>, <code>--depth-strength</code></td><td>Renders the frames for the eyes of the recipe: <code>left</code>, <code>right</code> or <code>both</code> (the default), and the distance between the eyes (0.1 by default). With a depth strength instead of the distance, the eyes follow the scenes <a href="replay.html#replay-depth">as in live playback</a>.</td></tr>
+<tr><td><code>--view</code></td><td>How the preview shows the two eyes at first: side by side, an anaglyph, a blend or the difference (see <a href="replay.html">Replay</a>).</td></tr>
 <tr><td><code>--frames A-B</code></td><td>Runs unpaced up to frame A, plays A to B at the recorded pace, and pauses after B.</td></tr>
 <tr><td><code>--deps</code></td><td>The dependencies of the workload, for a quicker seek. By default, the <code>.deps</code> file next to the workload if there is one.</td></tr>
 <tr><td><code>--console</code></td><td>Commands are typed instead of the window.</td></tr>
@@ -728,6 +745,7 @@
 <tr><td>the check (no mode option)</td><td><code>replay_runner</code>, <code>comparison</code>, <code>FrameHashSink</code></td><td>Replays frames A to B in the ways (<code>again</code>, <code>twice</code>, <code>restore</code>, <code>recipe</code>; one <code>ReplayWay</code> each) and compares the hash of the back buffer after each execution with the first replay. <code>--dump-dir</code> writes the first frame that differs.</td></tr>
 <tr><td><code>--same-frames-as</code></td><td><code>comparison</code></td><td>Compares the frames of a workload with those of another, such as a slice of it (exit code 3 if they differ).</td></tr>
 <tr><td><code>--screenshot FRAMES</code>, <code>--contact-sheet K</code></td><td><code>screenshot_mode</code>, <code>ContactSheetFramePicker</code></td><td>Writes the image of each frame as a PNG (one replay for all of them), or a sheet of K frames spread evenly from A to B.</td></tr>
+<tr><td><code>--index</code></td><td><code>index_mode</code></td><td>Makes the index of the workload that a seek uses (<a href="#analysis-index">APIDumpIndex</a>).</td></tr>
 <tr><td><code>--profile</code></td><td><code>profile_mode</code>, <code>ReplayProfiler</code></td><td>Says where the time of a replay goes: the time of the calls, summed by function and by frame.</td></tr>
 <tr><td><code>--redundant-state</code></td><td><code>redundant_state_counter_mode</code>, <code>RedundantStateCounter</code></td><td>Counts what the OpenGL calls of the frames that a seek leaves out do to the state: how many give it the value it has, and how many are overwritten before anything reads them.</td></tr>
 <tr><td><code>--overlay-report</code></td><td><code>overlay_report_mode</code>, <code>OverlayReport</code>, <code>OverlayReportPage</code>, <code>FrameRepeatability</code></td><td>Makes the overlay report: replays the frame of each candidate with the draw and without it, and writes the images and a page to look at them. <code>FrameRepeatability</code> says whether a frame can be played again from the state it leaves. <code>--jobs</code> shares the work between processes.</td></tr>
@@ -747,10 +765,12 @@
 <table>
 <tr><th>Class</th><th>What it does</th></tr>
 <tr><td><code>VrPlayerWindow</code></td><td>The window: the applications, the device to play them on, the resolution per eye, and the button that starts the application. The depth strength and the overlay setting are passed on while it plays. A <code>Utils::UI::ImGuiPlayerWindowBase</code>.</td></tr>
+<tr><td><code>ThumbnailTextures</code></td><td>The pictures of the cards as textures that the window can draw.</td></tr>
 <tr><td><code>AppSession</code></td><td>One application played in VR: starts the presenter and the launcher of the architecture of the application, and watches both. Everything belongs to one job, so ending the session ends all of it.</td></tr>
 </table>
 
 <h2 id="support">Tests and third-party code</h2>
+<p>What is left is not ours, or not for the user: one program that checks all of the above, and the code of other people that it stands on.</p>
 
 <h3>DemoVRPlayerTests</h3>
 <p><em>Program.</em> The tests, with googletest, of every library and program above.</p>

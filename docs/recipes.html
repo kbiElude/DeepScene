@@ -25,7 +25,7 @@
 </nav></header>
 <main>
 <h1>Recipes</h1>
-<p class="lead">A recipe is the one file that says how to turn one program into stereo: which draws are the scene, which are flat, and the numbers that go with them. Everything that needs to know about a program reads its recipe; nothing at play time reads the capture.</p>
+<p class="lead">The converter knows how to move a camera. It does not know that the green rectangle is a title, or that this tunnel is best looked at from close by. Somebody who has studied the program knows, and the recipe is where they write it down: one file for each program, and the only thing that is needed at play time. This page follows a recipe from the first decision to the finished file, and then explains every field.</p>
 <ol class="toc">
   <li><a href="#what">What a recipe holds</a></li>
   <li><a href="#baking">Baking: from what is known offline to what is known live</a></li>
@@ -35,10 +35,12 @@
       <li><a href="#format-small">A small recipe</a></li>
       <li><a href="#format-top">The top of the file</a></li>
       <li><a href="#format-draws">Naming draws</a></li>
+      <li><a href="#format-fixed-depth">Draws at a fixed depth</a></li>
       <li><a href="#format-comfort">Comfort</a></li>
       <li><a href="#format-pixels">Vertices already in pixels</a></li>
       <li><a href="#format-opengl">The camera of an OpenGL program</a></li>
       <li><a href="#format-shaders">Positions computed in shaders</a></li>
+      <li><a href="#format-resolution">Enlarging the picture</a></li>
       <li><a href="#format-rules">Rules for matrices</a></li>
       <li><a href="#format-baked">The baked section</a></li>
     </ul>
@@ -46,16 +48,17 @@
 </ol>
 
 <h2 id="what">What a recipe holds</h2>
-<p>A recipe is JSON, in two kinds of parts. A person (often with an LLM reading the analysis) writes the <em>decisions</em>; <code>RecipeBake</code> adds the <em>measurements</em> in a section called <code>baked</code> and leaves the rest as it is (the file is written again in the formatting of the tool).</p>
+<p>Two very different kinds of knowledge go into a recipe. “This is a menu” is a judgement, and takes a person. “The middle of this scene is 12.4 units away” is a measurement, and no person should have to type it. So the file, which is JSON, has two kinds of parts. A person (often with an LLM reading the analysis) writes the <em>decisions</em>; <code>RecipeBake</code> adds the <em>measurements</em> in a section called <code>baked</code> and leaves the rest as it is (the file is written again in the formatting of the tool).</p>
 <figure>
 <svg viewBox="0 0 900 384" role="img" aria-label="The parts of a recipe: written by hand and baked">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
   <rect class="group" x="10" y="10" width="430" height="364" rx="10"/><text class="title" x="24" y="32">Written by a person</text>
   <rect class="box" x="30" y="48" width="390" height="46" rx="6"/><text x="225" y="68" text-anchor="middle"><tspan font-weight="bold">unaffected / affected / skipped / pushed</tspan></text><text class="small" x="225" y="84" text-anchor="middle">which draws are flat, scene, not played, or pushed</text>
-  <rect class="box" x="30" y="102" width="390" height="46" rx="6"/><text x="225" y="122" text-anchor="middle"><tspan font-weight="bold">rules</tspan></text><text class="small" x="225" y="138" text-anchor="middle">which matrix to change for each eye (eye_offset, eye_convergence)</text>
+  <rect class="box" x="30" y="102" width="390" height="46" rx="6"/><text x="225" y="122" text-anchor="middle"><tspan font-weight="bold">rules</tspan></text><text class="small" x="225" y="138" text-anchor="middle">which matrix to change for each eye (Direct3D 7 and 8)</text>
   <rect class="box" x="30" y="156" width="390" height="46" rx="6"/><text x="225" y="176" text-anchor="middle"><tspan font-weight="bold">comfort</tspan></text><text class="small" x="225" y="192" text-anchor="middle">how much parallax is acceptable; how far to push the interface</text>
   <rect class="box" x="30" y="210" width="390" height="46" rx="6"/><text x="225" y="230" text-anchor="middle"><tspan font-weight="bold">screen_parallax, view_anchor_shift</tspan></text><text class="small" x="225" y="246" text-anchor="middle">convergence for vertices in pixels, and for an OpenGL camera</text>
-  <rect class="box" x="30" y="264" width="390" height="46" rx="6"/><text x="225" y="284" text-anchor="middle"><tspan font-weight="bold">known_shape_keys, on_unknown_frame</tspan></text><text class="small" x="225" y="300" text-anchor="middle">what the recipe was made for, and what to do with any other frame</text>
+  <rect class="box" x="30" y="264" width="390" height="46" rx="6"/><text x="225" y="284" text-anchor="middle"><tspan font-weight="bold">shader_edits, resolution</tspan></text><text class="small" x="225" y="300" text-anchor="middle">how to change the vertex shaders, and which sizes may grow (Direct3D 9)</text>
+  <rect class="box" x="30" y="318" width="390" height="46" rx="6"/><text x="225" y="338" text-anchor="middle"><tspan font-weight="bold">known_shape_keys, on_unknown_frame</tspan></text><text class="small" x="225" y="354" text-anchor="middle">what the recipe was made for, and what to do with any other frame</text>
   <rect class="group" x="460" y="10" width="430" height="364" rx="10"/><text class="title" x="474" y="32">Baked by RecipeBake from the analysis</text>
   <rect class="box3" x="480" y="48" width="390" height="46" rx="6"/><text x="675" y="68" text-anchor="middle"><tspan font-weight="bold">draw_rules, known_signatures</tspan></text><text class="small" x="675" y="84" text-anchor="middle">the decisions above, by draw signature, which a live converter can match</text>
   <rect class="box3" x="480" y="102" width="390" height="46" rx="6"/><text x="675" y="122" text-anchor="middle"><tspan font-weight="bold">scene_convergence, convergence</tspan></text><text class="small" x="675" y="138" text-anchor="middle">where the eyes converge, per kind of frame and signature</text>
@@ -67,10 +70,11 @@
 </svg>
 <figcaption>The left side is the judgement, the right side is arithmetic over the analysis. Bake again whenever the capture changes; do not edit the baked part.</figcaption>
 </figure>
-<p>The numbers in the right-hand column are what <a href="stereo.html">Stereo</a> explains: the convergence distance, the ceiling of the separation, and the pushing of the interface. Two version numbers guard the file: <code>key_scheme_version</code> must equal that of the build that reads it (or the keys would not match anything), and the baked <code>signature_scheme_version</code> the same for signatures. The loader refuses a recipe of another scheme instead of guessing.</p>
+<p>The baked numbers are what <a href="stereo.html">Stereo</a> explains: the convergence distance, the ceiling of the separation, and the pushing of the interface. Two version numbers guard the file: <code>key_scheme_version</code> must equal that of the build that reads it (or the keys would not match anything), and the baked <code>signature_scheme_version</code> the same for signatures. The loader refuses a recipe of another scheme instead of guessing.</p>
 
 <h2 id="baking">Baking: from what is known offline to what is known live</h2>
-<p>An offline replay knows more than a converter inside a running program. The replay knows the pass a draw belongs to; the converter, when the draw is issued, does not, since the pass is still open. A converter can only match a draw by its <a href="analysis.html#keys">signature</a> and the view matrix. The baker bridges the two.</p>
+<p>Why is there a tool between writing a recipe and using it? Because the two places that use it do not see the same things. An offline replay knows more than a converter inside a running program. The replay knows the pass a draw belongs to; the converter, when the draw is issued, does not, since the pass is still open. A converter can only match a draw by its <a href="analysis.html#keys">signature</a> and the view matrix. The baker bridges the two.</p>
+<p>Direct3D 9 is the exception. There the shaders of a draw say what to do with it, and the depth is measured while the program runs, so nothing has to be looked up. Its recipe is baked all the same: the converter refuses one that is not.</p>
 <figure>
 <svg viewBox="0 0 900 190" role="img" aria-label="What a replay knows and what a live converter knows">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -80,7 +84,7 @@
   <path class="arrow" d="M270 85H323"/><path class="arrow" d="M575 85H628"/>
   <text class="small" x="450" y="170" text-anchor="middle">when a signature is both scene and interface under the same view matrix, nothing known live can tell them apart: the bake fails (exit 3) and says which</text>
 </svg>
-<figcaption>Rules by pass or by frame shape work only offline. A recipe that has one, or that is not baked, is refused by the converter at once, with a message, rather than drawing wrong images. The lists <code>pass_keys</code> and <code>pass_draws</code> of the draw sections are left out live, with a warning.</figcaption>
+<figcaption>Rules by pass or by frame shape work only offline. A recipe that has one, or that is not baked, is refused by the converter at once, with a message, rather than drawing wrong images. The lists <code>pass_keys</code> and <code>pass_draws</code> of the draw sections are fine: the bake turns them into <code>draw_rules</code>.</figcaption>
 </figure>
 <p><code>RecipeBake</code> has five modes. Only the first writes anything.</p>
 <table>
@@ -124,17 +128,18 @@
 </ul>
 
 <h2 id="making">How one is made</h2>
-<p>The steps are captured in <a href="adding-an-app.html">Adding an app</a>: capture, extract, investigate the analysis (an LLM reading the query tool's JSON is good at this), draft the rules, bake, check offline with the <a href="replay.html">replay tools</a>, try live. The recipes that ship are in <code>apps/recipes</code>, one per supported program; between them they cover these kinds:</p>
+<p>Nobody starts from an empty file. The recipes that ship are good models, and the closest one to begin with is that of a program that sets its camera in the same way. <a href="adding-an-app.html">Adding an app</a> walks through the steps: capture, extract, investigate the analysis (an LLM reading the query tool's JSON is good at this), draft the rules, bake, check offline with the <a href="replay.html">replay tools</a>, try live. The recipes are in <code>apps/recipes</code>, one per supported program, and between them they cover these kinds:</p>
 <table>
 <tr><th>Kind of program</th><th>What its recipe uses</th></tr>
 <tr><td>Direct3D 8, matrices</td><td><code>eye_offset</code> and <code>eye_convergence</code> rules on <code>SetTransform</code>, <code>comfort</code>, an <code>unaffected</code> list.</td></tr>
 <tr><td>Direct3D 7, vertices in pixels</td><td>no rules; <code>comfort</code>, <code>screen_parallax</code> for its pre-transformed vertices.</td></tr>
-<tr><td>OpenGL</td><td>no rules; <code>view_anchor_shift</code>, <code>cache_pixel_reads</code>, <code>record_immediate_mode_blocks</code>, <code>render_left_then_right_eye</code>, <code>pushed</code> (with <code>part_cover_keys</code>), <code>unaffected</code>, <code>comfort</code> with <code>measure_depth</code>, <code>balance_convergence</code>, <code>ease_by_time</code>, <code>camera_attached_depth</code>, <code>eye_space_cover_keys</code>, <code>part_parallax</code> and <code>scene_overrides</code>.</td></tr>
+<tr><td>Direct3D 9, positions computed in vertex shaders</td><td>no rules; <code>shader_edits</code> with a <code>position_matrix</code> for each shader that has one, <code>live_analysis</code>, <code>resolution</code>, and <code>comfort</code> with <code>measure_depth</code>, <code>detect_cuts_by_depth</code> and <code>ease_by_time</code>.</td></tr>
+<tr><td>OpenGL</td><td>no rules; <code>view_anchor_shift</code>, <code>fixed_depth_draws</code>, <code>cache_pixel_reads</code>, <code>record_immediate_mode_blocks</code>, <code>render_left_then_right_eye</code>, <code>pushed</code> (with <code>part_cover_keys</code>), <code>unaffected</code>, <code>comfort</code> with <code>measure_depth</code>, <code>balance_convergence</code>, <code>ease_by_time</code>, <code>camera_attached_depth</code>, <code>eye_space_cover_keys</code>, <code>part_parallax</code> and <code>scene_overrides</code>.</td></tr>
 </table>
 
 <h2 id="format">The format</h2>
-<p><code>RecipeLoader</code> checks everything that needs no program: names, numbers and keys are valid (keys are the strings <code>APIDumpAnalysisQuery</code> prints), and no unknown field is left. The keys and the <code>baked</code> section do not depend on the API. The <code>rules</code> section does: a rule names the call it applies to (and the state of that call) in the terms of its API.</p>
-<p>Three fields cannot be left out: <code>recipe_version</code> (0), <code>key_scheme_version</code> and <code>rules</code>. A section that a recipe does not need is left out; the sections below say what that means.</p>
+<p>From here on this page is for looking things up, though the first section is worth reading in order: it shows how little a recipe needs. A mistake in a recipe should be found when it is loaded, and not in a headset, so <code>RecipeLoader</code> is strict. It checks everything that needs no program: names, numbers and keys are valid (keys are the strings <code>APIDumpAnalysisQuery</code> prints), and no unknown field is left. The keys and the <code>baked</code> section do not depend on the API. The <code>rules</code> section does: a rule names the call it applies to (and the state of that call) in the terms of its API.</p>
+<p>Three fields cannot be left out: <code>recipe_version</code> (0), <code>key_scheme_version</code> and <code>rules</code>. A section that a recipe does not need is left out; the sections below say what that means. In the examples, <code>0x...</code> and <code>...</code> stand for values that are left out here, so those examples do not load as they are.</p>
 
 <h3 id="format-small">A small recipe</h3>
 <p>This is the whole hand-written part of a recipe for a Direct3D 7 program whose vertices are in pixels (the baked section is added after it):</p>
@@ -155,7 +160,7 @@
   },
   "rules": []
 }</code></pre>
-<p>A recipe for a Direct3D 8 program has <code>rules</code> that change matrices instead, and an <code>unaffected</code> list of the passes that are the interface. A recipe for OpenGL has <code>"rules": []</code>, which must still be there, and gets its eyes from <code>view_anchor_shift</code>. The sections follow, in the order a recipe is usually written.</p>
+<p>A recipe for a Direct3D 8 program has <code>rules</code> that change matrices instead, and an <code>unaffected</code> list of the passes that are the interface. A recipe for OpenGL has <code>"rules": []</code>, which must still be there, and usually gets its eyes from <code>view_anchor_shift</code>. One for Direct3D 9 also has <code>"rules": []</code>, and gets them from <code>shader_edits</code>. The sections follow, in the order a recipe is usually written.</p>
 
 <h3 id="format-top">The top of the file</h3>
 <table>
@@ -164,7 +169,7 @@
 <tr><td><code>key_scheme_version</code></td><td>Must equal that of the build that reads the file, or the keys would not match. Required.</td></tr>
 <tr><td><code>target</code></td><td>Optional. <code>name</code> and <code>description</code>, text for people. The VR player shows the description under the title of the program, and nothing if there is none.</td></tr>
 <tr><td><code>known_shape_keys</code></td><td>Optional. The frame shapes the recipe was made for. Left out: no frame is unknown. An empty list is refused.</td></tr>
-<tr><td><code>on_carried_texture</code></td><td>What a replay does with a frame that uses what an earlier frame left in a texture (a depth buffer is one, too) and writes to it, when there is no copy for each eye: <code>fail</code> (default: stops, and names the texture) or <code>mono</code> (plays the frame once and shows the image to both eyes). <code>mono</code> is for programs that do so only where nothing is lost, such as a loading screen; <code>RecipeBake --check</code> says how many frames it is about. The bake then writes no <code>per_eye_textures</code>.</td></tr>
+<tr><td><code>on_carried_texture</code></td><td>What a replay does with a frame that uses what an earlier frame left in a texture (a depth buffer is one, too) and writes to it, when there is no copy for each eye: <code>fail</code> (default: stops, and names the texture) or <code>mono</code> (plays the frame once and shows the image to both eyes). <code>mono</code> is for programs that do so only where nothing is lost, such as a loading screen; <code>RecipeBake --check</code> says how many frames it is about. The bake then writes no <code>per_eye_textures</code>, and a recipe that still has some is refused until it is baked again.</td></tr>
 <tr><td><code>on_unknown_frame</code></td><td>What to do with a frame that is not in <code>known_shape_keys</code>: <code>mono</code> (default: played as it is, for both eyes), <code>skip</code> (not played) or <code>fail</code> (stops, and says the shape).</td></tr>
 <tr><td><code>cache_pixel_reads</code></td><td>Optional, off by default. OpenGL: the reads of one pixel that the program makes in a row (a grid of them, a thousand in a frame, each a wait for the graphics card) are given from a picture of the left eye that is read once.</td></tr>
 <tr><td><code>record_immediate_mode_blocks</code></td><td>Optional, off by default. OpenGL: the blocks that the program gives between <code>glBegin</code> and <code>glEnd</code> are recorded by the converter and made again for each eye, in place of being compiled into a display list that the driver calls. It pays for a program that gives thousands of blocks a frame; a program that is fast enough has no need for it. Not with <code>cache_pixel_reads</code>. A person can decide it for a run with <code>APISTEREO_RECORD_IMMEDIATE_MODE_BLOCKS</code> (see <a href="live-conversion.html#gl-recorded-blocks">Recorded blocks</a>).</td></tr>
@@ -176,13 +181,13 @@
 <tr><td><code>comfort</code></td><td>Optional. <a href="#format-comfort">Comfort</a>.</td></tr>
 <tr><td><code>screen_parallax</code>, <code>view_anchor_shift</code></td><td>Optional. The eyes of a program without matrices: <a href="#format-pixels">vertices in pixels</a> and <a href="#format-opengl">the camera of an OpenGL program</a>.</td></tr>
 <tr><td><code>shader_edits</code></td><td>Optional. Direct3D 9: how the vertex shaders are changed (<a href="#format-shaders">Positions computed in shaders</a>).</td></tr>
-<tr><td><code>live_analysis</code></td><td>Optional. Direct3D 9: how the live converter finds out what the draws are. <code>calls</code> (the default): all calls are analyzed, which the converter does not do for Direct3D 9, so it ends the program. <code>shaders</code>: only the shaders of a draw say what it is, which is fast; it needs <code>shader_edits</code> and <code>measure_depth</code>. A recipe that also has rules, names draws, has settings for single scenes or sets <code>camera_attached_depth</code> is refused.</td></tr>
+<tr><td><code>live_analysis</code></td><td>Optional. Direct3D 9: how the live converter finds out what the draws are. <code>calls</code> (the default): all calls are analyzed, which the converter does not do for Direct3D 9, so it ends the program. <code>shaders</code>: only the shaders of a draw say what it is, which is fast; it needs <code>shader_edits</code> and <code>measure_depth</code>. Nothing that needs a single draw or scene to be recognized can be combined with it: rules, named draws, <code>fixed_depth_draws</code>, <code>screen_parallax</code>, <code>view_anchor_shift</code>, <code>scene_overrides</code> and <code>camera_attached_depth</code>. The converter checks this when the program makes its device and ends the program with the reason; <code>RecipeBake</code> does not.</td></tr>
 <tr><td><code>resolution</code></td><td>Optional. Direct3D 9: which parts of the picture and which textures get larger when the picture is enlarged (<a href="#format-resolution">Enlarging the picture</a>).</td></tr>
 <tr><td><code>baked</code></td><td>Written by <code>RecipeBake</code> (<a href="#format-baked">below</a>).</td></tr>
 </table>
 
 <h3 id="format-draws">Naming draws</h3>
-<p>Four sections name draws: <code>unaffected</code>, <code>affected</code>, <code>skipped</code> and <code>pushed</code>. They share a vocabulary of keys (the strings the analysis tools print), and a draw can be in more than one section: a draw can be both affected and pushed.</p>
+<p>This is the heart of most recipes: saying which draws are not the scene. Four sections name draws: <code>unaffected</code>, <code>affected</code>, <code>skipped</code> and <code>pushed</code>. They share a vocabulary of keys (the strings the analysis tools print), and a draw can be in more than one section: a draw can be both affected and pushed.</p>
 <table>
 <tr><th>Section</th><th>What it says about the draws it names</th></tr>
 <tr><td><code>unaffected</code></td><td>The rules leave them alone: a 2D overlay. All other draws are affected.</td></tr>
@@ -195,11 +200,11 @@
 <tr><th>List</th><th>Names</th><th>In</th></tr>
 <tr><td><code>pass_keys</code></td><td>Every draw of these passes.</td><td>all four</td></tr>
 <tr><td><code>draw_keys</code></td><td>These draws, wherever they are.</td><td>all four</td></tr>
-<tr><td><code>pass_draws</code></td><td>This draw in this pass only: <code>{ "pass_key": "0x...", "draw_key": "0x..." }</code>. A draw structure is often in several passes (a scene, and the pass that draws over it), and a converter that plays the application as it runs does not know the passes, so it cannot tell this from the draw.</td><td>all four</td></tr>
+<tr><td><code>pass_draws</code></td><td>This draw in this pass only: <code>{ "pass_key": "0x...", "draw_key": "0x..." }</code>. A draw structure is often in several passes: a scene, and the pass that draws over it.</td><td>all four</td></tr>
 <tr><td><code>cover_keys</code></td><td>Draws of this key and size (structure and vertex count): the parts of an object that are drawn alike, of which only some are to be moved. They are drawn once for both eyes and pushed by the whole of <code>comfort.overlay_parallax</code>. In OpenGL the replay keeps the rules for such a draw whose camera it shares with a draw that the rules affect (<a href="replay.html#two-eyes-decision">Replay</a>); the converter does not.</td><td>pushed</td></tr>
 <tr><td><code>part_cover_keys</code></td><td>Like <code>cover_keys</code>, for the parts of an object that protrude from it (the eyes of a robot): pushed by <code>comfort.part_parallax</code>, moved by the depth of their origin (as the eyes would move it), and held to the nearest and the farthest parallax of the scene.</td><td>pushed</td></tr>
 </table>
-<p><code>pass_keys</code> and <code>pass_draws</code> are for the replay, which knows the pass of a draw. A converter that plays the application as it runs does not, and leaves them out: it writes a warning to its log for each such list.</p>
+<p>A converter inside a program does not know the pass of a draw, but <code>pass_keys</code> and <code>pass_draws</code> work there too: the bake translates them into <code>draw_rules</code>, which it can follow. If a translation is not possible, the bake fails and says why.</p>
 <p>A section has at least one list. An empty list is refused, and so is a key that <code>affected</code> and <code>unaffected</code> both have at one level. <code>cover_keys</code> and <code>part_cover_keys</code> are only for <code>pushed</code>.</p>
 <h4>Which name wins</h4>
 <p>When a draw is named in <code>unaffected</code> and in <code>affected</code> at different levels, the most specific name wins.</p>
@@ -239,7 +244,7 @@
 </ul>
 
 <h3 id="format-comfort">Comfort</h3>
-<p>The <code>comfort</code> section says how much the eyes can be asked to do. Without it, no scene has a limit. All parallax numbers are parts of the width of the picture. <a href="stereo.html#convergence">Stereo</a> explains how they are used.</p>
+<p>Two people can agree on every draw and still disagree on how deep a scene should feel. The <code>comfort</code> section says how much the eyes can be asked to do. Without it, no scene has a limit. All parallax numbers are parts of the width of the picture. <a href="stereo.html#convergence">Stereo</a> explains how they are used.</p>
 <figure>
 <svg viewBox="0 0 900 200" role="img" aria-label="The comfort limits bound the parallax of the nearest and the farthest surface of a scene">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -264,7 +269,7 @@
 <tr><td><code>detect_cuts_by_depth</code></td><td>The measured depth says what is a cut: the middle distance of the scene is more than twice or less than half of the one of the frame before, and the nearest or the farthest depth changes with it. The eyes take the new scene at once then. Within a scene they ease, and a limit that falls is followed five times as fast as one that rises, so an object that flies past the camera lowers the depth soon and does not make it flicker. Needs <code>measure_depth</code>, and is used in place of <code>snap_at_cuts</code>: a recipe with both is refused. Default false.</td></tr>
 <tr><td><code>limits_follow_strength</code></td><td>How much of a strength above 1 (More) also raises the limit of each scene, from 0 to 1. 0: the limit is a ceiling that no strength passes, so a scene held by it gets no more depth (default). 1: the limit grows in proportion to the strength. A strength below 1 lowers the limit whatever this is.</td></tr>
 <tr><td><code>snap_at_cuts</code></td><td>A scene whose distance or limit is more than twice or less than half of the one of the frame before is a cut: the eyes take it at once, and do not ease across it. Default false: they ease across every change.</td></tr>
-<tr><td><code>scene_overrides</code></td><td>What is said of single scenes (cuts), by the shape key of their frames: <code>{ "shape": "0x...", "max_separation": 4.0 }</code> with any of <code>convergence_distance</code>, <code>max_far_parallax</code>, <code>max_near_parallax</code> and <code>max_separation</code>. Each number is above 0, and a shape is named once. The parallax limits win over those of the recipe, <code>max_separation</code> over both limits, and the distance over the balance.</td></tr>
+<tr><td><code>scene_overrides</code></td><td>What is said of single scenes (cuts), by the shape key of their frames: <code>{ "shape": "0x...", "max_separation": 4.0 }</code> with any of <code>convergence_distance</code>, <code>max_far_parallax</code>, <code>max_near_parallax</code> and <code>max_separation</code>. Each number is above 0 (and the two parallax limits at most 1), and a shape is named once. The parallax limits win over those of the recipe, <code>max_separation</code> over both limits, and the distance over the balance.</td></tr>
 <tr><td><code>measure_depth</code></td><td>OpenGL and Direct3D 9, live and in the replay. The depth buffer is read before each pass is cleared, and the nearest and farthest surfaces of the frame come from it, in place of what was baked for the scene. They count from the next frame on: live playback does not wait for the read. The baked values cannot see display lists, nor a camera that flies past a near surface.</td></tr>
 </table>
 <h4>Pushing the interface</h4>
@@ -272,7 +277,7 @@
 <tr><th>Field</th><th>Meaning</th></tr>
 <tr><td><code>overlay_parallax</code></td><td>How far toward the viewer the draws that are left alone (unaffected) can be pushed, if they are made to what is presented: the two pictures of them are that far apart, as a part of the width of the picture (0 to 0.5). This is what the application wants: VR Player pushes by it, with no control to turn it off. 0 or left out: the application wants none.</td></tr>
 <tr><td><code>push_by_default</code></td><td>Optional, off by default. Whether the draws the recipe pushes are pushed while nobody has said whether to push them: a run without the VR player, where nothing sets the switch of the person. Once the switch is set, it decides. The OpenGL recipes set it.</td></tr>
-<tr><td><code>push_unaffected</code></td><td>Optional, off by default. Pushes every draw the rules leave alone by <code>overlay_parallax</code>, and not only the ones listed in <code>pushed</code>. For an application whose left-alone draws are all an overlay: the Direct3D recipes and the one of a 2D-overlay OpenGL demo set it.</td></tr>
+<tr><td><code>push_unaffected</code></td><td>Optional, off by default. Pushes every draw the rules leave alone by <code>overlay_parallax</code>, and not only the ones listed in <code>pushed</code>. For an application whose left-alone draws are all an overlay.</td></tr>
 <tr><td><code>leave_picture_filters_unpushed</code></td><td>Optional, off by default. With <code>push_unaffected</code>, leaves alone the draws that sample a copy of the picture: a bloom or another glow made of the picture itself, which a push would move away from the light that makes it (<a href="stereo.html#picture-filter">the story</a>). A draw named in <code>pushed</code> is still pushed. Set it for an application whose left-alone draws include such a filter.</td></tr>
 <tr><td><code>part_parallax</code></td><td>Optional. The same for the parts of an object that protrude from it and are named in <code>pushed.part_cover_keys</code> (the eyes of a robot): they are nearer than the rest of the object by little, so less. 0 or left out: as much as <code>overlay_parallax</code>.</td></tr>
 </table>
@@ -281,6 +286,7 @@
   <li>With matrices: the push is added to the shear that the <code>eye_convergence</code> rule gives the projection.</li>
   <li>With pre-transformed vertices: every x is moved by half the amount, in pixels, the other way for each eye, unless the draw reaches from the left edge of the picture to the right one (<code>covering_draws</code>).</li>
   <li>In OpenGL a draw that is pushed has its viewport moved; one in <code>side_reaching_draws</code> has it widened as well.</li>
+  <li>In Direct3D 9 draws are not pushed: the replay stops at a recipe that asks for it, and the converter refuses one.</li>
 </ul>
 <h4>Draws that are attached to the camera</h4>
 <table>
@@ -311,7 +317,7 @@
 <p>The section may be empty (<code>{}</code>): it still turns the shift on. The separation is cut to the limit of the scene (<code>scene_max_separation</code>), and the distance of a scene wins over <code>convergence_distance</code>. When a frame has a shape the recipe does not know, the live converter keeps the previous scene's limit and distance, except that a distance above <code>convergence_distance</code> comes down to it, with the natural separation for it: a near scene is not given the separation of a far one. A distance below it is never raised.</p>
 
 <h3 id="format-shaders">Positions computed in shaders</h3>
-<p>A program that computes its positions in vertex shaders has no matrix call to change. The <code>shader_edits</code> section says how the code of each shader is changed, so that the shader itself adds a shift to the position:</p>
+<p>A program that computes its positions in vertex shaders has no matrix call to change. The one place where every position passes through is the end of the shader, and a shader is a list of numbers that we can edit before the graphics card gets it. The <code>shader_edits</code> section says how the code of each shader is changed, so that the shader itself adds a shift to the position:</p>
 <div class="math">x + a + b * w
 <span class="why">in clip space, before the division by w. With a = b = 0 the shader does what it did before.</span></div>
 <p>The section has every vertex shader that the program draws with. The author works the edits out ahead of time; <code>RecipeLoader</code> reads and checks them, and <code>ShaderBytecodePatcher</code> applies them. The <a href="replay.html#two-eyes-shaders">replay</a> and the <a href="live-conversion.html#d3d9">live converter</a> make the shaders of the program from the changed code.</p>
@@ -335,26 +341,27 @@
 <tr><td><code>eye_shift</code></td><td>Where the edited shaders read a (x) and b (y), and the correction for half a pixel (z and w; see <code>pixel_alignment</code>). <code>vs_float_constant</code>: the float constant <code>register</code> (0 to 255), one that no shader of the program uses.</td></tr>
 <tr><td><code>shaders</code></td><td>At least one. A shader can be in the list once.</td></tr>
 </table>
-<p>A shader has these fields:</p>
+<p>All three are required. A shader has these fields, of which <code>hash</code>, <code>shift</code> and <code>edits</code> are:</p>
 <table>
 <tr><th>Field</th><th>Meaning</th></tr>
 <tr><td><code>hash</code></td><td>Names the shader: the hash of its whole code (<code>ShaderBytecodePatcher::compute_code_hash</code>).</td></tr>
 <tr><td><code>shift</code></td><td><code>always</code>: every draw is shifted. <code>by_pixel_shader</code>: the pixel shader of the draw decides (<code>pixel_shaders</code>), because the program uses the vertex shader for scenes and for full-screen effects. <code>never</code>: none; such a shader has edits only if it has a <code>pixel_alignment</code>. The others have at least one.</td></tr>
 <tr><td><code>pixel_shaders</code></td><td>Only for <code>by_pixel_shader</code>, which needs it: a list of <code>{ "hash": "0x...", "shift": "always" }</code> or <code>"never"</code>, with an optional <code>note</code>. The hash names the pixel shader in the same way. At least one is shifted and one is not. A draw with a pixel shader that is not in the list stops the replay.</td></tr>
 <tr><td><code>pixel_alignment</code></td><td>Optional: the edits also correct what the program offset by half a pixel, which is another distance when the picture is enlarged. <code>every_draw</code>: for all draws. <code>unshifted_draws</code>: only for draws without a shift, for a <code>by_pixel_shader</code> shader whose other draws are of the scene. The correction is 0 while the picture has the size that the program asks for.</td></tr>
-<tr><td><code>edits</code></td><td>The changes, in ascending order of position. Two edits cannot change the same word.</td></tr>
+<tr><td><code>edits</code></td><td>The changes, in ascending order of position, each at a position of its own. A word that one edit replaces cannot be changed by another.</td></tr>
 <tr><td><code>note</code></td><td>Optional text for people.</td></tr>
-<tr><td><code>position_matrix</code></td><td>Optional: where the shader finds the matrix that takes the position of a vertex, as it is in the vertex buffer, to clip space. <code>register</code> is the first of its four float constants. <code>layout</code> is <code>rows</code>: the dot product of the position and each constant gives x, y, z and w (<code>m4x4</code>). The <a href="analysis.html">analysis</a> measures the depth of the draws with it (<code>APIDumpAnalysisExtractor --recipe</code>), and tells flat draws from those in perspective; the replay and the live converter find the camera with it. Leave it out for a shader that computes the position in another way, such as one that extends shadows; its draws are then not measured. A flat draw has another key than one in perspective, so the keys of an analysis made without the matrices do not all match those of one made with them.</td></tr>
+<tr><td><code>position_matrix</code></td><td>Optional: where the shader finds the matrix that takes the position of a vertex, as it is in the vertex buffer, to clip space. <code>register</code> is the first of its four float constants, at most 252, and the constant of <code>eye_shift</code> is not one of the four. <code>layout</code> is <code>rows</code>: the dot product of the position and each constant gives x, y, z and w (<code>m4x4</code>). The <a href="analysis.html">analysis</a> measures the depth of the draws with it (<code>APIDumpAnalysisExtractor --recipe</code>), and tells flat draws from those in perspective; the replay and the live converter find the camera with it. Leave it out for a shader that computes the position in another way, such as one that extends shadows; its draws are then not measured. A flat draw has another key than one in perspective, so the keys of an analysis made without the matrices do not all match those of one made with them.</td></tr>
 </table>
 <p>Code is a list of 32-bit words, written as eight hexadecimal digits each. An edit has these fields:</p>
 <table>
 <tr><th>Field</th><th>Meaning</th></tr>
 <tr><td><code>op</code></td><td><code>insert</code> puts <code>words</code> in front of the word at the position. <code>replace</code> puts them in place of the words in <code>expect</code>; an empty <code>words</code> removes those.</td></tr>
 <tr><td><code>at_word</code></td><td>The position, counted from 0 in the code as the program made it. Other edits do not change it.</td></tr>
-<tr><td><code>expect</code></td><td>Only for <code>replace</code>: the words that must be there. If they are not, the shader is refused.</td></tr>
+<tr><td><code>words</code></td><td>The new words. Required; only a <code>replace</code> may have none.</td></tr>
+<tr><td><code>expect</code></td><td>Only for <code>replace</code>, which needs it: the words that must be there, one at least. If they are not, the shader is refused.</td></tr>
 <tr><td><code>note</code></td><td>Required: what the words do, because nobody can read that from the numbers.</td></tr>
 </table>
-<p>What to watch for when working the edits out:</p>
+<p>An edit can be wrong in ways that still give a picture. Each of these rules is there because the picture tells you little about the cause:</p>
 <table>
 <tr><th>Rule</th><th>What happens otherwise</th></tr>
 <tr><td>Compute the shift with the same instructions, in the same order, in every shader.</td><td>A program that draws a surface in several passes keeps only the pixels with exactly the same depth. <code>(x + b * w) + a</code> and <code>x + (b * w + a)</code> are rounded differently, so the later passes miss pixels and the surface gets stripes.</td></tr>
@@ -365,7 +372,7 @@
 </table>
 
 <h3 id="format-resolution">Enlarging the picture</h3>
-<p>The live converter can make the picture of a Direct3D 9 program larger than the program asks for. The program also uses sizes that must stay as they are, and nothing in the calls tells which. The <code>resolution</code> section says it, for the size of the picture that the lists were made at:</p>
+<p>A picture made for a monitor of its time is too small for a headset, so the live converter can make it larger than the program asks for. In a Direct3D 9 program that is not just a matter of scaling everything. Next to the picture there are textures that are half its size, or one of 512 x 512 that a blur counts on, and nothing in the calls tells which is which. The <code>resolution</code> section says it, for the size of the picture that the lists were made at:</p>
 <pre><code>"resolution": {
   "asked_width": 1024,
   "asked_height": 768,
@@ -385,10 +392,10 @@
 <tr><td><code>mode</code></td><td><code>follows_picture</code>: gets larger with the picture. <code>fixed</code>: keeps its size.</td></tr>
 <tr><td><code>note</code></td><td>Optional text for people.</td></tr>
 </table>
-<p>To find out the mode of an entry, capture the program at two sizes, if it has a setting for that, and see which sizes change. What is in neither list ends the program when the picture is enlarged. A program whose recipe does not have the section is shown at the size that it asks for.</p>
+<p>All four fields of the section are required, no size is 0, and nothing is listed twice. To find out the mode of an entry, capture the program at two sizes, if it has a setting for that, and see which sizes change. What is in neither list ends the program when the picture is enlarged. A program whose recipe does not have the section is shown at the size that it asks for.</p>
 
 <h3 id="format-rules">Rules for matrices</h3>
-<p>A rule changes a matrix that the program sets. It names the call in the terms of its API: <code>IDirect3DDevice8::SetTransform</code> or <code>IDirect3DDevice7::SetTransform</code> (the table is in <code>recipe_loader.cpp</code>). The example is Direct3D 8; a recipe for another API names that API's calls.</p>
+<p>A rule changes a matrix that the program sets. It names the call in the terms of its API: <code>IDirect3DDevice8::SetTransform</code> or <code>IDirect3DDevice7::SetTransform</code> (the table is in <code>recipe_loader.cpp</code>). The example is Direct3D 8. OpenGL and Direct3D 9 have no such call, so their recipes have <code>"rules": []</code>.</p>
 <pre><code>"rules": [
   {
     "name": "view",
@@ -405,6 +412,7 @@
 ]</code></pre>
 <p>Rules apply in the order of the list, each to the matrix that the one before left.</p>
 <h4>When a rule applies</h4>
+<p>A rule that names passes or frame shapes (<code>pass_keys</code>, <code>shape_keys</code>) works in the replay only. The converter refuses a recipe that has one.</p>
 <table>
 <tr><th>Field</th><th>Meaning</th></tr>
 <tr><td><code>name</code></td><td>Optional. No two rules have the same name.</td></tr>
@@ -416,6 +424,7 @@
 <tr><td><code>when.shape_keys</code></td><td>The frame is one of these shapes.</td></tr>
 </table>
 <h4>What a rule does</h4>
+<p>Its <code>action</code> says it, and is required:</p>
 <table>
 <tr><th><code>action.type</code></th><th>What it does</th></tr>
 <tr><td><code>multiply</code></td><td>Multiplies the matrix of the program by <code>left</code> (for the left eye) or <code>right</code> (for the right one): 16 numbers each, row by row, and both are needed. <code>order</code> is needed too: <code>post</code> (M * X) or <code>pre</code> (X * M).</td></tr>
@@ -426,7 +435,7 @@
 <p>The live converter gives <code>eye_convergence</code> the distance of the scene, or of the draw (<code>convergence</code>). With none, the rule changes nothing. The replay gives it the distance of the scene of the frame, which is what the live converter gives it too.</p>
 
 <h3 id="format-baked">The baked section</h3>
-<p>Made from the sections above by <code>RecipeBake</code>; do not edit it. It has no API in it. <code>signature_scheme_version</code> and <code>draw_rules</code> are needed; the other entries are optional. A list of distances names a key once, and a draw rule after one without a <code>when</code> for the same signature is refused, since it is never reached.</p>
+<p>This is the part that a person never writes. It is made from the sections above by <code>RecipeBake</code>; do not edit it, because the next bake replaces it. It has no API in it. <code>signature_scheme_version</code> and <code>draw_rules</code> are needed; the other entries are optional. A list of distances names a key once, and a draw rule after one without a <code>when</code> for the same signature is refused, since it is never reached.</p>
 <table>
 <tr><th>Entry</th><th>What it holds</th></tr>
 <tr><td><code>signature_scheme_version</code></td><td>Must equal this build's, or the signatures would not match.</td></tr>

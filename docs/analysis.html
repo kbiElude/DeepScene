@@ -114,17 +114,17 @@
   <path class="arrow" d="M520 58L588 90"/><path class="arrow" d="M520 120L588 112"/><path class="arrow" d="M730 108H768"/>
   <text class="small" x="555" y="50">events</text>
 </svg>
-<figcaption>Each call goes through three stages. The model builder never sees an API call, which is why it is API-neutral. (OpenGL has a front end too; the figure shows two to stay readable.)</figcaption>
+<figcaption>Each call goes through three stages. The model builder never sees an API call, which is why it is API-neutral. (OpenGL and Direct3D 9 have front ends too; the figure shows two to stay readable.)</figcaption>
 </figure>
 <p>The session keeps tallies as it goes. Two of them are warnings: <em>unfollowed</em> calls (an object the front end does not know, or arguments it could not read) and <em>unsupported</em> ones (things it does not follow at all). Either means what was found may be wrong, and a good capture has neither. The session also notes whether a call ended a frame, and tells the model builder the call's index and time, so everything that comes out can be traced back to the call that caused it.</p>
 
 <h2 id="frontends"><span class="no">4</span>One translator per API</h2>
 <div class="story">
-<p>Direct3D 8 says <code>DrawPrimitive</code>. Direct3D 7 says <code>DrawPrimitive</code> too, but on a different object, with different arguments. OpenGL says <code>glBegin</code>, then a hundred <code>glVertex</code> calls, then <code>glEnd</code>, and expects you to remember what state you were in. Three languages for the same job.</p>
+<p>Direct3D 8 says <code>DrawPrimitive</code>. Direct3D 7 says <code>DrawPrimitive</code> too, but on a different object, with different arguments. Direct3D 9 also says <code>DrawPrimitive</code>, but where the camera is only the shader knows. OpenGL says <code>glBegin</code>, then a hundred <code>glVertex</code> calls, then <code>glEnd</code>, and expects you to remember what state you were in. Four languages for the same job.</p>
 <p>The analysis hires one translator per language. A <em>front end</em> follows the state of one API, the way a spectator follows a game, and reports what each call comes to, already resolved: a draw is reported together with the resources it uses, not with the six calls that bound them. It is the only part of the analysis that knows what a function is called or what its arguments mean. Everything downstream speaks one neutral language.</p>
 </div>
 <figure>
-<svg viewBox="0 0 900 270" role="img" aria-label="Three APIs, one front end each, one set of events">
+<svg viewBox="0 0 900 335" role="img" aria-label="Four APIs, one front end each, one set of events">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
   <rect class="box3" x="10" y="30" width="200" height="60" rx="6"/><text x="110" y="54" text-anchor="middle">Direct3D 8</text><text class="small" x="110" y="72" text-anchor="middle">SetTexture, DrawPrimitive</text>
   <rect class="box3" x="10" y="105" width="200" height="60" rx="6"/><text x="110" y="129" text-anchor="middle">Direct3D 7</text><text class="small" x="110" y="147" text-anchor="middle">surfaces, SetTexture, DrawPrimitive</text>
@@ -132,6 +132,9 @@
   <rect class="box2" x="300" y="30" width="170" height="60" rx="6"/><text x="385" y="58" text-anchor="middle">Direct3D 8 front end</text><text class="small" x="385" y="74" text-anchor="middle">frontends/D3D8</text>
   <rect class="box2" x="300" y="105" width="170" height="60" rx="6"/><text x="385" y="133" text-anchor="middle">Direct3D 7 front end</text><text class="small" x="385" y="149" text-anchor="middle">frontends/D3D7</text>
   <rect class="box2" x="300" y="180" width="170" height="60" rx="6"/><text x="385" y="208" text-anchor="middle">OpenGL front end</text><text class="small" x="385" y="224" text-anchor="middle">frontends/OpenGL</text>
+  <rect class="box3" x="10" y="255" width="200" height="60" rx="6"/><text x="110" y="279" text-anchor="middle">Direct3D 9</text><text class="small" x="110" y="297" text-anchor="middle">SetVertexShader, DrawPrimitive</text>
+  <rect class="box2" x="300" y="255" width="170" height="60" rx="6"/><text x="385" y="283" text-anchor="middle">Direct3D 9 front end</text><text class="small" x="385" y="299" text-anchor="middle">frontends/D3D9</text>
+  <path class="arrow" d="M210 285H298"/><path class="arrow" d="M470 285L568 205"/>
   <rect class="box" x="570" y="50" width="320" height="170" rx="8"/><text class="title" x="730" y="74" text-anchor="middle">The same events, whatever the API</text>
   <text class="small" x="730" y="100" text-anchor="middle">on_create_resource · on_destroy_resource</text><text class="small" x="730" y="118" text-anchor="middle">on_set_attachments · on_set_viewport</text><text class="small" x="730" y="136" text-anchor="middle">on_update_constant · on_clear · on_copy · on_upload</text><text class="small" x="730" y="154" text-anchor="middle">on_draw · on_texture_event · on_frame_presented</text>
   <text class="small" x="730" y="190" text-anchor="middle">drawn with resources, state and layout resolved</text>
@@ -163,8 +166,8 @@
   <li>a <em>resolution hazard</em> is a call whose meaning depends on the size of the target in pixels. It says whether the program can be rendered larger without noticing.</li>
 </ul>
 
-<h3>The three that exist</h3>
-<p>Direct3D 7, 8 and 9 and OpenGL have front ends, in <code>api_dump_analysis/frontends/D3D7</code>, <code>.../D3D8</code>, <code>.../D3D9</code> and <code>.../OpenGL</code>. Their common ground is <code>frontends/shared</code>:</p>
+<h3>The four that exist</h3>
+<p>The three versions of Direct3D are dialects of one language, so their translators share most of what they know. Direct3D 7, 8 and 9 and OpenGL have front ends, in <code>api_dump_analysis/frontends/D3D7</code>, <code>.../D3D8</code>, <code>.../D3D9</code> and <code>.../OpenGL</code>. Their common ground is <code>frontends/shared</code>:</p>
 <table>
 <tr><th>Class</th><th>Used by</th><th>What it does</th></tr>
 <tr><td><code>CallView</code></td><td>all</td><td>Reads the arguments of a call.</td></tr>
@@ -177,7 +180,7 @@
 <tr><td><code>GeometrySampler</code></td><td>Direct3D</td><td>Picks a few dozen vertices of a draw, spread over it, for the surface depth. The OpenGL front end reads positions its own way and builds the sample with <code>GLGeometrySampler</code>, but the vertices come from the choice of <code>GeometrySampler</code>.</td></tr>
 <tr><td><code>FunctionPolicyReasonTable</code></td><td>Direct3D</td><td>Looks up the reason a function is left out or unsupported (see <a href="#limits">What it does not do</a>).</td></tr>
 </table>
-<p>What differs is what a resource <em>is</em>. In Direct3D 8 and 9 it is a texture, vertex buffer or surface. In Direct3D 7 it is a DirectDraw surface, and its role (primary, back buffer, depth, texture) comes from its caps.</p>
+<p>The other classes in that folder are smaller helpers of the Direct3D front ends; <a href="components.html">Components</a> lists them. What differs is what a resource <em>is</em>. In Direct3D 8 and 9 it is a texture, vertex buffer or surface. In Direct3D 7 it is a DirectDraw surface, and its role (primary, back buffer, depth, texture) comes from its caps.</p>
 
 <h3>OpenGL, the one with the most to remember</h3>
 <div class="story">
@@ -320,7 +323,8 @@
 </figure>
 <h3>The key that matters most</h3>
 <p>The <strong>draw signature key</strong> is the one the whole project leans on. The pass a draw belongs to is not known until the pass ends, so the signature uses the <em>unwritten</em> keys of the structure and the targets: it is made as if nothing had been rendered yet.</p>
-<p>That is exactly what a live converter can know when the draw is issued. The same code makes the keys offline and in the running program, so a rule baked from a capture matches a draw of the program as it runs.</p>
+<p>That is exactly what a live converter can know when the draw is issued. The same code makes the keys offline and in the running program, so a rule baked from a capture matches a draw of the program as it runs. (With Direct3D 9 the converter does not need them: there it looks only at the shaders of a draw.)</p>
+<p>A signature is only useful if it stays the same while the draw means the same. So what merely changes how a draw looks from frame to frame, such as the value of a color or of the distance of the fog, is left out in the Direct3D front ends. In Direct3D 9, where the shaders decide what is used at all, more is left out: a texture counts only if the pixel shader reads it, and a render state only while the feature it belongs to is on.</p>
 <p>Two different structures with the same key are possible in principle. They are counted and compared when interned, so a collision does no harm beyond the count.</p>
 <p>A draw that repeats one of the last four draws, with the same description, render targets, projection kind and resource keys, has the same keys, so the model builder takes them from a small cache instead of hashing them again. Every input of a key is compared and the keys of the resources carry a counter that changes whenever one can change, so the cache cannot return a stale key. It is in the neutral model builder, so every API gets it.</p>
 
@@ -347,7 +351,8 @@
 </figure>
 <h3>The depth of the origin</h3>
 <ul>
-  <li><strong>What it is.</strong> The translation of the model matrix (the identity if none was set), carried through the view matrix. It is only worked out for a pass with a view matrix and a projection that is not orthographic: an orthographic one (or the identity) has nothing to converge at.</li>
+  <li><strong>What it is.</strong> The translation of the model matrix (the identity if none was set), carried through the view matrix. That takes a camera: a view matrix and a projection, or the model-view matrix of OpenGL. An orthographic projection (or the identity) has nothing to converge at, so its draws are not measured.</li>
+  <li><strong>With a vertex shader.</strong> The camera is somewhere among the constants of the shader, and nothing in the calls says where. A recipe can say it (<code>position_matrix</code>), and the extractor reads it from there (<code>--recipe</code>). Without one, such a draw has no depth.</li>
   <li><strong>Weight.</strong> The vertex count, so a large object counts for more than a particle.</li>
   <li><strong>The picture's width.</strong> The x scale of a perspective projection, weighted by vertices, goes into a mean for the pass: how wide the picture is. It lives in the PROJ section of the file, and the comfort of a recipe needs it.</li>
 </ul>
@@ -371,7 +376,7 @@
   <li><strong>Where the positions come from.</strong> The Direct3D front ends read the position of each vertex by its <code>FixedFunctionVertexFormat</code>: in model space (the first three floats), or pre-transformed (x and y in pixels, and the reciprocal of the depth). A pre-transformed vertex takes its depth from that reciprocal and is measured against the viewport instead of a projection.</li>
   <li><strong>Where the bytes come from.</strong> Direct3D 8 and 9 read them from the buffers of a draw, and from the memory of the application that a <code>DrawPrimitiveUP</code> or <code>DrawIndexedPrimitiveUP</code> call brings with it. Direct3D 7 reads the vertices that come with its draw calls.</li>
   <li><strong>What a shader does with them.</strong> The bytecode of a vertex shader is not interpreted. A recipe says where each shader finds the matrix that takes the position to clip space (<a href="recipes.html#format-shaders"><code>position_matrix</code></a>), and the Direct3D 9 front end reads the matrix from the shader constants for each draw. The position is where the vertex declaration has it. The w of clip space is the distance from the camera; a matrix that gives every vertex the same w draws a flat picture. The draws of a shader without a <code>position_matrix</code> have no depth, and those of Direct3D 8 with a shader have no surfaces.</li>
-  <li><strong>Offline only.</strong> This is done only by the offline analysis, which has the time. The converter inside a program keeps no buffers and reads no vertex.</li>
+  <li><strong>Offline only.</strong> This is done only by the offline analysis, which has the time. The analysis inside a program keeps no buffers and measures no surfaces.</li>
   <li><strong>Who measures.</strong> <code>DrawMeasurer</code> (<code>api_dump_analysis/draw_measurer.h</code>) measures the depth of the origin and of the surfaces, the width of the picture, whether a draw reaches the edges of the view, and the draw facts (below).</li>
   <li><strong>What it keeps.</strong> Nothing: the model builder says what the draw is made with (the constants, the viewport) and where the results go.</li>
 </ul>
@@ -563,7 +568,7 @@
 <h3>The programs</h3>
 <table>
 <tr><th>Tool</th><th>Use</th></tr>
-<tr><td><code>APIDumpAnalysisExtractor</code></td><td>Workload to <code>.passes</code>.</td></tr>
+<tr><td><code>APIDumpAnalysisExtractor</code></td><td>Workload to <code>.passes</code>. <code>--recipe</code> gives it the recipe that says where the vertex shaders have their camera.</td></tr>
 <tr><td><code>APIDumpAnalysisQuery</code></td><td>Asks a <code>.passes</code> file questions, as JSON: <code>info</code>, <code>timeline</code>, <code>pipelines</code>, <code>resources</code>, <code>overlays</code>, <code>depth</code>, <code>pass</code>, <code>frame</code>. Its usage text lists the options.</td></tr>
 <tr><td><code>APIDumpDependencyExtractor</code></td><td>Workload to <code>.deps</code>. Data chunks above 64 KiB are not read by default (<code>--skip-chunks-above 0</code> reads all).</td></tr>
 <tr><td><code>APIDumpDependencyQuery</code></td><td>Asks a <code>.deps</code> file questions, as JSON: <code>info</code>, <code>resources</code>, <code>resource &lt;id&gt;</code>, <code>frame &lt;index&gt;</code>, <code>carries &lt;index&gt;</code>, <code>per-eye</code> (the resources each eye gets a copy of, as a recipe names them) and <code>slice &lt;index&gt;</code> (the frames a replay that goes to a frame has to make; the others are dead).</td></tr>
@@ -578,7 +583,7 @@
 <p><strong>The three extractors</strong> share one flow (<code>ExtractorProgramRunner::run</code>): read the arguments, read the workload with an <code>AnalysisSession</code> while the progress is printed, say <em>once</em> if the workload ends in the middle of a segment, then do the program's own step with what the session found.</p>
 <ul class="tight">
   <li>Options: <code>-o</code>, <code>--max-frames</code>, <code>--progress-interval</code>, <code>--stats</code> and <code>--threads</code>, and <code>--skip-chunks-above</code>, which the texture extractor refuses, since the pixels it needs are in the data chunks.</li>
-  <li>Exit codes: 0 done, 1 bad arguments, 2 workload cannot be read, 3 output cannot be written, 4 (the texture extractor only) what the workload holds of the textures could not all be kept.</li>
+  <li>Exit codes: 0 done, 1 bad arguments, 2 workload cannot be read, 3 output cannot be written.</li>
   <li>The warning about a cut workload, and the <code>is_truncated</code> that <code>.passes</code> and <code>.deps</code> keep and <code>info</code> shows, are about the file ending early: a run that stops at <code>--max-frames</code> before the end is not truncated.</li>
 </ul>
 <p><strong>The three query programs</strong> share one flow too (<code>QueryProgramRunner::run</code>): read the file, check it against the workload it names, ask, print JSON.</p>
@@ -590,6 +595,7 @@
 <h3>The same analysis, inside the program</h3>
 <p>The converter inside a program runs the same <code>AnalysisSession</code>, fed by <code>LiveCallAnalyzer</code> with the calls as they are made, but built <em>without history</em>: no frame records, no representative detail, no camera series. What it keeps grows only with the kinds of frames, passes and draws.</p>
 <p>It needs two things the running program provides: the draw signature of each draw, as it is issued, to match against the recipe, and the shape key of each frame, when the present is made, to ease toward the scene's convergence distance.</p>
+<p>Direct3D 9 does without either. A program of that age makes thousands of calls a frame, and following them all would cost more time than there is. Its recipe names shaders and not draws, and the depth is measured, so the converter follows only which shaders are set (<code>D3D9ShaderDrawAnalyzer</code>).</p>
 
 <h2 id="limits"><span class="no">12</span>What it does not do</h2>
 <div class="story">
@@ -619,7 +625,7 @@
 <ul class="tight">
   <li><strong>All:</strong> state blocks, <code>MultiplyTransform</code>, <code>ProcessVertices</code> (and <code>ProcessVerticesStrided</code> in Direct3D 7), palettes.</li>
   <li><strong>Direct3D 8 also:</strong> patches, additional swap chains, <code>GetFrontBuffer</code>, <code>RegisterSoftwareDevice</code>, volume unlocks and the vertex and pixel shader constants (which can be the matrices that a replay for the other eye has to change).</li>
-  <li><strong>Direct3D 9 also:</strong> patches, additional swap chains and <code>Present</code> of a swap chain, <code>GetFrontBufferData</code>, <code>RegisterSoftwareDevice</code>, GDI contexts of surfaces, unlocks of a single volume level, a second render target and instanced geometry. Shader constants are left out: the depth of a draw with a vertex shader is not measured.</li>
+  <li><strong>Direct3D 9 also:</strong> patches, additional swap chains and <code>Present</code> of a swap chain, <code>GetFrontBufferData</code>, <code>RegisterSoftwareDevice</code>, GDI contexts of surfaces, unlocks of a single volume level, a second render target, instanced geometry, and a pixel shader whose code the front end cannot read. The float constants of vertex shaders are followed; the integer and boolean ones, and all constants of pixel shaders, are left out.</li>
   <li><strong>Direct3D 7 also:</strong> overlays, GDI contexts of surfaces, color keys, <code>DeleteAttachedSurface</code>, <code>BltBatch</code>, <code>FlipToGDISurface</code>, <code>SetSurfaceDesc</code>, and the calls that restore surfaces or try or change the display mode.</li>
 </ul>
 <p>A call that failed changed nothing and is passed over. The tests keep the list of the functions that are followed against the tables, so a function that nobody decided on is found.</p>

@@ -25,7 +25,7 @@
 </nav></header>
 <main>
 <h1>Contributing</h1>
-<p class="lead">How to build the project, where things go, which rules the tests enforce, and the two most common pieces of work: supporting a new program, and supporting a new graphics API.</p>
+<p class="lead">You want to change something. This page helps you with the questions that come up on the way: where the new code belongs, what it should look like, and what tends to go wrong. After that it follows the two larger jobs that this project is made for, supporting another program and supporting another graphics API.</p>
 <ol class="toc">
   <li><a href="#build">Build and test</a></li>
   <li><a href="#layout">Where things go</a></li>
@@ -36,7 +36,7 @@
 </ol>
 
 <h2 id="build">Build and test</h2>
-<p>The project is built twice, 32-bit and 64-bit, by <code>build.bat</code>; see <a href="building.html">Building &amp; testing</a> for that and for the release. The tests are one program, <code>DemoVRPlayerTests</code>, built when a tree is configured with <code>-DDEMOVRPLAYER_BUILD_TESTS=ON</code> (<a href="building.html#tests">how</a>); run both the 64-bit and the 32-bit one before a commit.</p>
+<p>Start with a build that works, so that what breaks later is yours. The project is built twice, 32-bit and 64-bit, by <code>build.bat</code>; see <a href="building.html">Building &amp; testing</a> for that and for the release. The tests are one program, <code>DemoVRPlayerTests</code>, built when a tree is configured with <code>-DDEMOVRPLAYER_BUILD_TESTS=ON</code> (<a href="building.html#tests">how</a>); run both the 64-bit and the 32-bit one before a commit.</p>
 <div class="note">Close <code>VRPlayer</code> before running <code>build.bat</code>: it empties <code>build_final\</code>, and the downloaded applications go with it.</div>
 
 <h2 id="layout">Where things go</h2>
@@ -101,17 +101,17 @@
 <p>The table of every project and its purpose is the <a href="components.html">Components</a>.</p>
 
 <h2 id="conventions">Conventions and what checks them</h2>
-<p>Most rules are checked by review; a few are checked by a test or by CMake. The tables group them by what they are about.</p>
+<p>The code looks as if one person had written it, and that is on purpose: a reader who knows one file finds their way in all of them. You need not learn these tables by heart. Look at a neighbouring file, do as it does, and come here when in doubt. Most rules are checked by review; a few are checked by a test or by CMake. The tables group them by what they are about.</p>
 
 <h3>Names and layout of the tree</h3>
 <table>
 <tr><th>Rule</th><th>Example</th><th>Checked by</th></tr>
-<tr><td>Folders and files are lower-case <code>snake_case</code>. The folders named after a graphics API or one of its entrypoints (<code>D3D7</code>, <code>D3D8</code>, <code>OpenGL</code>, and the <code>GL&lt;version&gt;</code> folders of API Interceptor) keep the names the API gives them.</td><td><code>libs/utils/binary_io</code>, <code>converter_dll/D3D7</code></td><td>review</td></tr>
+<tr><td>Folders and files are lower-case <code>snake_case</code>. The folders named after a graphics API or one of its entrypoints (<code>D3D7</code>, <code>D3D8</code>, <code>D3D9</code>, <code>OpenGL</code>, and the <code>GL&lt;version&gt;</code> folders of API Interceptor) keep the names the API gives them.</td><td><code>libs/utils/binary_io</code>, <code>converter_dll/D3D7</code></td><td>review</td></tr>
 <tr><td>A program is in a folder of the name of its file, in the folder its file installs to; every program folder is installed.</td><td><code>tools/analysis/recipe_bake</code></td><td>the <code>Layout</code> test</td></tr>
 <tr><td>Executables are PascalCase and carry their architecture, <code>_x64</code> or <code>_x86</code> (<code>VRPlayer.exe</code> excepted).</td><td><code>RecipeBake_x64.exe</code></td><td><code>cmake/architecture.cmake</code> and <code>cmake/install.cmake</code></td></tr>
 <tr><td><code>utils</code> includes nothing of another library or of a program.</td><td></td><td>the <code>Layout</code> test</td></tr>
 <tr><td>Namespaces are PascalCase. A part of a library is a namespace of it.</td><td><code>libs/analysis/recipe</code> is <code>Analysis::Recipe</code></td><td>review</td></tr>
-<tr><td>Everything is in a named namespace, definitions are qualified, there are no anonymous namespaces and no <code>using</code> directives (in <code>src/libs</code>, <code>src/runtime</code>, <code>src/tools</code> and <code>src/vr_player</code>; tests excepted).</td><td><code>Ret NS::f()</code></td><td>review</td></tr>
+<tr><td>Everything is in a named namespace, definitions are qualified, new code has no anonymous namespaces and no <code>using</code> directives (in <code>src/libs</code>, <code>src/runtime</code>, <code>src/tools</code> and <code>src/vr_player</code>; tests excepted).</td><td><code>Ret NS::f()</code></td><td>review</td></tr>
 <tr><td>A test file is named after what it tests; a class that is new has tests.</td><td><code>test_job_thread.cpp</code></td><td>review</td></tr>
 <tr><td>Code is not written twice: a shared type or helper goes where both users can reach it.</td><td></td><td><code>DuplicateCode</code> test (exceptions in <code>src/tests/data/known_duplicates.txt</code>; see below)</td></tr>
 </table>
@@ -163,6 +163,7 @@
 </table>
 
 <h3>The duplicate-code test</h3>
+<p>Copying a function is the quickest way to get something working, and the surest way to fix a bug in only one of two places. So a test looks for copies:</p>
 <figure>
 <svg viewBox="0 0 900 230" role="img" aria-label="How the DuplicateCode test works">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -178,11 +179,12 @@
 </figure>
 <ul>
   <li>One line of <code>src/tests/data/known_duplicates.txt</code> is one group of files: the number of runs they share, and the files.</li>
-  <li>The list is for the real exceptions (such as the Direct3D 7 and 8 sides of API Interceptor, which mirror each other), and not a way to keep a copy.</li>
+  <li>The list is for the real exceptions (such as the Direct3D 7, 8 and 9 sides of API Interceptor, which mirror each other), and not a way to keep a copy.</li>
 </ul>
 <p>The conventions of API Interceptor, which this project follows, are in <a href="../deps/APIInterceptor/docs/building.html#conventions">its Building &amp; testing</a>.</p>
 
 <h2 id="pitfalls">Pitfalls</h2>
+<p>Each of these has cost somebody an evening:</p>
 <table>
 <tr><th>Pitfall</th><th>Why, and what to do</th></tr>
 <tr><td><strong>Folder names</strong></td><td>Never name a folder <code>common</code>, <code>capture</code>, <code>interception</code> or <code>replay</code>. API Interceptor has folders of those names on the include path, and since the disk is case-insensitive, <code>"common/types.h"</code> from here can resolve to the wrong one with an error that points nowhere. What the front ends of the analysis share is in <code>shared</code> for this reason.</td></tr>
@@ -224,7 +226,7 @@
 </table>
 
 <h2 id="new-api">Adding an API</h2>
-<p>An API is added in layers, each of which can be finished and tested before the next. The layers are in the order they are needed; the stereo maths, the recipe format, the frame channel, the presenter and the VR player do not change, which is the point of the design (see <a href="architecture.html">Architecture</a>).</p>
+<p>An API is added in layers, each of which can be finished and tested before the next. The layers are in the order they are needed; the frame channel, the presenter and the VR player do not change, which is the point of the design (see <a href="architecture.html">Architecture</a>). The stereo maths and the recipe format change only if the API places its vertices in a way that they cannot describe. Direct3D 9 is the example: its positions come out of vertex shaders, so recipes have sections for editing shaders, and <code>libs/stereo/D3D9</code> has what the replay and the converter share to apply them.</p>
 <figure>
 <svg viewBox="0 0 900 260" role="img" aria-label="Layers to add for a new API in order">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -240,7 +242,7 @@
 </figure>
 
 <h3>1. Capture</h3>
-<p>The program's calls must reach a workload file: hooks for the API's entry points and the description of its functions and structures. That is API Interceptor's work, described in its own docs; the Direct3D 7 and 8 hooks there are worked examples.</p>
+<p>The program's calls must reach a workload file: hooks for the API's entry points and the description of its functions and structures. That is API Interceptor's work, described in its own docs; the Direct3D 7, 8 and 9 hooks there are worked examples.</p>
 
 <h3>2. A front end for the analysis</h3>
 <p>A class in <code>frontends/&lt;api&gt;</code> (of <code>libs/analysis/api_dump_analysis</code>) that follows the state of the API and reports through the events of the <a href="analysis.html#frontends">front end contract</a>.</p>
@@ -255,12 +257,13 @@
   <li>Register the front end in <code>AnalysisSession</code>: it holds one front end of each API as a member, and picks it by the <code>APIGroup</code> of a call (<code>get_frontend_ptr</code>) and in <code>find_resource_view</code>; the new API gets a member and a <code>case</code> in both.</li>
   <li>Test it on a captured slice. The Direct3D 7 tests use a call builder and a harness over it (<code>d3d7_call_builder.h</code> and <code>d3d7_frontend_harness.h</code>); the OpenGL ones have <code>gl_call_builder.h</code> and <code>gl_frontend_fixture.h</code>.</li>
 </ul>
-<p>From here the extractor, the query tools, the recipe rules and the baker work for the API.</p>
+<p>From here the extractor, the query tools and the baker work for the API. If it sets its camera with a call that takes a matrix, as Direct3D 7 and 8 do, also add that call to the table of <code>recipe_loader.cpp</code>, so that rules can name it.</p>
 
 <h3>3. Replay</h3>
 <p>The replay engine runs the calls of a workload and has them executed for each eye through the executor interfaces of <code>tools/stereo_replay/engine_dll</code> (<code>IEyeExecutor</code> and the ones beside it).</p>
 <ul>
-  <li>The API has an executor of its own there (<code>stereo_d3d7_call_executor.h</code>, <code>stereo_gl_call_executor.h</code>), and what only it needs is in a folder of its name (<code>D3D7/</code>).</li>
+  <li>If the plain executor of API Interceptor is not enough for two eyes, the API has one of its own there (<code>stereo_d3d7_call_executor.h</code>, <code>stereo_d3d9_call_executor.h</code>, <code>stereo_gl_call_executor.h</code>), and what only it needs is in a folder of its name (<code>D3D7/</code>). Direct3D 8 uses the plain one.</li>
+  <li>What the live adapter will need as well goes into <code>libs/stereo/&lt;api&gt;</code> from the start.</li>
   <li><code>StereoReplayInspector</code> is how it is verified: the images of the converted replay must equal the images of the original in the modes that must be equal (see <a href="replay.html#checking">What the inspector is for</a>).</li>
 </ul>
 
@@ -270,12 +273,12 @@
 <tr><th>Part</th><th>What it does</th></tr>
 <tr><td>Eye renderer</td><td>Draws what the program draws for the second eye, with the decisions of <code>RecipeStereoPlanner</code>.</td></tr>
 <tr><td>Off-screen rendering</td><td>A way to have the program render to something that is not shown, at the size of the headset's image (a windowed mode for Direct3D, the eye targets and the scaler for OpenGL).</td></tr>
-<tr><td>Exporter</td><td>Passes the finished frame to the frame channel. Derives from <code>HostMemoryExporterBase</code>, whose <code>pace()</code> waits for the headset to want the next frame and holds the application as the recipe's <code>frame_pacing</code> says; call it once per frame.</td></tr>
+<tr><td>Exporter</td><td>Passes the finished frame to the frame channel. Derives from <code>HostMemoryExporterBase</code> (or from <code>ThreadedHostMemoryExporterBase</code>, which copies the images on threads of its own, as for Direct3D 8 and 9), whose <code>pace()</code> waits for the headset to want the next frame and holds the application as the recipe's <code>frame_pacing</code> says; call it once per frame.</td></tr>
 </table>
-<p><code>LiveStereoConverter</code> holds the adapters and gives each call to the one of its API; <code>LiveCallAnalyzer</code> gives the front end of step 2 each call as a dump would. Anything the adapter cannot follow it must refuse at once and say so, not render something wrong (<a href="live-conversion.html#adapters">Decisions and adapters</a>).</p>
+<p><code>LiveStereoConverter</code> holds the adapters and gives each call to the one of its API; There are two ways to find out what a draw is. <code>LiveCallAnalyzer</code> gives the front end of step 2 each call as a dump would, which works for any API. If that is too slow, an <code>ILiveDrawAnalyzer</code> can look only at what matters, as the one for Direct3D 9 looks only at the shaders. Anything the adapter cannot follow it must refuse at once and say so, not render something wrong (<a href="live-conversion.html#adapters">Decisions and adapters</a>).</p>
 
 <h3>5. The edges</h3>
-<p>Add the API to the table of <a href="index.html#api">What is supported</a>, and its limits to the pages whose limits it changes. Check that both builds and both test programs are green.</p>
+<p>Add the API to the table of <a href="index.html#api">What it can play</a>, and its limits to the pages whose limits it changes. Check that both builds and both test programs are green.</p>
 <div class="note">The order matters for effort as well: after step 2 you can read a program of the new API, decide what its passes are and write recipes; after step 3 you can check them with no headset. Do not start the live adapter before the replay shows the recipes are right.</div>
 </main>
 </body>

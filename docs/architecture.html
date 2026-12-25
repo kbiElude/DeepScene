@@ -25,10 +25,10 @@
 </nav></header>
 <main>
 <h1>Architecture</h1>
-<p class="lead">Three layers: the submodule that captures and replays calls, five libraries, and the programs built from them. This page is the map; <a href="components.html">Components</a> describes each project.</p>
+<p class="lead">You have read what DeepScene does. This page is the map for finding your way in it: which programs there are, what they share, how they talk to each other while a demo runs, and which files go from one to the next. For a single project or class, <a href="components.html">Components</a> is the place to look.</p>
 
 <h2 id="layers">The layers</h2>
-<p>The project is three layers; each builds on the one below it.</p>
+<p>Recording, replaying and hooking API calls is useful without any stereo, so it is a project of its own: API Interceptor, which sits here as a submodule. DeepScene is what is built on top of it. That makes three layers, and each knows only what is below it:</p>
 <table>
 <tr><th>Layer</th><th>What it is</th><th>Where</th></tr>
 <tr><td>Programs</td><td>What a person or another program starts: the VR player, the launcher, the converter, the presenter, the replay tools and the analysis tools.</td><td><code>src/vr_player</code>, <code>src/runtime</code>, <code>src/tools</code></td></tr>
@@ -54,37 +54,40 @@
   <path class="arrow" d="M245 94V156"/><path class="arrow" d="M425 94V156"/><path class="arrow" d="M615 94V156"/><path class="arrow" d="M90 94V156"/>
   <path class="arrow" d="M105 208V272"/>
 </svg>
-<figcaption>Arrows point at what a layer builds on. Some programs also link the submodule directly (the launcher, the converter, the replay engine); <a href="#programs-link">What the programs link</a> lists them. The project outside the submodule never captures or hooks anything by itself: it uses what the submodule records, loads, replays and injects.</figcaption>
+<figcaption>Arrows point at what a layer builds on. Some programs also link the submodule directly (the launcher, the converter, the replay engine); <a href="#programs-link">What the programs link</a> lists them. DeepScene itself never records or hooks anything: it uses what the submodule records, loads, replays and injects.</figcaption>
 </figure>
 
 <h2 id="libraries">The libraries and one rule</h2>
+<p>The programs would soon copy code from each other if there were no place for what they share. The middle layer is that place: five libraries. What keeps them from growing into one big knot is a single rule about who may use whom.</p>
 <h3>Who uses whom</h3>
 <figure>
 <svg viewBox="0 0 900 330" role="img" aria-label="Dependencies between the libraries">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
   <rect class="box" x="90" y="24" width="200" height="50" rx="6"/><text x="190" y="46" text-anchor="middle">headset</text><text class="small" x="190" y="62" text-anchor="middle">OpenXR session, GPU upload</text>
   <rect class="box" x="90" y="110" width="200" height="50" rx="6"/><text x="190" y="132" text-anchor="middle">stereo</text><text class="small" x="190" y="148" text-anchor="middle">decisions, channel, parallax</text>
-  <rect class="box" x="600" y="110" width="200" height="50" rx="6"/><text x="700" y="132" text-anchor="middle">vr_player</text><text class="small" x="700" y="148" text-anchor="middle">catalog, installer</text>
+  <rect class="box" x="600" y="110" width="200" height="50" rx="6"/><text x="700" y="132" text-anchor="middle">vr_player</text><text class="small" x="700" y="148" text-anchor="middle">catalog, installer, pictures</text>
   <rect class="box" x="345" y="196" width="210" height="50" rx="6"/><text x="450" y="218" text-anchor="middle">analysis</text><text class="small" x="450" y="234" text-anchor="middle">model, keys, recipe, queries</text>
   <rect class="box2" x="345" y="278" width="210" height="44" rx="6"/><text x="450" y="304" text-anchor="middle">utils: depends on nothing of ours</text>
   <rect class="group" x="650" y="196" width="230" height="126" rx="8"/><text class="small" x="765" y="216" text-anchor="middle">from the submodule</text>
   <rect class="box3" x="670" y="228" width="190" height="34" rx="6"/><text x="765" y="250" text-anchor="middle">workload loader</text>
-  <rect class="box3" x="670" y="270" width="190" height="34" rx="6"/><text x="765" y="292" text-anchor="middle">D3D7 / D3D8 helpers</text>
+  <rect class="box3" x="670" y="270" width="190" height="34" rx="6"/><text x="765" y="292" text-anchor="middle">D3D7 / 8 / 9 helpers</text>
   <path class="arrow" d="M190 74V108"/><path class="arrow" d="M240 160L360 196"/><path class="arrow" d="M660 160L540 196"/><path class="arrow" d="M450 246V276"/><path class="arrow" d="M555 221L668 245"/>
   <path class="dashed" d="M290 60H330V300H343"/><text class="small" x="326" y="272" text-anchor="end">every library may use utils</text>
 </svg>
 <figcaption>The rule: a library uses only the ones below it, and <code>utils</code> uses none of them. The arrows are what each <code>CMakeLists.txt</code> links (<code>target_link_libraries</code>). A test fails if a file of <code>utils</code> includes anything from another library or a program.</figcaption>
 </figure>
 <h3>What each library is for</h3>
+<p>So when you look for something, ask what it has to know. If it knows a recording, it is in <code>analysis</code>. If it decides where the eyes are, it is in <code>stereo</code>. If it knows neither, it is probably in <code>utils</code>.</p>
 <table>
 <tr><th>Library</th><th>CMake target</th><th>What it is for</th><th>Its parts</th></tr>
 <tr><td><code>utils</code></td><td><code>Utils</code></td><td>What no other library owns and any may use. It links third-party code (Dear ImGui from the submodule, miniz) and the system, nothing of the project.</td><td><code>images</code>, <code>binary_io</code>, <code>json</code>, <code>command_line</code>, <code>cpu</code>, <code>hashing</code>, <code>parallel</code>, <code>statistics</code>, <code>strings</code>, <code>files</code>, <code>graphics</code>, <code>ui</code>, <code>d3d12</code></td></tr>
-<tr><td><code>analysis</code></td><td><code>Analysis</code></td><td>Turns a workload into a model and the model into a recipe; also reads and applies recipes.</td><td><code>api_dump_analysis</code> (with the front ends), <code>api_dump_dependencies</code>, <code>api_dump_slicing</code>, <code>api_dump_textures</code>, <code>recipe</code></td></tr>
-<tr><td><code>stereo</code></td><td><code>Stereo</code></td><td>What the converter decides and what it hands on, whatever the API is.</td><td><code>core</code>, <code>session</code>, <code>transport</code></td></tr>
+<tr><td><code>analysis</code></td><td><code>Analysis</code></td><td>Turns a workload into a model and the model into a recipe; also reads and applies recipes, and changes the shaders that a recipe names.</td><td><code>api_dump_analysis</code> (with the front ends), <code>api_dump_dependencies</code>, <code>api_dump_index</code>, <code>api_dump_slicing</code>, <code>api_dump_textures</code>, <code>recipe</code></td></tr>
+<tr><td><code>stereo</code></td><td><code>Stereo</code></td><td>What the converter and the replay both need: where the eyes are, and how an image is handed on. Nearly all of it knows no API; <code>D3D9</code> and <code>OpenGL</code> hold what the live and the replayed version of one API share.</td><td><code>core</code>, <code>D3D9</code>, <code>OpenGL</code>, <code>session</code>, <code>transport</code></td></tr>
 <tr><td><code>headset</code></td><td><code>Headset</code></td><td>Shows the images in a headset. Its <code>xr</code> part is built in the 64-bit tree only.</td><td><code>d3d12</code>, <code>xr</code>, <code>vr_devices</code></td></tr>
-<tr><td><code>vr_player</code></td><td><code>VRPlayerBackend</code></td><td>What the VR player is made of besides the window and the headset.</td><td><code>app_catalog</code>, <code>app_installer</code></td></tr>
+<tr><td><code>vr_player</code></td><td><code>VRPlayerBackend</code></td><td>What the VR player is made of besides the window and the headset.</td><td><code>app_catalog</code>, <code>app_installer</code>, <code>app_thumbnails</code></td></tr>
 </table>
 <h3>Parts, folders and includes</h3>
+<p>Once you know the name of a class, you know its file, and the other way round:</p>
 <ul>
   <li>A part is a folder and a namespace of its library: <code>src/libs/analysis/recipe</code> is <code>Analysis::Recipe</code>.</li>
   <li>Headers sit beside their sources.</li>
@@ -95,25 +98,25 @@
   <rect class="box2" x="10" y="10" width="170" height="310" rx="8"/><text class="title" x="95" y="34" text-anchor="middle">utils</text>
   <text class="small" x="26" y="60">images, binary_io, json</text><text class="small" x="26" y="82">command_line, cpu, hashing</text><text class="small" x="26" y="104">parallel, statistics</text><text class="small" x="26" y="126">strings, files, graphics</text><text class="small" x="26" y="148">ui, d3d12</text>
   <rect class="box" x="195" y="10" width="190" height="310" rx="8"/><text class="title" x="290" y="34" text-anchor="middle">analysis</text>
-  <text class="small" x="209" y="60">api_dump_analysis</text><text class="small" x="209" y="78">  (with the front ends)</text><text class="small" x="209" y="104">api_dump_dependencies</text><text class="small" x="209" y="130">api_dump_slicing</text><text class="small" x="209" y="156">api_dump_textures</text><text class="small" x="209" y="182">recipe</text>
+  <text class="small" x="209" y="60">api_dump_analysis</text><text class="small" x="209" y="78">  (with the front ends)</text><text class="small" x="209" y="104">api_dump_dependencies</text><text class="small" x="209" y="130">api_dump_index</text><text class="small" x="209" y="156">api_dump_slicing</text><text class="small" x="209" y="182">api_dump_textures</text><text class="small" x="209" y="208">recipe</text>
   <rect class="box" x="400" y="10" width="170" height="310" rx="8"/><text class="title" x="485" y="34" text-anchor="middle">stereo</text>
-  <text class="small" x="416" y="60">core</text><text class="small" x="416" y="82">session</text><text class="small" x="416" y="104">transport</text>
+  <text class="small" x="416" y="60">core</text><text class="small" x="416" y="82">D3D9, OpenGL</text><text class="small" x="416" y="104">session</text><text class="small" x="416" y="126">transport</text>
   <rect class="box" x="585" y="10" width="150" height="310" rx="8"/><text class="title" x="660" y="34" text-anchor="middle">headset</text>
   <text class="small" x="601" y="60">d3d12</text><text class="small" x="601" y="82">xr</text><text class="small" x="601" y="104">vr_devices</text>
   <rect class="box" x="750" y="10" width="140" height="310" rx="8"/><text class="title" x="820" y="34" text-anchor="middle">vr_player</text>
-  <text class="small" x="766" y="60">app_catalog</text><text class="small" x="766" y="82">app_installer</text>
+  <text class="small" x="766" y="60">app_catalog</text><text class="small" x="766" y="82">app_installer</text><text class="small" x="766" y="104">app_thumbnails</text>
 </svg>
 <figcaption>Each column is a library under <code>src/libs</code>; each line is a part, a folder and a namespace.</figcaption>
 </figure>
 
 <h3 id="programs-link">What the programs link</h3>
-<p>A program links the libraries it needs and, where it needs them, parts of the submodule. Whatever a library links comes along.</p>
+<p>The programs are thin; most of what they do is in the libraries they link. If you change a library, this table says which programs to try afterwards. Whatever a library links comes along.</p>
 <table>
 <tr><th>Program</th><th>Libraries of the project</th><th>From the submodule</th></tr>
 <tr><td><code>VRPlayer</code></td><td><code>Headset</code>, <code>Stereo</code>, <code>Utils</code>, <code>VRPlayerBackend</code></td><td><code>InjectionLauncher</code></td></tr>
 <tr><td><code>StereoPresenter</code></td><td><code>Headset</code>, <code>Stereo</code>, <code>Utils</code></td><td></td></tr>
 <tr><td><code>StereoLauncher</code></td><td><code>Stereo</code></td><td><code>InjectionLauncher</code></td></tr>
-<tr><td><code>StereoConverterDLL</code></td><td><code>Stereo</code></td><td><code>APIInterceptor</code>, <code>D3D7Utils</code>, <code>D3D8Utils</code></td></tr>
+<tr><td><code>StereoConverterDLL</code></td><td><code>Stereo</code></td><td><code>APIInterceptor</code>, <code>D3D7Utils</code>, <code>D3D8Utils</code>, <code>D3D9Utils</code></td></tr>
 <tr><td><code>APIDump*Extractor</code>, <code>APIDump*Query</code>, <code>APIDumpSlicer</code></td><td><code>Analysis</code></td><td></td></tr>
 <tr><td><code>RecipeBake</code></td><td><code>Analysis</code>, <code>Stereo</code></td><td></td></tr>
 <tr><td><code>StereoReplayEngineDLL</code></td><td><code>Analysis</code>, <code>Stereo</code></td><td><code>ReplayEngineCore</code>, <code>APIDumpLoader</code></td></tr>
@@ -122,7 +125,7 @@
 </table>
 
 <h2 id="tree">Source tree and release</h2>
-<p>The tree of the source is the tree of the release. Three rules:</p>
+<p>Suppose <code>StereoLauncher_x86.exe</code> misbehaves on somebody&#8217;s computer and you want its source. You do not have to search: it is in <code>runtime\</code> of the release, so it is in <code>src/runtime</code> of the repository. The tree of the source is the tree of the release, and three rules keep it so:</p>
 <ul>
   <li>A program is in a folder of the name of its file, in <code>snake_case</code>, without the prefix its group gives (<code>Stereo</code> in <code>runtime</code>, <code>StereoReplay</code> in <code>tools/stereo_replay</code>).</li>
   <li>That folder is in the folder its file installs to.</li>
@@ -149,6 +152,7 @@
 </table>
 
 <h2 id="processes">The processes of a live session</h2>
+<p>So much for the code at rest. When somebody presses Launch, four processes come to life. They have to be separate: the converter must live inside the program, the program is 32-bit, and a headset can only be reached from a 64-bit process.</p>
 <figure>
 <svg viewBox="0 0 900 340" role="img" aria-label="The processes of a live session">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -176,12 +180,12 @@
   <li>The controls of the player travel the other way through the same channel.</li>
 </ol>
 <h3>32-bit and 64-bit</h3>
-<p>The launcher and the converter match the bitness of the application (the supported applications are 32-bit); everything that touches the headset is 64-bit.</p>
+<p>A DLL can only be loaded into a process of its own kind. That one rule of Windows decides how each program is built:</p>
 <ul>
-  <li>Built for both, with an <code>_x86</code> and an <code>_x64</code> file in the release: the launcher, the converter, the replay engine, player and inspector, the dumper.</li>
-  <li>64-bit only in the release: <code>VRPlayer</code>, the presenter, the analysis tools and the printer (only the 64-bit tree installs them).</li>
+  <li>What goes into the program, or plays its recording, is built for both, with an <code>_x86</code> and an <code>_x64</code> file in the release: the launcher, the converter, the replay engine, player and inspector, the dumper.</li>
+  <li>Everything else is 64-bit only in the release: <code>VRPlayer</code>, the presenter, the analysis tools and the printer (only the 64-bit tree installs them).</li>
 </ul>
-<p>See <a href="live-conversion.html">Live conversion</a>.</p>
+<p>What the converter does once it is inside is the story of <a href="live-conversion.html">Live conversion</a>.</p>
 <figure>
 <svg viewBox="0 0 900 250" role="img" aria-label="The 32-bit side and the 64-bit side, joined by the frame channel">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -202,16 +206,17 @@
 </figure>
 
 <h2 id="data">The files that flow between them</h2>
+<p>A live session needs one file, the recipe. It took several others to make it. They exist because reading a recording takes minutes: each tool does its slow work once and leaves the result for the next.</p>
 <figure>
 <svg viewBox="0 0 900 300" role="img" aria-label="Files and the tools that make and read them">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
   <rect class="box" x="10" y="100" width="100" height="46" rx="6"/><text x="60" y="127" text-anchor="middle">APIDumper</text>
-  <rect class="box3" x="140" y="100" width="110" height="46" rx="6"/><text x="195" y="120" text-anchor="middle">.workload</text><text class="small" x="195" y="136" text-anchor="middle">+ .index</text>
+  <rect class="box3" x="140" y="100" width="110" height="46" rx="6"/><text x="195" y="128" text-anchor="middle">.workload</text>
   <rect class="box" x="290" y="40" width="130" height="46" rx="6"/><text x="355" y="60" text-anchor="middle">Analysis</text><text class="small" x="355" y="76" text-anchor="middle">Extractor</text>
   <rect class="box3" x="450" y="40" width="90" height="46" rx="6"/><text x="495" y="68" text-anchor="middle">.passes</text>
   <rect class="box" x="290" y="160" width="130" height="46" rx="6"/><text x="355" y="180" text-anchor="middle">Dependency</text><text class="small" x="355" y="196" text-anchor="middle">Extractor</text>
   <rect class="box3" x="450" y="160" width="90" height="46" rx="6"/><text x="495" y="188" text-anchor="middle">.deps</text>
-  <rect class="box" x="580" y="96" width="120" height="54" rx="6"/><text x="640" y="120" text-anchor="middle">RecipeBake</text><text class="small" x="640" y="138" text-anchor="middle">+ hand-written rules</text>
+  <rect class="box" x="580" y="96" width="120" height="54" rx="6"/><text x="640" y="120" text-anchor="middle">RecipeBake</text><text class="small" x="640" y="138" text-anchor="middle">+ what a person wrote</text>
   <rect class="box3" x="740" y="96" width="140" height="54" rx="6"/><text x="810" y="120" text-anchor="middle">recipe .json</text><text class="small" x="810" y="138" text-anchor="middle">read by every user</text>
   <rect class="box2" x="580" y="200" width="300" height="52" rx="6"/><text x="730" y="222" text-anchor="middle">launcher + converter · replay player and inspector</text><text class="small" x="730" y="240" text-anchor="middle">(the players also use .deps, to seek quickly)</text>
   <path class="arrow" d="M110 123H138"/><path class="arrow" d="M250 112L288 70"/><path class="arrow" d="M250 134L288 178"/><path class="arrow" d="M420 63H448"/><path class="arrow" d="M420 183H448"/>
@@ -226,17 +231,20 @@
 </figure>
 <ul>
   <li>Everything that needs to know about a program reads the recipe.</li>
-  <li>The live converter reads no workload: it runs the front ends of the analysis on the calls as they come.</li>
-  <li>The replay tools read the workload, and the <code>.deps</code> file to seek.</li>
+  <li>The live converter reads no workload. It runs the front ends of the analysis on the calls as they come. For Direct3D 9 it does not need to: it only looks at which shaders a draw uses, and the recipe says the rest.</li>
+  <li>For a program with vertex shaders the arrow also goes back: the analysis can only tell how far away a draw is if a recipe says which shader constants hold the camera (<code>APIDumpAnalysisExtractor --recipe</code>).</li>
+  <li>The replay tools read the workload, and the <code>.deps</code> file to seek. They and the slicer also need an <code>.index</code> file, which says where in the workload each frame is; whoever needs it first makes it.</li>
   <li><code>RecipeBake</code> reads a recipe and a <code>.passes</code> file (and a <code>.deps</code> file when it bakes). Its modes <code>--check</code>, <code>--overlays</code>, <code>--parity</code> and <code>--scenes</code> write nothing and report.</li>
   <li>The query programs read the <code>.passes</code>, <code>.deps</code> and <code>.textures</code> files and print what they say.</li>
 </ul>
 
 <h2 id="where">Where to look</h2>
+<p>You will rarely read this project from top to bottom. More often you come with a wish, so this table starts from the wish. Paths are below <code>src/</code> unless they say otherwise.</p>
 <table>
 <tr><th>If you want to change…</th><th>Look in</th></tr>
 <tr><td>How far apart the eyes are, where they converge, the comfort limits (<code>detect_cuts_by_depth</code>, <code>ease_by_time</code>, <code>snap_at_cuts</code>)</td><td><code>libs/stereo/core</code> (<code>ConvergenceModel</code>), the baker in <code>tools/analysis/recipe_bake</code>; see <a href="stereo.html">Stereo</a></td></tr>
-<tr><td>How a draw is classified live (scene, interface, skipped)</td><td><code>libs/stereo/core</code> (<code>RecipeStereoPlanner</code>), <code>libs/analysis/recipe</code> (<code>RecipeApplier</code>)</td></tr>
+<tr><td>How a draw is classified live (scene, interface, skipped)</td><td><code>libs/stereo/core</code> (<code>RecipeStereoPlanner</code>), <code>libs/analysis/recipe</code> (<code>RecipeApplier</code>); for Direct3D 9 <code>D3D9ShaderDrawAnalyzer</code> in <code>runtime/converter_dll/D3D9</code></td></tr>
+<tr><td>How the vertex shaders of a program are changed</td><td><code>libs/analysis/recipe</code> (<code>ShaderBytecodePatcher</code>, <code>DrawShiftDecider</code>), <code>libs/stereo/D3D9</code> (<code>D3D9EditedShaderTable</code>)</td></tr>
 <tr><td>What the analysis understands of an API</td><td><code>libs/analysis/api_dump_analysis/frontends/&lt;api&gt;</code></td></tr>
 <tr><td>How the second eye is drawn in the running program</td><td><code>runtime/converter_dll/&lt;api&gt;</code> (the eye renderer of the API)</td></tr>
 <tr><td>How the converter follows the calls of the program, and passes the frames on</td><td><code>runtime/converter_dll</code> (<code>LiveStereoConverter</code>, <code>LiveCallAnalyzer</code>, <code>PacedFramePublisher</code>)</td></tr>

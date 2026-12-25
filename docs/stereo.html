@@ -25,12 +25,13 @@
 </nav></header>
 <main>
 <h1>How stereo separation is done</h1>
-<p class="lead">Two cameras a little apart, an agreed plane where their pictures coincide, and limits so that nothing is uncomfortable. This page derives the maths, says where in the code each number comes from, and lists what goes wrong when one is off.</p>
+<p class="lead">Show each eye its own picture, and the brain builds a room out of the two. Get the difference between them slightly wrong, and it builds a headache instead. This page starts from what the eyes need, derives the one formula that everything rests on, and follows it into the code: where each number comes from, and what you see when one is off.</p>
 <ol class="toc">
   <li><a href="#goal">What we are after</a></li>
   <li><a href="#disparity">One formula for the parallax</a></li>
   <li><a href="#matrices">With matrices: the view and the projection</a></li>
   <li><a href="#screen">Without matrices: vertices in pixels</a></li>
+  <li><a href="#shaders">In the shader: positions the graphics card computes</a></li>
   <li><a href="#separation">How far apart the eyes are</a></li>
   <li><a href="#convergence">Where the eyes converge</a></li>
   <li><a href="#comfort">The comfort limit</a></li>
@@ -103,7 +104,14 @@
 <p>Everything else on this page follows from one formula. With cameras a separation <code>s</code> apart converging at <code>d</code>, a point at depth <code>z</code> (measured along the way the camera looks, not the straight-line distance) has, between the two pictures, a horizontal difference of</p>
 <div class="math">parallax(z) = s · Px · (1/z − 1/d) / 2        (as a part of the width of the picture)
 <span class="why"><code>Px</code> is the x scale of the projection, <code>cot(horizontal field of view / 2)</code>. Zero at <code>z = d</code>, positive for nearer, negative for farther. It is linear in <code>1/z</code>, not in <code>z</code>: a thing that is twice as near has twice the parallax, however near it is already.</span></div>
-<p>Two paths of the code produce it, because programs come in two kinds: ones whose geometry goes through matrices that we can change (Direct3D 8, OpenGL), and ones that hand over vertices already in pixels (Direct3D 7, and the XYZRHW vertices that a Direct3D 8 program gives in a <code>DrawPrimitiveUP</code> or <code>DrawIndexedPrimitiveUP</code> call).</p>
+<p>The formula is the easy part. To apply it, we have to get hold of the position of every vertex somewhere on its way to the screen, and programs differ in where that is possible. There are three places, and so three paths in the code:</p>
+<table>
+<tr><th>Where the position can be caught</th><th>Which programs</th><th>What we change</th></tr>
+<tr><td>In the matrices that the program hands to the API</td><td>Direct3D 8, OpenGL</td><td><a href="#matrices">The matrices</a></td></tr>
+<tr><td>In the vertices, which are in pixels already</td><td>Direct3D 7, and the XYZRHW vertices that a Direct3D 8 program gives in a <code>DrawPrimitiveUP</code> or <code>DrawIndexedPrimitiveUP</code> call</td><td><a href="#screen">The vertices</a></td></tr>
+<tr><td>Only on the graphics card, in a vertex shader</td><td>Direct3D 9</td><td><a href="#shaders">The shader</a></td></tr>
+</table>
+<p>The first two look like this; the third does what the first does, one step later.</p>
 <figure>
 <svg viewBox="0 0 900 200" role="img" aria-label="The two paths from a program's draw to the two pictures">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -194,8 +202,20 @@ shift(right eye) = −shift(left eye)
 </figure>
 <p>Which draw is moved how is decided by <code>ScreenParallaxPlanner</code> (<code>libs/stereo/core</code>), which the replay engine and the live converter both use. The bytes are moved by <code>ScreenSpaceVertexShifter</code>, through <code>RecipeStereoPlanner::make_screen_vertices</code> in the converter and directly in the replay.</p>
 
+<h2 id="shaders">In the shader: positions the graphics card computes</h2>
+<p>A newer program uploads its vertices once and lets a vertex shader place them. There is no matrix call to change: the matrix is just four of the many constants that the program uploads, and only the shader knows which. The vertices are of no use either, because they are not placed yet. What is left is the shader itself.</p>
+<p>Whatever a vertex shader does, it ends by writing a position in clip space, where <code>w</code> is the depth. So the two steps of the matrix path, moving the camera and sliding the picture, become one small addition at the very end:</p>
+<div class="math">x' = x + a + b · w        a = ±(s/2) · Px,   b = −a / d        (+ for the left eye)
+<span class="why">After the division by <code>w</code> this adds <code>a · (1/w − 1/d)</code>: the formula above, with <code>w</code> in the place of <code>z</code>. At <code>w = d</code> nothing moves. <code>Stereo::Core::EyeShiftPlanner</code> works <code>a</code> and <code>b</code> out.</span></div>
+<ul>
+  <li><strong>The instructions come from the recipe.</strong> It says for each shader of the program which words of its code to change (<a href="recipes.html#format-shaders">Positions computed in shaders</a>). The graphics card gets the changed copy, and the vertices never pass through the CPU.</li>
+  <li><strong>The numbers come from us.</strong> The changed shaders read <code>a</code> and <code>b</code> from a constant that the program does not use. Changing eyes means setting that one constant.</li>
+  <li><strong>A whole frame uses one pair.</strong> Such programs draw a surface several times, once for each light, and keep only pixels with exactly the same depth. If the distance changed between two of those draws, the surface would break up into stripes.</li>
+</ul>
+<p>The constant has two numbers to spare. They hold a correction for programs that move their full-screen effects by half a pixel, as Direct3D 9 programs do to hit the centers of the texels: when the picture is enlarged, half a pixel is another distance. In a picture of the size that the program asks for, the correction is 0.</p>
+
 <h2 id="separation">How far apart the eyes are</h2>
-<p>The separation is not a fixed number of the program's units: a corridor and a hillside would need very different ones. It follows the distance at which the eyes converge, by the rule of thumb that the cameras of a stereo shot are a thirtieth of that distance apart, and it is scaled by what the person asks and by the person's eyes:</p>
+<p>We can now move every vertex by any amount. The question that is left is the harder one: by how much? The separation is not a fixed number of the program's units: a corridor and a hillside would need very different ones. It follows the distance at which the eyes converge, by the rule of thumb that the cameras of a stereo shot are a thirtieth of that distance apart, and it is scaled by what the person asks and by the person's eyes:</p>
 <figure>
 <svg viewBox="0 0 900 200" role="img" aria-label="How the separation is worked out">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -214,13 +234,13 @@ shift(right eye) = −shift(left eye)
 <tr><th>Term</th><th>What it is</th><th>Where it comes from</th></tr>
 <tr><td>Depth strength</td><td>The player's <em>Depth</em> choice: Reduced (0.65), Natural (1, the default) or More (1.25).</td><td>VR player; it can change while the program runs.</td></tr>
 <tr><td>IPD scale</td><td>The person's distance between the eyes against the 64 mm that the one thirtieth is meant for. Kept between 0.7 and 1.4.</td><td>The presenter takes the distance between the two views OpenXR gives each frame, smooths it (5% per frame), and sends the scale through the frame channel when it changes by half a percent.</td></tr>
-<tr><td>Ceiling</td><td>What the eyes can bear at the nearest and farthest surfaces of the scene (see <a href="#comfort">The comfort limit</a>). No strength lifts it: a strength above 1 is capped by it, and one below 1 brings it down with it.</td><td>Baked per scene, or measured live.</td></tr>
+<tr><td>Ceiling</td><td>What the eyes can bear at the nearest and farthest surfaces of the scene (see <a href="#comfort">The comfort limit</a>). A strength below 1 brings it down. One above 1 does not lift it, unless the recipe lets the ceiling follow (<code>comfort.limits_follow_strength</code>).</td><td>Baked per scene, or measured live.</td></tr>
 <tr><td>No strength set, or no convergence distance</td><td>The separation is the number that was set, and nothing is scaled.</td><td>A replay with <code>--eye-separation</code>, or a test.</td></tr>
 </table>
 
 
 <h2 id="convergence">Where the eyes converge</h2>
-<p>The convergence distance is a property of the scene, so the analysis measures it instead of asking anyone. For every pass it counts how deep what the pass draws is, and keeps the count as a <strong>depth histogram</strong>: a row of logarithmic bins (eight to each doubling of the distance), each holding the number of vertices drawn in that range.</p>
+<p>The separation follows the convergence distance, so everything now hangs on that one number. It is a property of the scene, so the analysis measures it instead of asking anyone. For every pass it counts how deep what the pass draws is, and keeps the count as a <strong>depth histogram</strong>: a row of logarithmic bins (eight to each doubling of the distance), each holding the number of vertices drawn in that range.</p>
 <p><em>Depth</em> is where the origin of the object is along the way the camera looks (the translation of its model matrix, through the view matrix). It is only worked out for a perspective camera. For a draw whose vertices are in pixels it is the median of <code>1/rhw</code> over its vertices.</p>
 <figure>
 <svg viewBox="0 0 900 240" role="img" aria-label="A depth histogram with its median marked as the convergence distance">
@@ -240,9 +260,10 @@ shift(right eye) = −shift(left eye)
 <tr><td>Per scene (<code>scene_convergence</code>)</td><td>The baker merges the histograms of the passes that the recipe affects, for each frame shape, and takes the median. The comfort settings then act on it (balancing, <code>scene_overrides</code>).</td><td>A frame of a shape that is known.</td></tr>
 <tr><td>Per draw signature (<code>convergence</code>)</td><td>The same median over the passes that draw a signature.</td><td>A draw whose scene is not known when it is issued.</td></tr>
 <tr><td>Balanced</td><td>With <code>comfort.balance_convergence</code> and both parallax limits, the distance goes where the nearest surfaces have all of the near limit and the farthest all of the far one (below).</td><td>A scene with a sky behind a near object, which the median would make flat. A distance that <code>scene_overrides</code> gives for a scene is kept.</td></tr>
-<tr><td>Measured live</td><td>With <code>comfort.measure_depth</code>, the depth buffer of each frame is measured, by the OpenGL converter and by the replay of OpenGL and Direct3D 9 (<code>DepthRangeMeasurer</code>, <code>FastDepthRangeMeasurer</code> with AVX2): the median of the pixels that were drawn to, and the nearest and farthest <code>near_fraction</code> of them. <code>SceneDepthTracker::on_frame_depth</code> takes the distance and the ceiling from that, as the baker does for a scene.</td><td>What the baked values do not fit: display lists, a camera that flies past a near surface.</td></tr>
+<tr><td>Measured live</td><td>With <code>comfort.measure_depth</code>, the depth buffer of each frame is measured, for OpenGL and Direct3D 9, live and in the replay (<code>DepthRangeMeasurer</code>, <code>FastDepthRangeMeasurer</code> with AVX2): the median of the pixels that were drawn to, and the nearest and farthest <code>near_fraction</code> of them. <code>SceneDepthTracker::on_frame_depth</code> takes the distance and the ceiling from that, as the baker does for a scene.</td><td>What the baked values do not fit: display lists, a camera that flies past a near surface.</td></tr>
 <tr><td>Set by the player</td><td>The player's own value.</td><td>Wins over the scene's, which wins over the draw's.</td></tr>
 </table>
+<p>Direct3D 9 uses only the measured one: a whole frame has one shift, so there is nothing to look up for a draw. The measuring is cheap, because it is done on a small copy of the depth buffer, at most 320 pixels wide. The live converter does not wait for the copy, so what it knows is the depth of the frame before.</p>
 <p>The balanced distance solves <code>1/d = 1/z<sub>near</sub> − (1/z<sub>near</sub> − 1/z<sub>far</sub>) · near / (near + far)</code>, where <code>near</code> and <code>far</code> are the two parallax limits. In <code>1/z</code> it splits the span between the farthest and the nearest surface in the ratio of the limits.</p>
 <figure>
 <svg viewBox="0 0 900 260" role="img" aria-label="The balanced convergence distance splits the span of 1/z in the ratio of the two parallax limits">
@@ -261,7 +282,7 @@ shift(right eye) = −shift(left eye)
 <figcaption>The line is the parallax at the largest separation that keeps both surfaces inside their limits. It crosses zero at <code>1/d</code>, which is where the span of <code>1/z</code> is divided in the ratio <code>far : near</code>.</figcaption>
 </figure>
 <h3>Easing</h3>
-<p>The distance eases toward the target of the last frame along the logarithm, since a depth is felt in proportion to itself: 5% of the way in each frame. Three comfort options of the recipe change that, and all are off unless it asks for them: <code>ease_by_time</code> makes the step depend on the time the frame took, <code>snap_at_cuts</code> takes a cut at once, and <code>detect_cuts_by_depth</code> does so too, but tells a cut from an object that passes the camera by the whole measured depth.</p>
+<p>A distance that jumped with every measurement would make the whole room twitch. So the distance eases toward the target of the last frame along the logarithm, since a depth is felt in proportion to itself: 5% of the way in each frame. Three comfort options of the recipe change that, and all are off unless it asks for them: <code>ease_by_time</code> makes the step depend on the time the frame took, <code>snap_at_cuts</code> takes a cut at once, and <code>detect_cuts_by_depth</code> does so too, but tells a cut from an object that passes the camera by the whole measured depth.</p>
 <figure>
 <svg viewBox="0 0 900 220" role="img" aria-label="The convergence distance follows its target slowly, and jumps at a cut">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -286,7 +307,7 @@ shift(right eye) = −shift(left eye)
 </table>
 
 <h2 id="comfort">The comfort limit</h2>
-<p>Parallax grows without bound for something near the camera, and a wall at arm's length with the natural separation would be painful. The recipe's <code>comfort</code> section says how much is acceptable, and the baker turns it into a ceiling of the separation for each scene.</p>
+<p>A good distance and a natural separation still do not protect anyone from a camera that brushes past a wall. Parallax grows without bound for something near the camera, and a wall at arm's length with the natural separation would be painful. The recipe's <code>comfort</code> section says how much is acceptable, and the baker turns it into a ceiling of the separation for each scene.</p>
 <figure>
 <svg viewBox="0 0 900 270" role="img" aria-label="The separation is lowered until the nearest surface has the allowed parallax">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -324,7 +345,7 @@ shift(right eye) = −shift(left eye)
 <p>The other <code>comfort</code> fields are explained where they act: <code>balance_convergence</code> and <code>measure_depth</code> in <a href="#convergence">Where the eyes converge</a>; <code>overlay_parallax</code>, <code>part_parallax</code> and <code>automatic_layers</code> in <a href="#interface">What is not moved, and what is pushed</a>.</p>
 
 <h2 id="interface">What is not moved, and what is pushed</h2>
-<p>A draw the recipe leaves alone (an interface: text, a menu) is drawn the same in both pictures, which means with zero parallax: at the screen. That is right for text, but a scene that comes out in front of it makes the interface seem to sink into the scene. The fix is to push such draws toward the viewer by a little parallax of their own.</p>
+<p>So far everything was about the scene. But a title or a menu has no place in the scene, and needs a rule of its own. A draw the recipe leaves alone (an interface: text, a menu) is drawn the same in both pictures, which means with zero parallax: at the screen. That is right for text, but a scene that comes out in front of it makes the interface seem to sink into the scene. The fix is to push such draws toward the viewer by a little parallax of their own.</p>
 <figure>
 <svg viewBox="0 0 900 230" role="img" aria-label="An interface draw at the screen, and the same draw pushed in front of it">
   <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
@@ -343,13 +364,14 @@ shift(right eye) = −shift(left eye)
 <figcaption>The same picture of the draw, for each eye, moved sideways by half of <code>o</code> in opposite directions. <code>o</code> is <code>comfort.overlay_parallax</code>. The VR player switches the push on for a recipe that gives an amount.</figcaption>
 </figure>
 <h3>Which draws are pushed</h3>
-<p>The push is the same amount, <code>overlay_parallax</code>, as a part of the width of the picture (0.04 is four in a hundred). Which draws get it is one rule in <code>RecipeApplier::decide_draw()</code>, the same for every API and for the replay:</p>
+<p>The push is the same amount, <code>overlay_parallax</code>, as a part of the width of the picture (0.04 is four in a hundred). Which draws get it is one rule in <code>RecipeApplier::decide_draw()</code>, the same for the live converter and for the replay. It holds for Direct3D 7, Direct3D 8 and OpenGL; the draws of a Direct3D 9 program are not pushed.</p>
 <table>
 <tr><th>A draw is pushed if</th><th>Note</th></tr>
 <tr><td>the recipe lists it in <code>pushed</code></td><td>Left alone or affected. An affected one is pushed too in OpenGL, so that text and a logo stand off the layer they are drawn on. A fade, or a blur or glow that works on a copy of the picture, is not listed and so stays where it is.</td></tr>
-<tr><td>the recipe sets <code>comfort.push_unaffected</code> and the rules leave it alone</td><td>For an application whose left-alone draws are all an overlay (an interface). A recipe sets it when everything the rules leave alone is an overlay (the Direct3D recipes and one OpenGL recipe do); another lists the draws to push. With <code>comfort.leave_picture_filters_unpushed</code> a draw that samples a copy of the picture is left out (<a href="#picture-filter">below</a>).</td></tr>
+<tr><td>the recipe sets <code>comfort.push_unaffected</code> and the rules leave it alone</td><td>For an application whose left-alone draws are all an overlay (an interface). A recipe sets it when everything the rules leave alone is an overlay; another lists the draws to push. With <code>comfort.leave_picture_filters_unpushed</code> a draw that samples a copy of the picture is left out (<a href="#picture-filter">below</a>).</td></tr>
 </table>
-<p>The switch of the person (the VR player's, or <code>APISTEREO_PUSH_OVERLAY</code>) turns the push off for every API. Direct3D adds two limits: a draw into a texture is not pushed, because what it makes is used elsewhere, and neither is a draw that covers the view, which would leave a strip bare. In Direct3D a listed draw that the rules affect gets no push.</p>
+<p>The switch of the person (the VR player's, or <code>APISTEREO_PUSH_OVERLAY</code>) turns every push off; until somebody has touched that switch, the recipe decides (<code>comfort.push_by_default</code>). Direct3D 7 and 8 add two limits: a draw into a texture is not pushed, because what it makes is used elsewhere, and neither is a draw that covers the view, which would leave a strip bare. There, a listed draw that the rules affect gets no push.</p>
+<p>An OpenGL draw can also be held at a depth of its own, in front of the screen or behind it: a painted backdrop, for example, belongs far away, though nothing in the program says so. The recipe lists such draws in <a href="recipes.html#format-fixed-depth"><code>fixed_depth_draws</code></a>. They keep to the near and far limits, and the switch of the person does not touch them.</p>
 <h3 id="picture-filter">A glow that is made of the picture</h3>
 <p>Not everything that a program draws over the picture is content. A bloom is the picture itself: the program copies what it has rendered into a texture, then draws that texture back over the picture, blurred and added, and bright things seem to glow. Such a draw is left alone by the rules like any overlay, and with <code>push_unaffected</code> it would be pushed like one. That is a mistake you can see. The glow is made of the picture, so it has to stay on top of the light that made it, and a push moves it sideways by half of <code>overlay_parallax</code> in opposite directions for each eye. In each eye the glow ends up beside its light, a little nearer than the light. A scene of bright points then looks as if flares jump out of the screen.</p>
 <figure>
@@ -403,7 +425,7 @@ shift(right eye) = −shift(left eye)
 </svg>
 <figcaption>A bar from edge to edge, pushed for the left eye. Moved alone, its viewport leaves the left edge bare. Widened, the left edge stays and the right one goes past the view.</figcaption>
 </figure>
-<p>The push is also bounded by the comfort limit. The parallax is <code>overlay_parallax</code>, but no more than what is left of <code>max_near_parallax</code> after the layer of the draw.</p>
+<p>In OpenGL the push is also bounded by the comfort limit (in Direct3D 7 and 8 it is always the whole <code>overlay_parallax</code>). The parallax is <code>overlay_parallax</code>, but no more than what is left of <code>max_near_parallax</code> after the layer of the draw.</p>
 <figure>
 <svg viewBox="0 0 900 130" role="img" aria-label="The push is cut to what is left of the near limit after the layer of the draw">
   <text class="title" x="10" y="20">One draw, in parts of the width of the picture</text>
@@ -424,7 +446,7 @@ shift(right eye) = −shift(left eye)
 <h2 id="second-eye">Making the second picture</h2>
 <p>The matrices say what each eye should see; something still has to draw it twice. How that is done depends on the API, but the parts are the same: the planner (<code>RecipeStereoPlanner</code>) decides, an adapter in the converter carries it out.</p>
 <h3>Twins: one set of images for each eye</h3>
-<p>Every render target, depth buffer and texture the program renders to gets a copy, its <strong>twin</strong>, when the program makes it. A draw (or a clear, or a copy) is made again with the twins in place of what the program had set.</p>
+<p>The second eye needs somewhere to draw. In Direct3D 7, Direct3D 8 and OpenGL, every render target, depth buffer and texture the program renders to gets a copy, its <strong>twin</strong>, when the program makes it. A draw (or a clear, or a copy) is made again with the twins in place of what the program had set.</p>
 <ul class="tight">
   <li>The program's own calls make one eye: the left, for Direct3D 8.</li>
   <li>The converter repeats them on the twins for the other eye.</li>
@@ -459,15 +481,17 @@ shift(right eye) = −shift(left eye)
 <tr><td>Direct3D 8, matrices</td><td>The program's own draw is the left picture, with the matrices of the left eye put in the device. <code>D3D8EyeRenderer</code> repeats it on the twins with the matrices of the right eye (figure above).</td></tr>
 <tr><td>Vertices in pixels (Direct3D 7, and Direct3D 8 draws whose vertices come with the call)</td><td>The vertices have to be copied to be moved, so a moved draw is made by the renderer for <em>both</em> eyes, each with its own copy (<code>RecipeStereoPlanner::make_screen_vertices</code>). A draw that is not moved is made as the program made it.</td></tr>
 <tr><td>OpenGL</td><td>The camera is the model-view matrix, so the converter makes every draw itself, for both eyes, and the program's own call is not made. Each eye gets an eye matrix in front of the matrix the draw has (below, and <a href="live-conversion.html#opengl">Live conversion</a>).</td></tr>
+<tr><td>Direct3D 9</td><td>No twins of the picture: both eyes are drawn side by side into one surface, twice as wide, that stands in for the back buffer. Each draw to the picture is made twice, with the viewport of an eye and its shift, starting with the eye that is already set. Draws to other targets are made once (<a href="live-conversion.html#d3d9">Live conversion</a>).</td></tr>
 <tr><td><a href="replay.html">Offline replay</a></td><td>There is no running program to repeat calls for: the engine executes the whole frame twice, left then right, and puts the state of the device back between the two.</td></tr>
 </table>
 <div class="math">M<sub>draw</sub> = E<sub>eye</sub> · M<sub>program</sub>
 E<sub>eye</sub>: x → x + h + (h / d) · z,   h = +s/2 for the left eye, −s/2 for the right
 <span class="why"><code>RecipeStereoPlanner::make_eye_shift_matrix</code>: the translation <code>h</code> is element 12 of the column-major matrix, the shear <code>h/d</code> element 8. In the camera space of OpenGL the scene lies along −z, so a point at <code>z = −d</code> is shifted by <code>h − h = 0</code>: what is at the convergence distance stays put. With no convergence distance only the translation is made.</span></div>
 <h3>Rendering larger</h3>
-<p>The converter also renders larger than the program asks, so that the picture fills the headset's native resolution. The program's back buffer and render targets are made a scale larger. The scale is the least of three limits (what fits an eye with the program's own proportions, what the frame channel holds, what a surface of the API can be), never below 1 or above 4 (<code>RenderScalePlanner</code>, <code>ResolutionPolicy</code>; <a href="live-conversion.html#resolution">Live conversion</a>). When a size per eye is asked for, the image has exactly that size, and the picture is centered in it with black bars (<a href="live-conversion.html#eyelayout">Resolution per eye</a>).</p>
+<p>These programs ask for a picture of 640 x 480 or so, and in a headset that would be a blur. So the converter renders larger than it is asked to: the program's back buffer and render targets are made a scale larger. In Direct3D 9 only what the converter draws into is larger, and only if the recipe says which sizes of the program go with it (<a href="live-conversion.html#d3d9-size">Live conversion</a>). The scale is the least of three limits (what fits an eye with the program's own proportions, what the frame channel holds, what a surface of the API can be), never below 1 or above 4 (<code>RenderScalePlanner</code>, <code>ResolutionPolicy</code>; <a href="live-conversion.html#resolution">Live conversion</a>). When a size per eye is asked for, and the picture fits in it, the image has exactly that size, and the picture is centered in it with black bars (<a href="live-conversion.html#eyelayout">Resolution per eye</a>).</p>
 
 <h2 id="symptoms">When it looks wrong</h2>
+<p>Nobody notices a stereo picture that is right. One that is wrong is noticed at once, but it is hard to say why. This table goes from what you see back to the number behind it:</p>
 <table>
 <tr><th>What you see</th><th>Likely cause</th><th>Where to fix it</th></tr>
 <tr><td>An interface element is doubled, or different in the two eyes</td><td>its pass is not in <code>unaffected</code></td><td>the recipe's rules (<a href="analysis.html">Analysis</a>)</td></tr>
@@ -476,12 +500,15 @@ E<sub>eye</sub>: x → x + h + (h / d) · z,   h = +s/2 for the left eye, −s/2
 <tr><td>Something near has an extreme shift</td><td>the ceiling is too generous or the scene has none</td><td><code>comfort</code>: lower <code>max_near_parallax</code> or raise <code>near_fraction</code>; bake again</td></tr>
 <tr><td>Text sits inside the scene, at the depth of the screen</td><td>the draws left alone have no parallax of their own</td><td><code>comfort.overlay_parallax</code></td></tr>
 <tr><td>A crack in one eye, in the sky or a ground that meets the edge</td><td>a piece of a full-screen quad was left alone while its neighbour moved, or an edge was not held</td><td><code>ScreenParallaxPlanner</code> (the covering check), <code>ScreenSpaceVertexShifter::shift_vertices</code></td></tr>
-<tr><td>A screen of the program is mono</td><td>its frame shape is not in <code>known_shape_keys</code></td><td>capture it, bake again</td></tr>
+<tr><td>In the replay, a screen of the program is mono</td><td>its frame shape is not in <code>known_shape_keys</code></td><td>capture it, bake again</td></tr>
+<tr><td>Stripes on surfaces that are lit (Direct3D 9)</td><td>two shaders that draw one surface do not compute the shift in the same way</td><td><a href="recipes.html#format-shaders">the shader edits</a></td></tr>
+<tr><td>A glow leaves a strip at the border of the picture (Direct3D 9)</td><td>a full-screen effect is moved like the scene</td><td>the <code>shift</code> of its shader</td></tr>
 </table>
 
 <h2 id="limits">What is not covered</h2>
+<p>Some things are out of reach, and a few are left out on purpose:</p>
 <ul class="tight">
-  <li>A program that passes its matrices to a vertex shader as constants (<code>SetVertexShaderConstant</code>) has a camera that the converter cannot move: no rule can name it.</li>
+  <li>A Direct3D 8 program that passes its matrices to a vertex shader as constants (<code>SetVertexShaderConstant</code>) has a camera that the converter cannot move: no rule can name it, and only Direct3D 9 shaders can be edited.</li>
   <li>A pre-transformed vertex has no real depth, only <code>rhw</code>; the parallax of such a scene is as good as the field of view and convergence distance the recipe was given.</li>
   <li>The separation is a function of the convergence distance of the scene, not of what the viewer looks at. There is no eye tracking.</li>
   <li>Vertical parallax and toe-in are deliberately absent.</li>
