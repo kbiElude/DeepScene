@@ -38,6 +38,11 @@ namespace Stereo
             bool is_right_copy_read(const Analysis::Recipe::EyeDrawMode& in_draw_mode,
                                     const void*                          in_target_ptr) const;
 
+            /* To be called when a right copy is made before a call needs it. A clear then goes to both copies from the start, so that a draw for each eye which follows it needs no copy:
+             * a depth buffer cannot be copied on every device.
+             */
+            void on_right_copy_made(const void* in_target_ptr);
+
             /* Each of these plans a call, and takes it as made. A target must be in the list of a call only once. */
 
             /* Fills the targets with a value (a clear). */
@@ -57,7 +62,7 @@ namespace Stereo
             struct TargetState
             {
                 EyeContent content        = EyeContent::LEFT_ONLY;
-                bool       has_right_copy = false;                 /* a call was made twice with it */
+                bool       has_right_copy = false;                 /* a call was made twice with it, or the caller said so */
             };
 
             typedef std::unordered_map<const void*, TargetState> TargetStateMap;

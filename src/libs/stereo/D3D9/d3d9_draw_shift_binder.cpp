@@ -80,6 +80,13 @@ bool Stereo::D3D9::D3D9DrawShiftBinder::find_treatment(Interception::Hooks::D3D9
     bool                                               result            = false;
     Interception::Hooks::D3D9::IDirect3DVertexShader9* vertex_shader_ptr = nullptr;
 
+    if (m_shader_table.has_pixel_shader_list() )
+    {
+        *out_error_ptr = "The recipe says with the list shader_edits.pixel_shaders which draws are made for each eye. The live converter cannot do that: only the replay can.";
+
+        goto end;
+    }
+
     if (m_shader_table.needs_shaders_of_draws() )
     {
         const auto    get_pixel_shader_func_ptr  = APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_GETPIXELSHADER> (in_device_ptr,

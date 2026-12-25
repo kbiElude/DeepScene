@@ -36,6 +36,11 @@ bool Stereo::Core::EyeContentTracker::is_right_copy_read(const Analysis::Recipe:
             content      == EyeContent::OWN_PICTURES);
 }
 
+void Stereo::Core::EyeContentTracker::on_right_copy_made(const void* in_target_ptr)
+{
+    m_target_state_map[in_target_ptr].has_right_copy = true;
+}
+
 Stereo::Core::EyeWritePlan Stereo::Core::EyeContentTracker::plan_clear(const std::vector<WrittenTarget>& in_target_vec)
 {
     EyeWritePlan result;

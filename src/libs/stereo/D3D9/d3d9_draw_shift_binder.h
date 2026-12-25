@@ -16,7 +16,9 @@ namespace Stereo
 {
     namespace D3D9
     {
-        /* Gives the device the shift of an eye and the correction of the half pixels before a draw, or none of what the shaders that the device has now are not to be given (see D3D9EditedShaderTable). */
+        /* Gives the device the shift of an eye and the correction of the half pixels before a draw, or none of what the shaders that the device has now are not to be given (see D3D9EditedShaderTable).
+         * Refuses a recipe that lists pixel shaders: what a draw is given then depends on its render target, too (see D3D9EyeCallRepeater).
+         */
         class D3D9DrawShiftBinder
         {
         public:

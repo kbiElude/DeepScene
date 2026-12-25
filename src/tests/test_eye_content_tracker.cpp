@@ -102,6 +102,17 @@ TEST_F(EyeContentTrackerTest, AClearNeedsNoCopyOnceThereAreTwo)
                                     {make_added(&m_color)}).copied_target_vec.empty() );
 }
 
+TEST_F(EyeContentTrackerTest, AClearGoesToARightCopyThatWasMadeEarly)
+{
+    m_tracker.on_right_copy_made(&m_depth);
+
+    EXPECT_EQ  (m_tracker.get_content(&m_depth),
+                Stereo::Core::EyeContent::LEFT_ONLY);
+    EXPECT_TRUE(m_tracker.plan_clear({make_replaced(&m_depth)}).is_made_twice);
+    EXPECT_TRUE(m_tracker.plan_draw(EACH_EYE,
+                                    {make_added(&m_depth)}).copied_target_vec.empty() );
+}
+
 TEST_F(EyeContentTrackerTest, APoolTextureCanBeSharedAgain)
 {
     m_tracker.plan_draw(EACH_EYE,
@@ -201,7 +212,7 @@ TEST_F(EyeContentTrackerTest, RandomCallsGiveEachEyeThePictureItWouldHaveWithTwo
                   n_call < N_CALLS;
                 ++n_call)
     {
-        const uint32_t                           kind           = random_func(8); /* 0: a clear, 1: a copy, 2: a release, others: a draw */
+        const uint32_t                           kind           = random_func(8); /* 0: a clear, 1: a copy, 2: a release (and a new target), others: a draw */
         const auto                               draw_mode      = (random_func(2) == 0) ? EACH_EYE
                                                                                         : ONCE;
         std::array<uint32_t, N_TARGETS>          index_array    = {0, 1, 2, 3, 4, 5};
@@ -222,6 +233,11 @@ TEST_F(EyeContentTrackerTest, RandomCallsGiveEachEyeThePictureItWouldHaveWithTwo
             const uint32_t released_index = index_array.at(0);
 
             m_tracker.forget(&model_array.at(released_index) );
+
+            if (random_func(2) == 0)
+            {
+                m_tracker.on_right_copy_made(&model_array.at(released_index) );
+            }
 
             model_array.at  (released_index) = {value, value};
             tracked_array.at(released_index) = {value, ++unique_number};

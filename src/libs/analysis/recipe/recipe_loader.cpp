@@ -2005,6 +2005,7 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_pixel_shader(const Utils::Json
     const auto*       exceptions_ptr  = in_value.find_ptr("target_exceptions");
     const std::string exceptions_path = in_path +
                                         ".target_exceptions";
+    const auto*       fills_ptr       = in_value.find_ptr("fills_target");
     const auto*       hash_ptr        = in_value.find_ptr("hash");
     const std::string hash_path       = in_path +
                                         ".hash";
@@ -2021,7 +2022,7 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_pixel_shader(const Utils::Json
     }
 
     if (check_keys(in_value,
-                   {"drawn", "edits", "hash", "note", "target_exceptions"},
+                   {"drawn", "edits", "fills_target", "hash", "note", "target_exceptions"},
                    in_path,
                    out_error_ptr) == false)
     {
@@ -2068,6 +2069,19 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_pixel_shader(const Utils::Json
         {
             goto end;
         }
+    }
+
+    if (fills_ptr != nullptr)
+    {
+        if (fills_ptr->type != Utils::Json::JsonValueType::BOOL)
+        {
+            *out_error_ptr = in_path +
+                             ".fills_target: expected true or false";
+
+            goto end;
+        }
+
+        out_shader_ptr->is_target_filled = fills_ptr->bool_value;
     }
 
     if (exceptions_ptr != nullptr)

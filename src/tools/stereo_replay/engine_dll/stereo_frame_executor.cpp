@@ -27,6 +27,7 @@
 
 Stereo::Replay::EngineDLL::StereoFrameExecutor::StereoFrameExecutor()
     :m_block_projection_f32mat   (),
+     m_both_eyes_executor_ptr    (nullptr),
      m_boundary_timestamp_qpc    (0),
      m_depth_strength            (0.0f),
      m_eye_separation            (0.0f),
@@ -399,13 +400,14 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::capture_execution(const uin
 bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(const uint32_t& in_n_frame,
                                                                             bool*           out_has_workload_ended_ptr)
 {
-    bool         has_boundary = false;
-    bool         is_mono      = false; /* a texture that is carried over makes it so */
-    bool         is_rewritten = false;
-    bool         keeps_order  = false;
-    bool         result       = true;
-    bool         skips        = false;
-    bool         uses_history = false;
+    bool         has_boundary    = false;
+    bool         is_mono         = false; /* a texture that is carried over makes it so */
+    bool         is_rewritten    = false;
+    bool         keeps_order     = false;
+    const bool   makes_both_eyes = (m_both_eyes_executor_ptr != nullptr);
+    bool         result          = true;
+    bool         skips           = false;
+    bool         uses_history    = false;
 
     /* In the VARIANTS mode, the frames before the last one are played as in the TWICE mode, so that the back buffers the eyes carry
      * over are correct.
@@ -428,7 +430,8 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
 
     /* Classify the frame by the shape the analysis found. */
     if (has_boundary                     &&
-        m_recipe_applier_ptr != nullptr)
+        m_recipe_applier_ptr != nullptr  &&
+        m_session_ptr        != nullptr)
     {
         const auto& frame = m_session_ptr->get_completed_frame();
 
@@ -551,6 +554,28 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
 
             result = false;
         }
+    }
+
+    /* The shaders of a draw say what each eye is given, not its place in the frame, so the calls are played once and as they are. */
+    if (makes_both_eyes)
+    {
+        if (m_frame_mode == FrameExecution::VARIANTS)
+        {
+            m_host_ptr->fail("The recipe has each draw made for both eyes at once (shader_edits.pixel_shaders), so that a frame cannot be played once for each of several variants.");
+
+            result = false;
+        }
+        else
+        if (m_depth_strength       != 0.0f ||
+            m_frame_eye_separation != 0.0f)
+        {
+            /* Without the analysis nothing says how far away the scene is. A flat picture would pass for the right one. */
+            m_host_ptr->fail("The recipe has each draw made for both eyes at once (shader_edits.pixel_shaders). The replay finds no depth for such a recipe: it needs an eye separation of 0.");
+
+            result = false;
+        }
+
+        keeps_order = true;
     }
 
     m_skipped_call_range_vec.clear();
@@ -696,6 +721,14 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
                 in_n_execution == 0)
             {
                 result = measure_pass_depth();
+            }
+
+            /* There is one execution for both eyes. */
+            if (m_both_eyes_executor_ptr != nullptr                 &&
+                m_frame_mode             == FrameExecution::TWICE)
+            {
+                m_both_eyes_executor_ptr->set_shown_eye( (in_n_execution == 0) ? Analysis::Recipe::Eye::LEFT
+                                                                               : Analysis::Recipe::Eye::RIGHT);
             }
 
             if (result)
@@ -872,7 +905,14 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_frame(::Replay::Rep
                    n_frame                <= m_frame_execution.last_frame);
 
     m_host_ptr               = in_host_ptr;
-    m_eye_shift_executor_ptr = find_eye_shift_executor_ptr();
+    m_both_eyes_executor_ptr = find_both_eyes_executor_ptr();
+    m_eye_shift_executor_ptr = find_executor_ptr<IEyeShiftExecutor>();
+
+    if (m_both_eyes_executor_ptr != nullptr)
+    {
+        m_both_eyes_executor_ptr->set_eye_shifts({});
+        m_both_eyes_executor_ptr->set_shown_eye (m_frame_execution.eye);
+    }
 
     /* Only the affected draws of a frame that is rewritten are moved. */
     if (m_eye_shift_executor_ptr != nullptr)
@@ -911,9 +951,10 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_frame(::Replay::Rep
     /* The scenes are followed through every frame, however it is played, so that the strength can be changed at any time. The eyes of this
      * frame are what the frames before it said, as in live playback.
      */
-    if (result                            &&
-        m_boundary_timestamp_qpc != 0     &&
-        m_scene_depth_ptr        != nullptr)
+    if (result                              &&
+        m_boundary_timestamp_qpc != 0       &&
+        m_scene_depth_ptr        != nullptr &&
+        m_session_ptr            != nullptr)
     {
         m_scene_depth_ptr->on_frame_ended(m_session_ptr->get_completed_frame().shape_key,
                                           m_boundary_timestamp_qpc,
@@ -1408,21 +1449,19 @@ void Stereo::Replay::EngineDLL::StereoFrameExecutor::find_draw_starts(const Anal
     }
 }
 
-Stereo::Replay::EngineDLL::IEyeShiftExecutor* Stereo::Replay::EngineDLL::StereoFrameExecutor::find_eye_shift_executor_ptr() const
+Stereo::Replay::EngineDLL::IBothEyesExecutor* Stereo::Replay::EngineDLL::StereoFrameExecutor::find_both_eyes_executor_ptr() const
 {
-    IEyeShiftExecutor* result = nullptr;
+    IBothEyesExecutor* result_ptr = find_executor_ptr<IBothEyesExecutor>();
 
-    for (const auto executor_ptr : m_host_ptr->get_call_executor_ptr_vec() )
+    if (result_ptr != nullptr)
     {
-        result = dynamic_cast<IEyeShiftExecutor*>(executor_ptr);
-
-        if (result != nullptr)
+        if (result_ptr->makes_both_eyes() == false)
         {
-            break;
+            result_ptr = nullptr;
         }
     }
 
-    return result;
+    return result_ptr;
 }
 
 void Stereo::Replay::EngineDLL::StereoFrameExecutor::find_skipped_call_ranges(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame)
@@ -2423,9 +2462,17 @@ void Stereo::Replay::EngineDLL::StereoFrameExecutor::report_affected_draw(const 
 
 void Stereo::Replay::EngineDLL::StereoFrameExecutor::reset_session()
 {
-    m_session_ptr.reset(new Analysis::APIDumpAnalysis::Frontends::AnalysisSession(false /* in_keeps_history */) );
+    const auto& edit_set = m_recipe_applier_ptr->get_shader_edit_set();
 
-    m_session_ptr->set_shader_position_matrices(m_recipe_applier_ptr->get_shader_edit_set().position_matrix_map);
+    m_session_ptr.reset();
+
+    /* A recipe that lists the pixel shaders says with them how each draw is made, in any frame. */
+    if (edit_set.pixel_shader_vec.empty() )
+    {
+        m_session_ptr.reset(new Analysis::APIDumpAnalysis::Frontends::AnalysisSession(false /* in_keeps_history */) );
+
+        m_session_ptr->set_shader_position_matrices(edit_set.position_matrix_map);
+    }
 }
 
 bool Stereo::Replay::EngineDLL::StereoFrameExecutor::restore_view_matrix(const uint64_t& in_draw_call_index)

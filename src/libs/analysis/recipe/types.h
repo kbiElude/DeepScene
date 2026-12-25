@@ -433,6 +433,7 @@ namespace Analysis
             uint64_t                         code_hash            = 0;                     /* names the shader (see ShaderBytecodePatcher::compute_code_hash) */
             EyeDrawMode                      draw_mode            = EyeDrawMode::EACH_EYE;
             std::vector<ShaderEdit>          edit_vec;                                     /* as in EditedShader; can be empty                                */
+            bool                             is_target_filled     = false;                 /* the draws cover the whole target; the calls do not show that    */
             std::vector<DrawTargetException> target_exception_vec;
         };
 

@@ -42,17 +42,28 @@ namespace Stereo
                                       const uint32_t& in_n_frame,
                                       std::string*    out_error_ptr) const;
 
+            /* The same for a constant of the pixel shaders. True if the recipe changes no pixel shader. */
+            bool check_pixel_constant_write(const uint32_t& in_start_register,
+                                            const uint32_t& in_n_registers,
+                                            const uint32_t& in_n_frame,
+                                            std::string*    out_error_ptr) const;
+
             /* Forgets the shaders, not what the recipe says. */
             void clear();
 
             /* What a draw with the shaders is given; a draw with a vertex shader that was not added is given everything. Returns false, with the reason in the error, if the recipe does
-             * not list the vertex shader, or not the pixel shader where the shift depends on it, or if it has a list of pixel shaders, which nothing follows.
+             * not list the vertex shader, or not the pixel shader where the shift depends on it. Which draws are made for each eye is not part of it (see find_listed_pixel_shader()).
              */
             bool decide_treatment(const void*     in_vertex_shader_ptr,
                                   const void*     in_pixel_shader_ptr,
                                   const uint32_t& in_n_frame,
                                   DrawTreatment*  out_treatment_ptr,
                                   std::string*    out_error_ptr) const;
+
+            /* The code to create a pixel shader with, as for a vertex shader. */
+            bool edit_pixel_shader(const std::vector<uint32_t>& in_code_word_vec,
+                                   std::vector<uint32_t>*       out_code_word_vec_ptr,
+                                   std::string*                 out_error_ptr) const;
 
             /* The code to create a vertex shader with: changed as the recipe says, or as it is if the recipe does not list the shader (an application can create shaders that it never
              * draws with). Returns false, with the reason in the error, if the code is not what the edits expect.
@@ -61,11 +72,23 @@ namespace Stereo
                                     std::vector<uint32_t>*       out_code_word_vec_ptr,
                                     std::string*                 out_error_ptr) const;
 
+            /* What the recipe says about a pixel shader that a draw uses. Returns false, with the reason in the error, if its list does not have the shader: nobody knows then whether the
+             * draw is one for each eye.
+             */
+            bool find_listed_pixel_shader(const void*                                 in_pixel_shader_ptr,
+                                          const uint32_t&                             in_n_frame,
+                                          const Analysis::Recipe::EditedPixelShader** out_shader_ptr_ptr,
+                                          std::string*                                out_error_ptr) const;
+
             /* Where the vertex shader finds the matrix that takes a position to clip space. nullptr if the recipe does not say, or if the shader was not added. */
             const Analysis::APIDumpAnalysis::ShaderPositionMatrix* find_position_matrix_ptr(const void* in_vertex_shader_ptr) const;
 
-            /* The constant that the changed shaders read the shift from. */
-            uint32_t get_shift_register() const;
+            /* The constants that the changed pixel shaders and vertex shaders read the shift from. */
+            uint32_t get_pixel_shift_register() const;
+            uint32_t get_shift_register      () const;
+
+            /* Whether the recipe says which draws are made for each eye (see Analysis::Recipe::ShaderEditSet::pixel_shader_vec). */
+            bool has_pixel_shader_list() const;
 
             /* False while every draw is shifted, whatever its shaders are: the caller need not find them out then. */
             bool needs_shaders_of_draws() const;
@@ -74,20 +97,42 @@ namespace Stereo
             void set_edit_set(const Analysis::Recipe::ShaderEditSet& in_edit_set);
 
         private:
+            struct CreatedPixelShader
+            {
+                uint64_t                                   code_hash         = 0;       /* of the code as the application gives it              */
+                const Analysis::Recipe::EditedPixelShader* listed_shader_ptr = nullptr; /* nullptr if the list of the recipe does not have it */
+            };
+
             struct CreatedVertexShader
             {
                 uint64_t                              code_hash         = 0;       /* of the code as the application gives it        */
                 const Analysis::Recipe::EditedShader* edited_shader_ptr = nullptr; /* nullptr if the recipe does not list the shader */
             };
 
+            /* Changes the code of a shader of any kind. */
+            static bool apply_edits(const char*                                      in_kind_name,
+                                    const uint64_t&                                  in_code_hash,
+                                    const std::vector<uint32_t>&                     in_code_word_vec,
+                                    const std::vector<Analysis::Recipe::ShaderEdit>& in_edit_vec,
+                                    std::vector<uint32_t>*                           out_code_word_vec_ptr,
+                                    std::string*                                     out_error_ptr);
+
+            static bool check_shift_kept(const char*     in_kind_name,
+                                         const uint32_t& in_shift_register,
+                                         const uint32_t& in_start_register,
+                                         const uint32_t& in_n_registers,
+                                         const uint32_t& in_n_frame,
+                                         std::string*    out_error_ptr);
+
             /* The hash as a recipe has it. */
             static std::string get_hash_text(const uint64_t& in_hash);
 
             Analysis::Recipe::ShaderEditSet                      m_edit_set;
+            bool                                                 m_has_edited_pixel_shader;
             bool                                                 m_has_shift_by_pixel_shader;
             bool                                                 m_has_unlisted_vertex_shader;
-            std::unordered_map<const void*, uint64_t>            m_pixel_shader_hash_map; /* the hashes of the code, by shader */
-            std::unordered_map<const void*, CreatedVertexShader> m_vertex_shader_map;     /* by shader                         */
+            std::unordered_map<const void*, CreatedPixelShader>  m_pixel_shader_map;  /* by shader */
+            std::unordered_map<const void*, CreatedVertexShader> m_vertex_shader_map; /* by shader */
         };
     }
 }

@@ -376,7 +376,7 @@
 <p>Making every draw twice is not the way out. Such a program often computes with its pixel shaders, too: a texture holds the position of a particle in each pixel, and a full-screen draw moves all of them a step forward. If that step were made for each eye, the particles would move twice as fast, and all the work would be done twice for nothing. The two kinds of draws look the same in the calls, so the recipe tells them apart, with the list <code>pixel_shaders</code> next to <code>shaders</code>:</p>
 <pre><code>"pixel_eye_shift": { "binding": "ps_float_constant", "register": 223 },
 "pixel_shaders": [
-  { "hash": "0x...", "drawn": "once", "note": "moves the particles" },
+  { "hash": "0x...", "drawn": "once", "fills_target": true, "note": "moves the particles" },
   { "hash": "0x...", "drawn": "each_eye", "note": "a light: finds the position from the depth",
     "edits": [ { "op": "insert", "at_word": 40, "words": ["..."], "note": "undo the shift" } ] },
   { "hash": "0x...", "drawn": "each_eye", "note": "the particles",
@@ -389,11 +389,13 @@
 <tr><th>Field</th><th>Meaning</th></tr>
 <tr><td><code>hash</code></td><td>Names the pixel shader, as in the list of vertex shaders. Required.</td></tr>
 <tr><td><code>drawn</code></td><td><code>once</code>: the draw is made one time, and both eyes use the result: a step of a simulation, a sort, a shadow map. If it reads something that each eye has its own of, it reads that of the left eye. <code>each_eye</code>: the draw is made for each eye. Required.</td></tr>
+<tr><td><code>fills_target</code></td><td>Optional, <code>false</code> if absent. <code>true</code>: the draws cover every pixel of the target (see below).</td></tr>
 <tr><td><code>edits</code></td><td>Optional changes to the code, in the form that vertex shaders have. A light that works out the position of a surface from its place on the screen and its depth finds the wrong one in a shifted picture; its edits take the shift away again.</td></tr>
 <tr><td><code>target_exceptions</code></td><td>Optional: targets for which the draws are made in another way (see below).</td></tr>
 <tr><td><code>note</code></td><td>Optional text for people.</td></tr>
 </table>
 <p>The edited pixel shaders read a (x) and b (y) from <code>pixel_eye_shift</code>: the float constant <code>register</code> (0 to 223) of the pixel shader, one that no shader of the program uses. The section has it exactly if a pixel shader has edits.</p>
+<p>Programs use the same texture for one thing after another. When a draw that is made once goes to a texture that has just held a picture for each eye, it matters whether anything of the old pictures is left. If so, the draw has to be added to both. If not, both eyes can share the new one, and all that reads it is made once again. The calls do not say how much of the target a draw covers, so the recipe does, with <code>fills_target</code>: set it for the shaders of full-screen effects and simulations, and not for shaders that draw objects. A draw that blends, tests depth, or has a viewport smaller than the target keeps what is there anyway, and the replay finds that out itself. Leaving the field out is always right, but costs time: draws are made twice that need not be.</p>
 <p>One pair of shaders can serve two purposes. A program can draw a cloud into a small texture with the shaders it draws particles with, and then use that texture for every cloud in the scene. What differs is where the draw goes, so an exception describes the target:</p>
 <table>
 <tr><th>Field</th><th>Meaning</th></tr>
@@ -403,7 +405,7 @@
 <tr><td><code>shift</code></td><td>Optional, and only <code>never</code>: draws to this target are not shifted, whatever the entry of the vertex shader says.</td></tr>
 <tr><td><code>note</code></td><td>Optional text for people.</td></tr>
 </table>
-<p>A recipe with this list names every pixel shader that the program draws with, those of the <code>by_pixel_shader</code> lists included. <code>RecipeLoader</code> reads and checks the list, and <code>DrawEyeDecider</code> answers for a draw. The replay and the live converter do not follow it: they stop at the first draw of a program whose recipe has one, instead of showing a picture that is wrong.</p>
+<p>A recipe with this list names every pixel shader that the program draws with, those of the <code>by_pixel_shader</code> lists included. <code>RecipeLoader</code> reads and checks the list, and <code>DrawEyeDecider</code> answers for a draw. The replay follows it (<a href="replay.html#two-eyes-calls">Each call for both eyes</a>). The live converter does not: it stops at the first draw of a program whose recipe has the list, instead of showing a picture that is wrong.</p>
 
 <h3 id="format-resolution">Enlarging the picture</h3>
 <p>A picture made for a monitor of its time is too small for a headset, so the live converter can make it larger than the program asks for. In a Direct3D 9 program that is not just a matter of scaling everything. Next to the picture there are textures that are half its size, or one of 512 x 512 that a blur counts on, and nothing in the calls tells which is which. The <code>resolution</code> section says it, for the size of the picture that the lists were made at:</p>

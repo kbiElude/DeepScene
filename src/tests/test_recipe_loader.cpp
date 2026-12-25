@@ -2417,7 +2417,7 @@ TEST_F(RecipeLoaderTest, ThePixelShadersAreRead)
 {
     const std::string        text = get_recipe_text("\"shader_edits\": {\"format\": \"d3d9_bytecode\", \"eye_shift\": {\"binding\": \"vs_float_constant\", \"register\": 255},"
                                                     "\"pixel_eye_shift\": {\"binding\": \"ps_float_constant\", \"register\": 223}, \"pixel_shaders\": ["
-                                                    "{\"hash\": \"0x00000000000000a1\", \"drawn\": \"once\", \"note\": \"a step of the simulation\"},"
+                                                    "{\"hash\": \"0x00000000000000a1\", \"drawn\": \"once\", \"fills_target\": true, \"note\": \"a step of the simulation\"},"
                                                     "{\"hash\": \"0x00000000000000a2\", \"drawn\": \"each_eye\", \"edits\": [{\"op\": \"insert\", \"at_word\": 4, \"words\": [\"00000001\"], \"note\": \"n\"}],"
                                                     "\"target_exceptions\": [{\"width\": 512, \"height\": 256, \"format\": 21, \"depth_format\": 75, \"drawn\": \"once\", \"shift\": \"never\", \"note\": \"a card\"}]}],"
                                                     "\"shaders\": [{\"hash\": \"0x0123456789abcdef\", \"shift\": \"never\", \"edits\": []}]},",
@@ -2446,14 +2446,16 @@ TEST_F(RecipeLoaderTest, ThePixelShadersAreRead)
     EXPECT_EQ  (simulation_shader.draw_mode,
                 Analysis::Recipe::EyeDrawMode::ONCE);
     EXPECT_TRUE(simulation_shader.edit_vec.empty() );
+    EXPECT_TRUE(simulation_shader.is_target_filled);
     EXPECT_TRUE(simulation_shader.target_exception_vec.empty() );
 
     EXPECT_EQ  (edited_shader.draw_mode,
                 Analysis::Recipe::EyeDrawMode::EACH_EYE);
     EXPECT_EQ  (edited_shader.edit_vec.size(),
                 1u);
-    ASSERT_EQ  (edited_shader.target_exception_vec.size(),
-                1u);
+    EXPECT_FALSE(edited_shader.is_target_filled);
+    ASSERT_EQ   (edited_shader.target_exception_vec.size(),
+                 1u);
 
     const auto& target_exception = edited_shader.target_exception_vec.at(0);
 
@@ -2511,6 +2513,7 @@ TEST_F(RecipeLoaderTest, PixelShadersThatCannotBeUsedAreRefused)
     expect_list_refused_func("",      "[{\"drawn\": \"once\"}]",                                   "hash is missing");
     expect_list_refused_func("",      "[{\"hash\": \"0x00000000000000a1\"}]",                      "drawn is missing");
     expect_list_refused_func("",      "[{\"hash\": \"0x00000000000000a1\", \"drawn\": \"twice\"}]", "drawn: expected");
+    expect_list_refused_func("",      "[{\"hash\": \"0x00000000000000a1\", \"drawn\": \"once\", \"fills_target\": 1}]", "fills_target: expected true or false");
     expect_list_refused_func("",      "[" + once + "," + once + "]",                               "pixel_shaders[1].hash: the pixel shader is in the list already");
     expect_list_refused_func("",      "[" + once + "]",                                            "a pixel shader is not in the list");
     expect_list_refused_func("",      "[" + once + "," + edited + "]",                             "pixel_eye_shift: a list with an edited pixel shader needs it");

@@ -10,7 +10,8 @@
 #include <cstdio>
 
 Stereo::D3D9::D3D9EditedShaderTable::D3D9EditedShaderTable()
-    :m_has_shift_by_pixel_shader (false),
+    :m_has_edited_pixel_shader   (false),
+     m_has_shift_by_pixel_shader (false),
      m_has_unlisted_vertex_shader(false)
 {
     /* Stub */
@@ -19,7 +20,13 @@ Stereo::D3D9::D3D9EditedShaderTable::D3D9EditedShaderTable()
 void Stereo::D3D9::D3D9EditedShaderTable::add_pixel_shader(const void*                  in_shader_ptr,
                                                            const std::vector<uint32_t>& in_code_word_vec)
 {
-    m_pixel_shader_hash_map[in_shader_ptr] = Analysis::Recipe::ShaderBytecodePatcher::compute_code_hash(in_code_word_vec);
+    CreatedPixelShader created_shader;
+
+    created_shader.code_hash         = Analysis::Recipe::ShaderBytecodePatcher::compute_code_hash     (in_code_word_vec);
+    created_shader.listed_shader_ptr = Analysis::Recipe::ShaderBytecodePatcher::find_pixel_shader_ptr(m_edit_set,
+                                                                                                       created_shader.code_hash);
+
+    m_pixel_shader_map[in_shader_ptr] = created_shader;
 }
 
 void Stereo::D3D9::D3D9EditedShaderTable::add_vertex_shader(const void*                  in_shader_ptr,
@@ -36,19 +43,84 @@ void Stereo::D3D9::D3D9EditedShaderTable::add_vertex_shader(const void*         
     m_vertex_shader_map[in_shader_ptr] = created_shader;
 }
 
+bool Stereo::D3D9::D3D9EditedShaderTable::apply_edits(const char*                                      in_kind_name,
+                                                      const uint64_t&                                  in_code_hash,
+                                                      const std::vector<uint32_t>&                     in_code_word_vec,
+                                                      const std::vector<Analysis::Recipe::ShaderEdit>& in_edit_vec,
+                                                      std::vector<uint32_t>*                           out_code_word_vec_ptr,
+                                                      std::string*                                     out_error_ptr)
+{
+    std::string patch_error;
+    const bool  result     = Analysis::Recipe::ShaderBytecodePatcher::patch(in_code_word_vec,
+                                                                            in_edit_vec,
+                                                                            out_code_word_vec_ptr,
+                                                                           &patch_error);
+
+    if (result == false)
+    {
+        *out_error_ptr = "The "                       +
+                         std::string(in_kind_name)    +
+                         " shader "                   +
+                         get_hash_text(in_code_hash)  +
+                         " cannot be changed: "       +
+                         patch_error;
+    }
+
+    return result;
+}
+
 bool Stereo::D3D9::D3D9EditedShaderTable::check_constant_write(const uint32_t& in_start_register,
                                                                const uint32_t& in_n_registers,
                                                                const uint32_t& in_n_frame,
                                                                std::string*    out_error_ptr) const
 {
-    const uint32_t shift_register   = get_shift_register();
-    const bool     is_shift_written = (shift_register                     >= in_start_register &&
-                                       shift_register - in_start_register <  in_n_registers);
+    const uint32_t shift_register = get_shift_register();
+
+    return check_shift_kept("vertex", /* in_kind_name */
+                            shift_register,
+                            in_start_register,
+                            in_n_registers,
+                            in_n_frame,
+                            out_error_ptr);
+}
+
+bool Stereo::D3D9::D3D9EditedShaderTable::check_pixel_constant_write(const uint32_t& in_start_register,
+                                                                     const uint32_t& in_n_registers,
+                                                                     const uint32_t& in_n_frame,
+                                                                     std::string*    out_error_ptr) const
+{
+    bool           result         = true;
+    const uint32_t shift_register = get_pixel_shift_register();
+
+    if (m_has_edited_pixel_shader)
+    {
+        result = check_shift_kept("pixel", /* in_kind_name */
+                                  shift_register,
+                                  in_start_register,
+                                  in_n_registers,
+                                  in_n_frame,
+                                  out_error_ptr);
+    }
+
+    return result;
+}
+
+bool Stereo::D3D9::D3D9EditedShaderTable::check_shift_kept(const char*     in_kind_name,
+                                                           const uint32_t& in_shift_register,
+                                                           const uint32_t& in_start_register,
+                                                           const uint32_t& in_n_registers,
+                                                           const uint32_t& in_n_frame,
+                                                           std::string*    out_error_ptr)
+{
+    const bool is_shift_written = (in_shift_register                     >= in_start_register &&
+                                   in_shift_register - in_start_register <  in_n_registers);
 
     if (is_shift_written)
     {
-        *out_error_ptr = "The application writes the vertex shader constant c"             +
-                         std::to_string(shift_register)                                    +
+        *out_error_ptr = "The application writes the "                                     +
+                         std::string(in_kind_name)                                         +
+                         " shader constant c"                                              +
+                         std::to_string(in_shift_register)                                 +
                          " in frame "                                                      +
                          std::to_string(in_n_frame)                                        +
                          ". The recipe needs a register that the application does not use.";
@@ -61,8 +133,8 @@ void Stereo::D3D9::D3D9EditedShaderTable::clear()
 {
     m_has_unlisted_vertex_shader = false;
 
-    m_pixel_shader_hash_map.clear();
-    m_vertex_shader_map.clear    ();
+    m_pixel_shader_map.clear ();
+    m_vertex_shader_map.clear();
 }
 
 bool Stereo::D3D9::D3D9EditedShaderTable::decide_treatment(const void*     in_vertex_shader_ptr,
@@ -72,22 +144,15 @@ bool Stereo::D3D9::D3D9EditedShaderTable::decide_treatment(const void*     in_ve
                                                            std::string*    out_error_ptr) const
 {
     uint64_t   pixel_shader_hash      = 0;
-    const auto pixel_shader_iterator  = m_pixel_shader_hash_map.find(in_pixel_shader_ptr);
+    const auto pixel_shader_iterator  = m_pixel_shader_map.find(in_pixel_shader_ptr);
     bool       result                 = false;
-    const auto vertex_shader_iterator = m_vertex_shader_map.find    (in_vertex_shader_ptr);
+    const auto vertex_shader_iterator = m_vertex_shader_map.find(in_vertex_shader_ptr);
 
     *out_treatment_ptr = DrawTreatment();
 
-    if (m_edit_set.pixel_shader_vec.empty() == false)
+    if (pixel_shader_iterator != m_pixel_shader_map.end() )
     {
-        *out_error_ptr = "The recipe says with the list shader_edits.pixel_shaders which draws are made for each eye. Neither the replay nor the converter can do that.";
-
-        goto end;
-    }
-
-    if (pixel_shader_iterator != m_pixel_shader_hash_map.end() )
-    {
-        pixel_shader_hash = pixel_shader_iterator->second;
+        pixel_shader_hash = pixel_shader_iterator->second.code_hash;
     }
 
     if (vertex_shader_iterator != m_vertex_shader_map.end() )
@@ -133,12 +198,37 @@ end:
     return result;
 }
 
+bool Stereo::D3D9::D3D9EditedShaderTable::edit_pixel_shader(const std::vector<uint32_t>& in_code_word_vec,
+                                                            std::vector<uint32_t>*       out_code_word_vec_ptr,
+                                                            std::string*                 out_error_ptr) const
+{
+    const uint64_t    code_hash  = Analysis::Recipe::ShaderBytecodePatcher::compute_code_hash    (in_code_word_vec);
+    bool              result     = true;
+    const auto* const shader_ptr = Analysis::Recipe::ShaderBytecodePatcher::find_pixel_shader_ptr(m_edit_set,
+                                                                                                  code_hash);
+
+    if (shader_ptr == nullptr)
+    {
+        *out_code_word_vec_ptr = in_code_word_vec;
+    }
+    else
+    {
+        result = apply_edits("pixel", /* in_kind_name */
+                             code_hash,
+                             in_code_word_vec,
+                             shader_ptr->edit_vec,
+                             out_code_word_vec_ptr,
+                             out_error_ptr);
+    }
+
+    return result;
+}
+
 bool Stereo::D3D9::D3D9EditedShaderTable::edit_vertex_shader(const std::vector<uint32_t>& in_code_word_vec,
                                                              std::vector<uint32_t>*       out_code_word_vec_ptr,
                                                              std::string*                 out_error_ptr) const
 {
     const uint64_t    code_hash  = Analysis::Recipe::ShaderBytecodePatcher::compute_code_hash(in_code_word_vec);
-    std::string       patch_error;
     bool              result     = true;
     const auto* const shader_ptr = Analysis::Recipe::ShaderBytecodePatcher::find_shader_ptr  (m_edit_set,
                                                                                               code_hash);
@@ -149,21 +239,47 @@ bool Stereo::D3D9::D3D9EditedShaderTable::edit_vertex_shader(const std::vector<u
     }
     else
     {
-        result = Analysis::Recipe::ShaderBytecodePatcher::patch(in_code_word_vec,
-                                                                shader_ptr->edit_vec,
-                                                                out_code_word_vec_ptr,
-                                                               &patch_error);
-
-        if (result == false)
-        {
-            *out_error_ptr = "The vertex shader "     +
-                             get_hash_text(code_hash) +
-                             " cannot be changed: "   +
-                             patch_error;
-        }
+        result = apply_edits("vertex", /* in_kind_name */
+                             code_hash,
+                             in_code_word_vec,
+                             shader_ptr->edit_vec,
+                             out_code_word_vec_ptr,
+                             out_error_ptr);
     }
 
     return result;
+}
+
+bool Stereo::D3D9::D3D9EditedShaderTable::find_listed_pixel_shader(const void*                                 in_pixel_shader_ptr,
+                                                                   const uint32_t&                             in_n_frame,
+                                                                   const Analysis::Recipe::EditedPixelShader** out_shader_ptr_ptr,
+                                                                   std::string*                                out_error_ptr) const
+{
+    const auto shader_iterator = m_pixel_shader_map.find(in_pixel_shader_ptr);
+
+    *out_shader_ptr_ptr = nullptr;
+
+    if (shader_iterator == m_pixel_shader_map.end() )
+    {
+        *out_error_ptr = "A draw of frame "                                                                                                         +
+                         std::to_string(in_n_frame)                                                                                                 +
+                         " uses no pixel shader, and the recipe says by the pixel shader which draws are made for each eye.";
+    }
+    else
+    if (shader_iterator->second.listed_shader_ptr == nullptr)
+    {
+        *out_error_ptr = "A draw of frame "                                                   +
+                         std::to_string(in_n_frame)                                           +
+                         " uses the pixel shader "                                            +
+                         get_hash_text(shader_iterator->second.code_hash)                     +
+                         ", which is not in the shader_edits.pixel_shaders list of the recipe.";
+    }
+    else
+    {
+        *out_shader_ptr_ptr = shader_iterator->second.listed_shader_ptr;
+    }
+
+    return (*out_shader_ptr_ptr != nullptr);
 }
 
 const Analysis::APIDumpAnalysis::ShaderPositionMatrix* Stereo::D3D9::D3D9EditedShaderTable::find_position_matrix_ptr(const void* in_vertex_shader_ptr) const
@@ -196,22 +312,37 @@ std::string Stereo::D3D9::D3D9EditedShaderTable::get_hash_text(const uint64_t& i
     return text;
 }
 
+uint32_t Stereo::D3D9::D3D9EditedShaderTable::get_pixel_shift_register() const
+{
+    return m_edit_set.pixel_eye_shift_binding.index;
+}
+
 uint32_t Stereo::D3D9::D3D9EditedShaderTable::get_shift_register() const
 {
     return m_edit_set.eye_shift_binding.index;
 }
 
+bool Stereo::D3D9::D3D9EditedShaderTable::has_pixel_shader_list() const
+{
+    return (m_edit_set.pixel_shader_vec.empty() == false);
+}
+
 bool Stereo::D3D9::D3D9EditedShaderTable::needs_shaders_of_draws() const
 {
-    return (m_edit_set.pixel_shader_vec.empty() == false ||
-            m_has_shift_by_pixel_shader                  ||
+    return (m_has_shift_by_pixel_shader  ||
             m_has_unlisted_vertex_shader);
 }
 
 void Stereo::D3D9::D3D9EditedShaderTable::set_edit_set(const Analysis::Recipe::ShaderEditSet& in_edit_set)
 {
     m_edit_set                  = in_edit_set;
+    m_has_edited_pixel_shader   = false;
     m_has_shift_by_pixel_shader = false;
+
+    for (const auto& pixel_shader : m_edit_set.pixel_shader_vec)
+    {
+        m_has_edited_pixel_shader |= (pixel_shader.edit_vec.empty() == false);
+    }
 
     for (const auto& shader : m_edit_set.shader_vec)
     {

@@ -15,6 +15,7 @@
 #include "hurried_frame_selector.h"
 #include "modelview_keeper.h"
 #include "frame_rewriter.h"
+#include "i_both_eyes_executor.h"
 #include "i_eye_shift_executor.h"
 #include "slice_skipper.h"
 #include "vertex_span_reader.h"
@@ -161,7 +162,27 @@ namespace Stereo
                  */
                 Analysis::APIDumpAnalysis::Viewport find_base_viewport(const Analysis::APIDumpAnalysis::Viewport& in_pass_viewport) const;
                 /* The executor whose shaders move the draws; nullptr if no executor of the replay does that. */
-                IEyeShiftExecutor* find_eye_shift_executor_ptr() const;
+                /* nullptr if each eye needs an execution of its own (see IBothEyesExecutor). */
+                IBothEyesExecutor* find_both_eyes_executor_ptr() const;
+                /* The first call executor that has the interface; nullptr if none has it. */
+                template<typename Interface>
+                Interface* find_executor_ptr() const
+                {
+                    Interface* result_ptr = nullptr;
+
+                    for (const auto executor_ptr : m_host_ptr->get_call_executor_ptr_vec() )
+                    {
+                        result_ptr = dynamic_cast<Interface*>(executor_ptr);
+
+                        if (result_ptr != nullptr)
+                        {
+                            break;
+                        }
+                    }
+
+                    return result_ptr;
+                }
+
                 /* Finds the calls that begin the draws that are played (see begin_draw()). */
                 void find_draw_starts(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame);
                 /* Finds the calls before a left-out draw's own call (glBegin, vertices) that are left out with it; a draw missing only its glEnd would still show. */
@@ -284,6 +305,7 @@ namespace Stereo
                 std::set<uint64_t>                                                     m_attached_draw_call_set; /* current execution: own calls of the draws that are attached to the camera */
                 std::array<float, 16>                                                  m_block_projection_f32mat; /* read at the glBegin of the current block */
                 uint64_t                                                               m_boundary_timestamp_qpc; /* of the call that ended the current frame; 0: it has not ended */
+                IBothEyesExecutor*                                                     m_both_eyes_executor_ptr; /* current frame; null: each eye has an execution of its own */
                 std::vector<Analysis::Recipe::DrawDecision>                            m_call_decision_vec; /* current execution: by the first draw of a call (the entries of its other draws are not used) */
                 DrawDepth                                                              m_current_anchor_depth; /* of the shift that the camera of the draws being played began with */
                 std::vector<float>                                                     m_depth_f32_vec;

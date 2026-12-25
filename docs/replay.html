@@ -37,6 +37,7 @@
       <li><a href="#two-eyes-anchor">OpenGL: the camera</a></li>
       <li><a href="#two-eyes-textures">OpenGL: the textures</a></li>
       <li><a href="#two-eyes-shaders">Direct3D 9: the vertex shaders</a></li>
+      <li><a href="#two-eyes-calls">Direct3D 9: each call for both eyes</a></li>
       <li><a href="#two-eyes-other">Pushed draws and vertices in pixels</a></li>
     </ul>
   </li>
@@ -115,7 +116,7 @@
 <tr><td><code>StereoFrameExecutor</code></td><td>Reads a frame, runs it once for each eye and gives the images to the sink.</td></tr>
 </table>
 <p>The rest of this chapter is about what can go wrong when a frame that was meant to be drawn once is drawn twice. Most of it is about one question: does the second execution find the world as the first one found it?</p>
-<p>What a frame gets depends on what the recipe says of it:</p>
+<p>For one kind of program the answer is always no, and its frames are played in another way (<a href="#two-eyes-calls">Each call for both eyes</a>). For all others, what a frame gets depends on what the recipe says of it:</p>
 <table>
 <tr><th>Frame</th><th>What the replay does</th></tr>
 <tr><td>Of a shape the recipe knows (or a recipe without <code>known_shape_keys</code>)</td><td>Executed twice, for the left and for the right eye.</td></tr>
@@ -257,6 +258,30 @@
   <li>the program writes the constant that the shift is in.</li>
 </ul>
 <p>Some things that the other APIs have are not there for Direct3D 9, and a recipe that asks for them stops the replay too: pushed draws, draws at a fixed depth, and textures with a copy for each eye.</p>
+
+<h3 id="two-eyes-calls">Direct3D 9: each call for both eyes</h3>
+<p>Picture a program that keeps a swarm of particles in a texture, one position in each pixel. In every frame a full-screen draw reads that texture and writes all positions, one step further, into a second one. Execute this frame twice, and the swarm has moved two steps. Put the texture back in between, and the second eye gets it right, at the price of copying every texture that any frame leaves for the next.</p>
+<p>So the replay does not repeat such a frame. It executes it once, in the recorded order, and repeats single calls inside it: the draws that show the scene are made for one eye and then for the other, and the step of the simulation is made once. The recipe says which draw is which, with its list of <a href="recipes.html#format-pixel-shaders">pixel shaders</a>, and a recipe that has the list is played this way.</p>
+<p>That leaves one question. A draw for the right eye needs the right picture in the textures it reads, and a place of its own to draw to. Which textures have two pictures is not fixed: programs reuse their textures, and the one that held a simulation at the start of a frame can hold the scene at its end. <code>EyeContentTracker</code> keeps track of it, and <code>D3D9EyeCallRepeater</code> makes the calls:</p>
+<table>
+<tr><th>Call</th><th>What happens</th></tr>
+<tr><td>A draw for each eye</td><td>Made twice. The object of the program is the picture of the left eye. The right eye has a copy of it (<code>D3D9RightCopyTable</code>), made the first time that it is needed, and reads the right copies of the textures that have one.</td></tr>
+<tr><td>A draw made once</td><td>Made for the object of the program, and both eyes read that. What it reads is the left picture.</td></tr>
+<tr><td>A draw made once that adds to a target with two pictures</td><td>Made for both, since each eye must keep what it has. Only a draw that <a href="recipes.html#format-pixel-shaders">replaces the whole target</a> turns two pictures back into one.</td></tr>
+<tr><td>A draw for each eye that adds to a target with one picture, or that reads the target it draws to, as an effect that changes a picture in place does</td><td>The picture is copied for the right eye first.</td></tr>
+<tr><td><code>Clear</code>, <code>StretchRect</code></td><td>Repeated where the target, or the source of the copy, has two pictures.</td></tr>
+<tr><td><code>GetRenderTarget</code> and the like</td><td>The objects of the program are bound again first, so it never sees a copy.</td></tr>
+</table>
+<p>The eye whose targets are bound goes first, so two draws in a row switch between the eyes twice and not four times.</p>
+<p>A depth buffer gets its right copy as soon as it is bound, and every clear goes to both. The reason is that Direct3D 9 has no dependable way to copy depth: if the copy were made later, there would be nothing to fill it with.</p>
+<p>The frame analysis does not run for such a recipe, as in live conversion by shaders. The list says how each draw is made whatever frame it is in, so the shape of a frame does not matter. The other side of this is that nothing says how far away the scene is: the replay needs an eye separation of 0, and stops at any other instead of showing a flat picture as if it were right.</p>
+<p>It also stops when</p>
+<ul>
+  <li>a draw uses a pixel shader that is not in the list, or none;</li>
+  <li>a draw for each eye uses a depth buffer that draws made once have written to since it was cleared;</li>
+  <li>the target of such a draw is the face of a cube map or a texture with several levels;</li>
+  <li>the program writes to a target with two pictures by a call that is not repeated (<code>ColorFill</code>, <code>UpdateSurface</code>, <code>UpdateTexture</code>), or uses state blocks.</li>
+</ul>
 
 <h3 id="two-eyes-other">Pushed draws and vertices in pixels</h3>
 <p>Two kinds of draws are not moved by a camera at all: the ones that are pushed toward the viewer, and the ones whose vertices are on the screen already.</p>
