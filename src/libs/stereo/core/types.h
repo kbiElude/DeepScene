@@ -5,6 +5,7 @@
 #ifndef STEREO_CORE_TYPES_H
 #define STEREO_CORE_TYPES_H
 
+#include "analysis/recipe/types.h"
 #include "common/api_function_argument.h"
 #include "common/types.h"
 #include <array>
@@ -72,6 +73,19 @@ namespace Stereo
         {
             float x_offset       = 0.0f;
             float x_offset_per_w = 0.0f;
+        };
+
+        /* For the left and the right eye. */
+        typedef std::array<EyeShift, 2> EyeShiftArray;
+
+        /* What to do for a draw of an application that computes positions in shaders (see EyeDrawPlanner). */
+        struct EyeDrawPlan
+        {
+            Analysis::Recipe::EyeDrawMode             draw_mode      = Analysis::Recipe::EyeDrawMode::EACH_EYE;
+            bool                                      has_projection = false;                                   /* the draw is one of the scene, whose depth can be measured with it */
+            EyeShiftArray                             pixel_shift_array;                                        /* for the pixel shader, if the recipe changes it                    */
+            Analysis::APIDumpAnalysis::DrawProjection projection;
+            EyeShiftArray                             vertex_shift_array;                                       /* for the vertex shader                                             */
         };
 
         /* What to do for a call that writes to render targets or depth buffers (see EyeContentTracker). */

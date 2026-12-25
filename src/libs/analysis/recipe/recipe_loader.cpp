@@ -3,9 +3,11 @@
  * This code is licensed under MIT license (see LICENSE.txt for details)
  */
 #include "analysis/recipe/recipe_loader.h"
+#include "analysis/api_dump_analysis/draw_measurer.h"
 #include "analysis/api_dump_analysis/passes_format.h"
 #include "analysis/recipe/draw_eye_decider.h"
 #include "analysis/recipe/shader_bytecode_patcher.h"
+#include "analysis/recipe/shader_recipe_checker.h"
 #include "interception/core/D3D7Utils/constants.h"
 #include "interception/hooks/D3D8/types.h"
 #include <algorithm>
@@ -760,6 +762,15 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
             *out_error_ptr = "live_analysis: \"shaders\" needs the shader_edits section, which says what the shaders do";
 
             goto end;
+        }
+
+        if (out_recipe_ptr->shader_edit_set.pixel_shader_vec.empty() == false)
+        {
+            if (ShaderRecipeChecker::check_draws(*out_recipe_ptr,
+                                                 out_error_ptr) == false)
+            {
+                goto end;
+            }
         }
 
         if (out_recipe_ptr->carried_texture_policy      == CarriedTexturePolicy::MONO &&
@@ -2006,10 +2017,16 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_pixel_shader(const Utils::Json
     const std::string exceptions_path = in_path +
                                         ".target_exceptions";
     const auto*       fills_ptr       = in_value.find_ptr("fills_target");
+    const auto*       flat_depth_ptr  = in_value.find_ptr("flat_depth");
+    const std::string flat_depth_path = in_path +
+                                        ".flat_depth";
     const auto*       hash_ptr        = in_value.find_ptr("hash");
     const std::string hash_path       = in_path +
                                         ".hash";
     bool              result          = false;
+    const auto*       same_ptr        = in_value.find_ptr("same_picture_when");
+    const std::string same_path       = in_path +
+                                        ".same_picture_when";
 
     *out_shader_ptr = EditedPixelShader();
 
@@ -2022,7 +2039,7 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_pixel_shader(const Utils::Json
     }
 
     if (check_keys(in_value,
-                   {"drawn", "edits", "fills_target", "hash", "note", "target_exceptions"},
+                   {"drawn", "edits", "fills_target", "flat_depth", "hash", "note", "same_picture_when", "target_exceptions"},
                    in_path,
                    out_error_ptr) == false)
     {
@@ -2084,6 +2101,44 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_pixel_shader(const Utils::Json
         out_shader_ptr->is_target_filled = fills_ptr->bool_value;
     }
 
+    if (flat_depth_ptr != nullptr)
+    {
+        if (out_shader_ptr->edit_vec.empty() )
+        {
+            *out_error_ptr = flat_depth_path +
+                             ": only a shader with edits has it, because they read the shift that comes from the depth";
+
+            goto end;
+        }
+
+        if (parse_flat_depth(*flat_depth_ptr,
+                             flat_depth_path,
+                            &out_shader_ptr->flat_depth,
+                             out_error_ptr) == false)
+        {
+            goto end;
+        }
+    }
+
+    if (same_ptr != nullptr)
+    {
+        if (out_shader_ptr->draw_mode != EyeDrawMode::EACH_EYE)
+        {
+            *out_error_ptr = same_path +
+                             ": only a shader whose draws are made for each eye has it";
+
+            goto end;
+        }
+
+        if (parse_same_picture_conditions(*same_ptr,
+                                          same_path,
+                                         &out_shader_ptr->same_picture_condition_vec,
+                                          out_error_ptr) == false)
+        {
+            goto end;
+        }
+    }
+
     if (exceptions_ptr != nullptr)
     {
         if (parse_draw_target_exceptions(*exceptions_ptr,
@@ -2102,12 +2157,15 @@ end:
     return result;
 }
 
-bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::JsonValue&                       in_value,
-                                                         const std::string&                                  in_path,
-                                                         EditedShader*                                       out_shader_ptr,
-                                                         Analysis::APIDumpAnalysis::ShaderPositionMatrixMap* inout_matrix_map_ptr,
-                                                         std::string*                                        out_error_ptr)
+bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::JsonValue& in_value,
+                                                         const std::string&            in_path,
+                                                         EditedShader*                 out_shader_ptr,
+                                                         ShaderEditSet*                inout_edit_set_ptr,
+                                                         std::string*                  out_error_ptr)
 {
+    const auto*       camera_matrix_ptr   = in_value.find_ptr("camera_matrix");
+    const std::string camera_matrix_path  = in_path +
+                                            ".camera_matrix";
     const auto*       edits_ptr           = in_value.find_ptr("edits");
     const std::string edits_path          = in_path +
                                             ".edits";
@@ -2136,7 +2194,7 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::Json
     }
 
     if (check_keys(in_value,
-                   {"edits", "hash", "note", "pixel_alignment", "pixel_shaders", "position_matrix", "shift"},
+                   {"camera_matrix", "edits", "hash", "note", "pixel_alignment", "pixel_shaders", "position_matrix", "shift"},
                    in_path,
                    out_error_ptr) == false)
     {
@@ -2251,19 +2309,39 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::Json
         goto end;
     }
 
-    if (matrix_ptr != nullptr)
+    if (camera_matrix_ptr != nullptr &&
+        matrix_ptr        != nullptr)
     {
-        Analysis::APIDumpAnalysis::ShaderPositionMatrix position_matrix;
+        *out_error_ptr = camera_matrix_path +
+                         ": a shader with a position_matrix does not need it, because that one has the camera, too";
 
-        if (parse_shader_position_matrix(*matrix_ptr,
-                                         matrix_path,
-                                        &position_matrix,
-                                         out_error_ptr) == false)
+        goto end;
+    }
+
+    if (camera_matrix_ptr != nullptr)
+    {
+        if (parse_shader_matrix(*camera_matrix_ptr,
+                                camera_matrix_path,
+                                out_shader_ptr->code_hash,
+                                inout_edit_set_ptr->eye_shift_binding,
+                               &inout_edit_set_ptr->camera_matrix_map,
+                                out_error_ptr) == false)
         {
             goto end;
         }
+    }
 
-        (*inout_matrix_map_ptr)[out_shader_ptr->code_hash] = position_matrix;
+    if (matrix_ptr != nullptr)
+    {
+        if (parse_shader_matrix(*matrix_ptr,
+                                matrix_path,
+                                out_shader_ptr->code_hash,
+                                inout_edit_set_ptr->eye_shift_binding,
+                               &inout_edit_set_ptr->position_matrix_map,
+                                out_error_ptr) == false)
+        {
+            goto end;
+        }
     }
 
     result = true;
@@ -2411,6 +2489,95 @@ bool Analysis::Recipe::RecipeLoader::parse_fixed_depth_draws(const Utils::Json::
     }
 
     result = true;
+
+end:
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_flat_depth(const Utils::Json::JsonValue& in_value,
+                                                      const std::string&            in_path,
+                                                      FlatDepth*                    out_flat_depth_ptr,
+                                                      std::string*                  out_error_ptr)
+{
+    constexpr uint32_t N_REGISTERS = 1;
+
+    const auto*       components_ptr  = in_value.find_ptr("components");
+    const std::string components_path = in_path +
+                                        ".components";
+    const auto*       from_ptr        = in_value.find_ptr("from_shader");
+    bool              result          = false;
+
+    *out_flat_depth_ptr = FlatDepth();
+
+    if (in_value.type != Utils::Json::JsonValueType::OBJECT)
+    {
+        *out_error_ptr = in_path +
+                         ": expected an object";
+
+        goto end;
+    }
+
+    if (check_keys(in_value,
+                   {"binding", "components", "from_shader", "register"},
+                   in_path,
+                   out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (components_ptr == nullptr ||
+        from_ptr       == nullptr)
+    {
+        *out_error_ptr = in_path +
+                         ": binding, components, from_shader and register are all needed";
+
+        goto end;
+    }
+
+    if (parse_hex_key(*from_ptr,
+                      in_path + ".from_shader",
+                     &out_flat_depth_ptr->source_shader_hash,
+                      out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (parse_shader_register(in_value,
+                              in_path,
+                              ShaderBindingKind::PS_FLOAT_CONSTANT,
+                              N_REGISTERS,
+                             &out_flat_depth_ptr->binding,
+                              out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (components_ptr->type != Utils::Json::JsonValueType::ARRAY ||
+        components_ptr->item_vec.empty() )
+    {
+        *out_error_ptr = components_path +
+                         ": expected an array that has the component for at least one draw";
+
+        goto end;
+    }
+
+    for (const auto& component_value : components_ptr->item_vec)
+    {
+        uint32_t component = 0;
+
+        if (parse_shader_component(component_value,
+                                   components_path,
+                                  &component,
+                                   out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        out_flat_depth_ptr->component_vec.push_back(component);
+    }
+
+    out_flat_depth_ptr->is_enabled = true;
+    result                         = true;
 
 end:
     return result;
@@ -2992,6 +3159,30 @@ bool Analysis::Recipe::RecipeLoader::parse_pixel_shaders(const Utils::Json::Json
         out_shader_vec_ptr->push_back(shader);
     }
 
+    /* The shader that has the depths of a flat draw must be one that the application draws with. */
+    for (const auto& shader : *out_shader_vec_ptr)
+    {
+        if (shader.flat_depth.is_enabled)
+        {
+            const uint64_t source_hash   = shader.flat_depth.source_shader_hash;
+            const auto     is_source_func = [source_hash](const EditedPixelShader& in_shader)
+            {
+                return (in_shader.code_hash == source_hash);
+            };
+            const bool     is_listed     = std::any_of(out_shader_vec_ptr->begin(),
+                                                       out_shader_vec_ptr->end  (),
+                                                       is_source_func);
+
+            if (is_listed == false)
+            {
+                *out_error_ptr = in_path +
+                                 ": the from_shader of a flat_depth is not in the list";
+
+                goto end;
+            }
+        }
+    }
+
     result = true;
 
 end:
@@ -3417,6 +3608,106 @@ end:
     return result;
 }
 
+bool Analysis::Recipe::RecipeLoader::parse_same_picture_conditions(const Utils::Json::JsonValue&      in_array,
+                                                                   const std::string&                 in_path,
+                                                                   std::vector<SamePictureCondition>* out_condition_vec_ptr,
+                                                                   std::string*                       out_error_ptr)
+{
+    constexpr uint32_t N_REGISTERS = 1;
+
+    bool result = false;
+
+    if (in_array.type != Utils::Json::JsonValueType::ARRAY ||
+        in_array.item_vec.empty() )
+    {
+        *out_error_ptr = in_path +
+                         ": expected an array that has at least one condition";
+
+        goto end;
+    }
+
+    for (size_t n_condition = 0;
+                n_condition < in_array.item_vec.size();
+              ++n_condition)
+    {
+        SamePictureCondition condition;
+        const auto&          condition_value = in_array.item_vec.at(n_condition);
+        const std::string    condition_path  = in_path                     +
+                                               "["                         +
+                                               std::to_string(n_condition) +
+                                               "]";
+        const auto*          below_ptr       = condition_value.find_ptr("below");
+        const auto*          component_ptr   = condition_value.find_ptr("component");
+
+        if (condition_value.type != Utils::Json::JsonValueType::OBJECT)
+        {
+            *out_error_ptr = condition_path +
+                             ": expected an object";
+
+            goto end;
+        }
+
+        if (check_keys(condition_value,
+                       {"below", "binding", "component", "note", "register"},
+                       condition_path,
+                       out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        if (check_note(condition_value,
+                       condition_path,
+                       out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        if (below_ptr     == nullptr ||
+            component_ptr == nullptr)
+        {
+            *out_error_ptr = condition_path +
+                             ": below, binding, component and register are all needed";
+
+            goto end;
+        }
+
+        if (below_ptr->type != Utils::Json::JsonValueType::NUMBER)
+        {
+            *out_error_ptr = condition_path +
+                             ".below: expected a number";
+
+            goto end;
+        }
+
+        condition.limit = static_cast<float>(below_ptr->number_value);
+
+        if (parse_shader_register(condition_value,
+                                  condition_path,
+                                  ShaderBindingKind::PS_FLOAT_CONSTANT,
+                                  N_REGISTERS,
+                                 &condition.component.binding,
+                                  out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        if (parse_shader_component(*component_ptr,
+                                   condition_path + ".component",
+                                  &condition.component.component,
+                                   out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        out_condition_vec_ptr->push_back(condition);
+    }
+
+    result = true;
+
+end:
+    return result;
+}
+
 bool Analysis::Recipe::RecipeLoader::parse_scene_overrides(const Utils::Json::JsonValue& in_array,
                                                            const std::string&            in_path,
                                                            std::vector<SceneComfort>*    out_override_vec_ptr,
@@ -3655,6 +3946,30 @@ end:
     return result;
 }
 
+bool Analysis::Recipe::RecipeLoader::parse_shader_component(const Utils::Json::JsonValue& in_value,
+                                                            const std::string&            in_path,
+                                                            uint32_t*                     out_component_ptr,
+                                                            std::string*                  out_error_ptr)
+{
+    static const std::string COMPONENT_NAMES = "xyzw";
+
+    const size_t n_component = (in_value.string_value.size() == 1) ? COMPONENT_NAMES.find(in_value.string_value)
+                                                                   : std::string::npos;
+    const bool   result      = (n_component != std::string::npos);
+
+    if (result)
+    {
+        *out_component_ptr = static_cast<uint32_t>(n_component);
+    }
+    else
+    {
+        *out_error_ptr = in_path +
+                         ": expected \"x\", \"y\", \"z\" or \"w\"";
+    }
+
+    return result;
+}
+
 bool Analysis::Recipe::RecipeLoader::parse_shader_edit(const Utils::Json::JsonValue& in_value,
                                                        const std::string&            in_path,
                                                        ShaderEdit*                   out_edit_ptr,
@@ -3798,8 +4113,6 @@ bool Analysis::Recipe::RecipeLoader::parse_shader_edit_set(const Utils::Json::Js
                                                            ShaderEditSet*                out_edit_set_ptr,
                                                            std::string*                  out_error_ptr)
 {
-    constexpr uint32_t N_MATRIX_REGISTERS = 4;
-
     const auto*       eye_shift_ptr           = in_value.find_ptr("eye_shift");
     const std::string eye_shift_path          = in_path +
                                                 ".eye_shift";
@@ -3923,7 +4236,7 @@ bool Analysis::Recipe::RecipeLoader::parse_shader_edit_set(const Utils::Json::Js
         if (parse_edited_shader(shader_value,
                                 shader_path,
                                &shader,
-                               &out_edit_set_ptr->position_matrix_map,
+                                out_edit_set_ptr,
                                 out_error_ptr) == false)
         {
             goto end;
@@ -3952,23 +4265,6 @@ bool Analysis::Recipe::RecipeLoader::parse_shader_edit_set(const Utils::Json::Js
                 *out_error_ptr = shader_path                                          +
                                  ".pixel_shaders: a pixel shader is not in the list " +
                                  pixel_shaders_path;
-
-                goto end;
-            }
-        }
-
-        const auto matrix_iterator = out_edit_set_ptr->position_matrix_map.find(shader.code_hash);
-
-        if (matrix_iterator != out_edit_set_ptr->position_matrix_map.end() )
-        {
-            const uint32_t eye_shift_register = out_edit_set_ptr->eye_shift_binding.index;
-            const uint32_t first_register     = matrix_iterator->second.first_constant;
-
-            if (eye_shift_register >= first_register                       &&
-                eye_shift_register <  first_register + N_MATRIX_REGISTERS)
-            {
-                *out_error_ptr = shader_path +
-                                 ".position_matrix.register: the matrix has the register of the eye shift";
 
                 goto end;
             }
@@ -4044,18 +4340,19 @@ end:
     return result;
 }
 
-bool Analysis::Recipe::RecipeLoader::parse_shader_position_matrix(const Utils::Json::JsonValue&                    in_value,
-                                                                  const std::string&                               in_path,
-                                                                  Analysis::APIDumpAnalysis::ShaderPositionMatrix* out_matrix_ptr,
-                                                                  std::string*                                     out_error_ptr)
+bool Analysis::Recipe::RecipeLoader::parse_shader_matrix(const Utils::Json::JsonValue&                       in_value,
+                                                         const std::string&                                  in_path,
+                                                         const uint64_t&                                     in_shader_hash,
+                                                         const ShaderBinding&                                in_eye_shift_binding,
+                                                         Analysis::APIDumpAnalysis::ShaderPositionMatrixMap* inout_matrix_map_ptr,
+                                                         std::string*                                        out_error_ptr)
 {
-    constexpr uint32_t N_REGISTERS = 4;
+    constexpr uint32_t N_REGISTERS = Analysis::APIDumpAnalysis::DrawMeasurer::N_MATRIX_CONSTANTS;
 
-    ShaderBinding binding;
-    const auto*   layout_ptr = in_value.find_ptr("layout");
-    bool          result     = false;
-
-    *out_matrix_ptr = Analysis::APIDumpAnalysis::ShaderPositionMatrix();
+    ShaderBinding                                   binding;
+    const auto*                                     layout_ptr = in_value.find_ptr("layout");
+    Analysis::APIDumpAnalysis::ShaderPositionMatrix matrix;
+    bool                                            result     = false;
 
     if (in_value.type != Utils::Json::JsonValueType::OBJECT)
     {
@@ -4100,9 +4397,21 @@ bool Analysis::Recipe::RecipeLoader::parse_shader_position_matrix(const Utils::J
         goto end;
     }
 
-    out_matrix_ptr->first_constant = binding.index;
-    out_matrix_ptr->layout         = Analysis::APIDumpAnalysis::ShaderMatrixLayout::ROWS;
-    result                         = true;
+    if (in_eye_shift_binding.index >= binding.index               &&
+        in_eye_shift_binding.index <  binding.index + N_REGISTERS)
+    {
+        *out_error_ptr = in_path +
+                         ".register: the matrix has the register of the eye shift";
+
+        goto end;
+    }
+
+    matrix.first_constant = binding.index;
+    matrix.layout         = Analysis::APIDumpAnalysis::ShaderMatrixLayout::ROWS;
+
+    (*inout_matrix_map_ptr)[in_shader_hash] = matrix;
+
+    result = true;
 
 end:
     return result;

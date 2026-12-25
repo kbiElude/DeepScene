@@ -201,6 +201,17 @@ bool Analysis::APIDumpAnalysis::DrawMeasurer::find_projection(const std::array<f
     return result;
 }
 
+bool Analysis::APIDumpAnalysis::DrawMeasurer::find_projection(const ShaderPositionMatrix& in_matrix,
+                                                              const float*                in_constants_ptr,
+                                                              DrawProjection*             out_projection_ptr)
+{
+    const auto position_f32mat = make_position_matrix(in_matrix.layout,
+                                                      in_constants_ptr);
+
+    return find_projection(position_f32mat,
+                           out_projection_ptr);
+}
+
 float Analysis::APIDumpAnalysis::DrawMeasurer::get_median_x_scale(const std::vector<DrawProjection>& in_projection_vec)
 {
     float              result = 0.0f;

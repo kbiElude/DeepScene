@@ -7,6 +7,7 @@
  */
 #include <gtest/gtest.h>
 #include "analysis/recipe/shader_bytecode_patcher.h"
+#include "stereo/core/eye_shift_planner.h"
 #include "stereo/D3D9/d3d9_eye_call_repeater.h"
 #include <algorithm>
 #include <array>
@@ -19,7 +20,10 @@ namespace
 {
     namespace D3D9 = Interception::Hooks::D3D9;
 
+    constexpr uint32_t CAMERA_REGISTER       = 16;
+    constexpr float    CONVERGENCE_DISTANCE  = 10.0f;
     constexpr uint32_t DEPTH_FORMAT          = D3D9::D3DFMT_D24S8;
+    constexpr float    EYE_SEPARATION        = 2.0f;
     constexpr uint32_t FULL_CLEAR            = 0x7; /* D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL */
     constexpr uint32_t N_METHODS             = 128;
     constexpr uint32_t PIXEL_SHIFT_REGISTER  = 100;
@@ -27,6 +31,7 @@ namespace
     constexpr uint32_t TARGET_EXTENT         = 256;
     constexpr uint32_t VERTEX_SAMPLER        = 257;
     constexpr uint32_t VERTEX_SHIFT_REGISTER = 255;
+    constexpr float    X_SCALE               = 1.0f;
 
     typedef std::array<void*, N_METHODS> MethodTable;
 
@@ -350,6 +355,8 @@ namespace
             vertex_shader.code_hash  = Analysis::Recipe::ShaderBytecodePatcher::compute_code_hash(vertex_code_vec);
             vertex_shader.shift_mode = Analysis::Recipe::ShaderShiftMode::ALWAYS;
 
+            edit_set.camera_matrix_map[vertex_shader.code_hash].first_constant = CAMERA_REGISTER;
+
             edit_set.eye_shift_binding.index       = VERTEX_SHIFT_REGISTER;
             edit_set.is_enabled                    = true;
             edit_set.pixel_eye_shift_binding.index = PIXEL_SHIFT_REGISTER;
@@ -398,13 +405,46 @@ namespace
 
             m_table.add_pixel_shader(&m_unlisted_shader, {0xFFFF0300u, 99, 0x0000FFFFu});
 
-            m_shift_array.at(0).x_offset = 1.0f;
-            m_shift_array.at(1).x_offset = 2.0f;
+            m_repeater.set_edit_set(edit_set);
 
             EXPECT_TRUE(m_repeater.on_device_reset(get_device_ptr(), &m_error) ) << m_error;
 
-            m_repeater.set_eye_shifts      (m_shift_array);
+            m_shift_array = Stereo::Core::EyeShiftPlanner::plan_eyes(EYE_SEPARATION, CONVERGENCE_DISTANCE, X_SCALE);
+
+            m_repeater.begin_frame         (EYE_SEPARATION, CONVERGENCE_DISTANCE);
             m_repeater.on_vertex_shader_set(&m_vertex_shader);
+
+            draw_for_camera();
+        }
+
+        /* The first draw of the scene gives the camera, on which the shift depends. It is made to a texture that no test uses. */
+        void draw_for_camera()
+        {
+            const std::array<float, 16>       matrix_f32vec = {X_SCALE, 0.0f, 0.0f, 0.0f,
+                                                               0.0f,    1.0f, 0.0f, 0.0f,
+                                                               0.0f,    0.0f, 1.0f, -1.0f,
+                                                               0.0f,    0.0f, 1.0f, 0.0f};
+            Analysis::Recipe::ShaderBinding   first_binding;
+
+            first_binding.index = CAMERA_REGISTER;
+            first_binding.kind  = Analysis::Recipe::ShaderBindingKind::VS_FLOAT_CONSTANT;
+
+            m_repeater.on_constants_set(first_binding, 4, matrix_f32vec.data() );
+
+            m_camera_texture_ptr = create_target_texture();
+
+            bind_render_target(0, m_camera_texture_ptr->surface_ptr);
+            bind_pixel_shader (&m_each_eye_filling_shader);
+
+            EXPECT_TRUE(draw() ) << m_error;
+
+            bind_render_target(0, m_back_buffer_ptr);
+
+            EXPECT_TRUE(m_repeater.bind_left_copies(&m_error) ) << m_error;
+
+            m_device.n_copies         = 0;
+            m_device.n_draws          = 0;
+            m_device.n_target_changes = 0;
         }
 
         ~D3D9EyeCallRepeaterTest()
@@ -534,9 +574,9 @@ namespace
                                           const D3D9::D3DVIEWPORT9&    in_viewport,
                                           const std::vector<uint64_t>& in_read_picture_vec)
         {
-            uint64_t result = mix(in_value, static_cast<uint64_t>(in_vertex_shift * 16.0f) );
+            uint64_t result = mix(in_value, static_cast<uint64_t>(static_cast<int64_t>(in_vertex_shift * 16.0f) ) );
 
-            result = mix(result, static_cast<uint64_t>(in_pixel_shift * 16.0f) );
+            result = mix(result, static_cast<uint64_t>(static_cast<int64_t>(in_pixel_shift * 16.0f) ) );
             result = mix(result, in_viewport.X * 4096ull + in_viewport.Width);
 
             for (const auto& picture : in_read_picture_vec)
@@ -663,22 +703,23 @@ namespace
         };
 
         AppState                                           m_app;
-        FakeObject*                                        m_back_buffer_ptr = nullptr;
-        FakeObject*                                        m_depth_ptr       = nullptr;
+        FakeObject*                                        m_back_buffer_ptr    = nullptr;
+        FakeObject*                                        m_camera_texture_ptr = nullptr;
+        FakeObject*                                        m_depth_ptr          = nullptr;
         FakeDevice                                         m_device;
-        MethodTable                                        m_device_table    = {};
+        MethodTable                                        m_device_table       = {};
         FakeShader                                         m_each_eye_filling_shader; /* get_pixel_code() numbers the shaders by their places */
         FakeShader                                         m_each_eye_shader;
         FakeShader                                         m_edited_shader;
         std::string                                        m_error;
-        uint64_t                                           m_n_calls         = 0;
+        uint64_t                                           m_n_calls            = 0;
         FakeShader                                         m_once_filling_shader;
         FakeShader                                         m_once_shader;
-        const FakeShader*                                  m_shader_ptr      = nullptr;
-        Stereo::D3D9::D3D9EyeCallRepeater::EyeShiftArray   m_shift_array;
+        const FakeShader*                                  m_shader_ptr         = nullptr;
+        Stereo::Core::EyeShiftArray                        m_shift_array;
         Stereo::D3D9::D3D9EditedShaderTable                m_table;
         FakeShader                                         m_unlisted_shader;
-        int                                                m_vertex_shader   = 0;
+        int                                                m_vertex_shader      = 0;
         Stereo::D3D9::D3D9EyeCallRepeater                  m_repeater;                /* after the table, which it reads */
     };
 }
@@ -719,11 +760,52 @@ TEST_F(D3D9EyeCallRepeaterTest, ADrawForEachEyeGivesTwoPictures)
     EXPECT_NE(get_picture(m_depth_ptr,       LEFT), get_picture(m_depth_ptr,       RIGHT) );
 }
 
+TEST_F(D3D9EyeCallRepeaterTest, ADrawOfTheSceneIsTakenOnceWithItsCameraAndPlace)
+{
+    Stereo::Core::PixelRect                   picture;
+    Analysis::APIDumpAnalysis::DrawProjection projection;
+
+    /* That of draw_for_camera(). */
+    EXPECT_TRUE (m_repeater.take_scene_draw(&projection, &picture) );
+    EXPECT_FALSE(m_repeater.take_scene_draw(&projection, &picture) );
+    EXPECT_NEAR (projection.x_scale, X_SCALE, 1.0e-5f);
+
+    set_app_viewport (16);
+    bind_pixel_shader(&m_each_eye_shader);
+
+    ASSERT_TRUE(draw() ) << m_error;
+
+    EXPECT_TRUE(m_repeater.take_scene_draw(&projection, &picture) );
+    EXPECT_EQ  (picture.width, TARGET_EXTENT - 16);
+    EXPECT_EQ  (picture.x,     16u);
+
+    /* What is made once is not the scene that an eye sees. */
+    bind_render_target(0, create_target_texture()->surface_ptr);
+    bind_pixel_shader (&m_once_shader);
+
+    ASSERT_TRUE(draw() ) << m_error;
+
+    EXPECT_FALSE(m_repeater.take_scene_draw(&projection, &picture) );
+}
+
+TEST_F(D3D9EyeCallRepeaterTest, OnlyADepthBufferThatIsATextureCanBeRead)
+{
+    D3D9::D3DSURFACE_DESC description = {};
+    FakeObject* const     texture_ptr = m_device.create_texture(TARGET_EXTENT, DEPTH_FORMAT, D3D9::D3DUSAGE_DEPTHSTENCIL);
+
+    EXPECT_EQ(m_repeater.find_depth_texture_ptr(&description), nullptr);
+
+    bind_depth_buffer(texture_ptr->surface_ptr);
+
+    EXPECT_EQ(m_repeater.find_depth_texture_ptr(&description), reinterpret_cast<D3D9::IDirect3DTexture9*>(texture_ptr) );
+    EXPECT_EQ(description.Width,                               TARGET_EXTENT);
+}
+
 TEST_F(D3D9EyeCallRepeaterTest, WithoutAShiftBothEyesHaveTheSamePicture)
 {
     FakeObject* const texture_ptr = create_target_texture();
 
-    m_repeater.set_eye_shifts({});
+    m_repeater.begin_frame(0.0f, 0.0f);
 
     bind_render_target(0, texture_ptr->surface_ptr);
     bind_depth_buffer (m_depth_ptr);
@@ -825,7 +907,7 @@ TEST_F(D3D9EyeCallRepeaterTest, AnEffectThatChangesAPictureInPlaceFindsItForEach
 {
     FakeObject* const texture_ptr = create_target_texture();
 
-    m_repeater.set_eye_shifts({});
+    m_repeater.begin_frame(0.0f, 0.0f);
 
     bind_render_target(0, texture_ptr->surface_ptr);
     bind_pixel_shader (&m_once_shader);
@@ -1171,6 +1253,7 @@ TEST_F(D3D9EyeCallRepeaterTest, RandomCallsGiveEachEyeThePictureItWouldHaveWithT
     for (const auto& object_ptr : m_device.object_ptr_vec)
     {
         const bool is_of_application = (object_ptr->container_ptr != nullptr                                                                                ||
+                                        object_ptr.get()          == m_camera_texture_ptr                                                                   ||
                                         model_map.count(object_ptr.get() ) != 0                                                                             ||
                                         std::find(texture_ptr_vec.begin(), texture_ptr_vec.end(), object_ptr.get() ) != texture_ptr_vec.end() );
 

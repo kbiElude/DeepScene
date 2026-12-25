@@ -7,7 +7,6 @@
 
 #include "analysis/recipe/types.h"
 #include "stereo/core/types.h"
-#include <array>
 
 namespace Stereo
 {
@@ -26,11 +25,18 @@ namespace Stereo
                 /* Whether it does so with the recipe that is used. The other functions have an effect only then. */
                 virtual bool makes_both_eyes() const = 0;
 
-                /* The shifts of the draws that follow, for the left and the right eye. None at first. */
-                virtual void set_eye_shifts(const std::array<Core::EyeShift, 2>& in_eye_shift_array) = 0;
+                /* To be called before the calls of each frame. Where the eyes are, in the units of the camera of the application; a separation of 0: both in one place. */
+                virtual void begin_frame(const float& in_eye_separation,
+                                         const float& in_convergence_distance) = 0;
 
                 /* The eye whose picture read_back_buffer() gives. The left one at first. */
                 virtual void set_shown_eye(const Analysis::Recipe::Eye& in_eye) = 0;
+
+                /* Whether a draw of the scene was made since the function was called last. If so, gives the projection of the last one and the part of its targets that it was made
+                 * in, for measuring the depth.
+                 */
+                virtual bool take_scene_draw(Analysis::APIDumpAnalysis::DrawProjection* out_projection_ptr,
+                                             Core::PixelRect*                           out_picture_ptr) = 0;
             };
         }
     }

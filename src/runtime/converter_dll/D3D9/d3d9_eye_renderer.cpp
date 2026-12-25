@@ -6,6 +6,7 @@
 
 #include "analysis/api_dump_analysis/draw_measurer.h"
 #include "analysis/api_dump_analysis/frontends/D3D9/d3d9_resolution_hazards.h"
+#include "analysis/recipe/shader_recipe_checker.h"
 #include "common/callbacks.h"
 #include "common/vtable.h"
 #include "D3D9/d3d9_shader_draw_analyzer.h"
@@ -898,8 +899,8 @@ bool Stereo::ConverterDLL::D3D9EyeRenderer::on_pre(const APIInterceptor::APIFunc
             require(m_device_ptr == nullptr,
                     "The application makes a second Direct3D 9 device");
 
-            const bool is_recipe_ok = D3D9ShaderDrawAnalyzer::check_recipe(m_recipe,
-                                                                          &error);
+            const bool is_recipe_ok = Analysis::Recipe::ShaderRecipeChecker::check(m_recipe,
+                                                                                  &error);
 
             require(is_recipe_ok,
                     error);
@@ -1364,14 +1365,9 @@ void Stereo::ConverterDLL::D3D9EyeRenderer::set_eye_placement(const float& in_ey
                                                               const float& in_convergence_distance)
 {
     /* The camera of the frame that begins is not known yet, so it is taken to be that of the frame before. */
-    m_eye_shift_array.at(0) = Core::EyeShiftPlanner::plan(Analysis::Recipe::Eye::LEFT,
-                                                          in_eye_separation,
-                                                          in_convergence_distance,
-                                                          m_camera_state.last_x_scale);
-    m_eye_shift_array.at(1) = Core::EyeShiftPlanner::plan(Analysis::Recipe::Eye::RIGHT,
-                                                          in_eye_separation,
-                                                          in_convergence_distance,
-                                                          m_camera_state.last_x_scale);
+    m_eye_shift_array = Core::EyeShiftPlanner::plan_eyes(in_eye_separation,
+                                                         in_convergence_distance,
+                                                         m_camera_state.last_x_scale);
 }
 
 void Stereo::ConverterDLL::D3D9EyeRenderer::set_render_target(const APIInterceptor::APIFunctionArgument* in_arguments_ptr)

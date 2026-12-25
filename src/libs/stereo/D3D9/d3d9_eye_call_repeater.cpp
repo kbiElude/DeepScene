@@ -8,6 +8,7 @@
 
 Stereo::D3D9::D3D9EyeCallRepeater::D3D9EyeCallRepeater(const D3D9EditedShaderTable& in_shader_table)
     :m_device_ptr        (nullptr),
+     m_has_scene_draw    (false),
      m_is_treatment_known(false),
      m_pixel_shader_ptr  (nullptr),
      m_scissor_rectangle (),
@@ -21,6 +22,13 @@ Stereo::D3D9::D3D9EyeCallRepeater::D3D9EyeCallRepeater(const D3D9EditedShaderTab
 Stereo::D3D9::D3D9EyeCallRepeater::~D3D9EyeCallRepeater()
 {
     release();
+}
+
+void Stereo::D3D9::D3D9EyeCallRepeater::begin_frame(const float& in_eye_separation,
+                                                    const float& in_convergence_distance)
+{
+    m_draw_planner.begin_frame(in_eye_separation,
+                               in_convergence_distance);
 }
 
 bool Stereo::D3D9::D3D9EyeCallRepeater::bind_depth_buffer(const bool&  in_is_right_bound,
@@ -349,23 +357,18 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::copy_to_right(const Core::EyeWritePlan& 
     return result;
 }
 
-bool Stereo::D3D9::D3D9EyeCallRepeater::draw_for_eye(const CallFunction&                               in_call_func,
-                                                     const Analysis::Recipe::DrawEyeDecider::Decision& in_decision,
-                                                     const bool&                                       in_has_pixel_shift,
-                                                     const bool&                                       in_is_right_eye,
-                                                     std::string*                                      out_error_ptr)
+bool Stereo::D3D9::D3D9EyeCallRepeater::draw_for_eye(const CallFunction&      in_call_func,
+                                                     const Core::EyeDrawPlan& in_plan,
+                                                     const bool&              in_has_pixel_shift,
+                                                     const bool&              in_is_right_eye,
+                                                     std::string*             out_error_ptr)
 {
-    /* What is made once is in the space of the left eye, also where it is made a second time for the targets of the right one. */
-    const bool            is_right_shift      = (in_is_right_eye                                                  &&
-                                                 in_decision.draw_mode == Analysis::Recipe::EyeDrawMode::EACH_EYE);
-    const Core::EyeShift& eye_shift           = (is_right_shift) ? m_eye_shift_array.at(1)
-                                                                 : m_eye_shift_array.at(0);
-    const bool            is_shifted          = (in_decision.is_shift_suppressed == false &&
-                                                 m_draw_treatment.is_shifted);
-    const uint32_t        shift_register      = m_shader_table.get_shift_register();
-    const auto            set_vertex_func_ptr = APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF>(m_device_ptr,
-                                                                                                                                                         Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF);
-    bool                  result              = false;
+    const size_t   n_eye               = (in_is_right_eye) ? 1
+                                                           : 0;
+    bool           result              = false;
+    const auto     set_vertex_func_ptr = APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF>(m_device_ptr,
+                                                                                                                                                  Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF);
+    const uint32_t shift_register      = m_shader_table.get_shift_register();
 
     if (bind_targets(in_is_right_eye,
                      out_error_ptr) == false)
@@ -373,7 +376,7 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::draw_for_eye(const CallFunction&        
         goto end;
     }
 
-    if (bind_textures(in_decision.draw_mode,
+    if (bind_textures(in_plan.draw_mode,
                       in_is_right_eye,
                       out_error_ptr) == false)
     {
@@ -383,8 +386,7 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::draw_for_eye(const CallFunction&        
     if (m_vertex_constant_writer.write(set_vertex_func_ptr,
                                        m_device_ptr,
                                        shift_register,
-                                       (is_shifted) ? eye_shift
-                                                    : Core::EyeShift(),
+                                       in_plan.vertex_shift_array.at(n_eye),
                                        Core::HalfPixelCorrection(),
                                        out_error_ptr) == false)
     {
@@ -400,7 +402,7 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::draw_for_eye(const CallFunction&        
         if (m_pixel_constant_writer.write(set_pixel_func_ptr,
                                           m_device_ptr,
                                           pixel_shift_register,
-                                          eye_shift,
+                                          in_plan.pixel_shift_array.at(n_eye),
                                           Core::HalfPixelCorrection(),
                                           out_error_ptr) == false)
         {
@@ -412,6 +414,19 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::draw_for_eye(const CallFunction&        
 
 end:
     return result;
+}
+
+Interception::Hooks::D3D9::IDirect3DTexture9* Stereo::D3D9::D3D9EyeCallRepeater::find_depth_texture_ptr(Interception::Hooks::D3D9::D3DSURFACE_DESC* out_description_ptr) const
+{
+    Interception::Hooks::D3D9::IDirect3DTexture9* result_ptr = nullptr;
+
+    if (m_depth_slot.target_ptr != nullptr)
+    {
+        *out_description_ptr = m_depth_slot.target_ptr->description;
+        result_ptr           = m_depth_slot.target_ptr->left_texture_ptr;
+    }
+
+    return result_ptr;
 }
 
 void Stereo::D3D9::D3D9EyeCallRepeater::find_written_targets(const Analysis::Recipe::EyeDrawMode& in_draw_mode,
@@ -778,13 +793,13 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::make_draw(const CallFunction& in_call_fu
                                                   const uint32_t&     in_n_frame,
                                                   std::string*        out_error_ptr)
 {
-    Analysis::Recipe::DrawEyeDecider::Decision decision;
-    const Analysis::Recipe::DrawTarget         draw_target      = get_draw_target();
+    Core::EyeDrawPlanner::Draw                 draw;
+    Core::EyeDrawPlan                          draw_plan;
     bool                                       has_pixel_shift  = false;
     bool                                       is_right_first   = false;
     const Analysis::Recipe::EditedPixelShader* pixel_shader_ptr = nullptr;
-    Core::EyeWritePlan                         plan;
     bool                                       result           = false;
+    Core::EyeWritePlan                         write_plan;
 
     if (m_shader_table.find_listed_pixel_shader(m_pixel_shader_ptr,
                                                 in_n_frame,
@@ -808,17 +823,33 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::make_draw(const CallFunction& in_call_fu
         }
     }
 
-    decision        = Analysis::Recipe::DrawEyeDecider::decide(*pixel_shader_ptr,
-                                                               draw_target);
+    draw.is_shifted            = m_draw_treatment.is_shifted;
+    draw.pixel_shader_ptr      = pixel_shader_ptr;
+    draw.projection_matrix_ptr = m_shader_table.find_projection_matrix_ptr(m_vertex_shader_ptr);
+    draw.target                = get_draw_target();
+
+    if (m_draw_planner.plan(draw,
+                           &draw_plan,
+                            out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (draw_plan.has_projection)
+    {
+        m_has_scene_draw        = true;
+        m_scene_draw_projection = draw_plan.projection;
+    }
+
     has_pixel_shift = (pixel_shader_ptr->edit_vec.empty() == false);
 
-    find_written_targets(decision.draw_mode,
+    find_written_targets(draw_plan.draw_mode,
                          pixel_shader_ptr->is_target_filled);
 
-    plan = m_tracker.plan_draw(decision.draw_mode,
-                               m_written_target_vec);
+    write_plan = m_tracker.plan_draw(draw_plan.draw_mode,
+                                     m_written_target_vec);
 
-    if (copy_to_right(plan,
+    if (copy_to_right(write_plan,
                       in_n_frame,
                       out_error_ptr) == false)
     {
@@ -826,13 +857,13 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::make_draw(const CallFunction& in_call_fu
     }
 
     /* The eyes do not depend on each other, so the one whose targets are bound goes first. */
-    is_right_first = (plan.is_made_twice                                &&
+    is_right_first = (write_plan.is_made_twice                          &&
                       m_render_target_slot_array.at(0).is_right_bound);
 
     if (is_right_first)
     {
         if (draw_for_eye(in_call_func,
-                         decision,
+                         draw_plan,
                          has_pixel_shift,
                          true, /* in_is_right_eye */
                          out_error_ptr) == false)
@@ -842,7 +873,7 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::make_draw(const CallFunction& in_call_fu
     }
 
     if (draw_for_eye(in_call_func,
-                     decision,
+                     draw_plan,
                      has_pixel_shift,
                      false, /* in_is_right_eye */
                      out_error_ptr) == false)
@@ -850,11 +881,11 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::make_draw(const CallFunction& in_call_fu
         goto end;
     }
 
-    if (plan.is_made_twice      &&
+    if (write_plan.is_made_twice &&
         is_right_first == false)
     {
         if (draw_for_eye(in_call_func,
-                         decision,
+                         draw_plan,
                          has_pixel_shift,
                          true, /* in_is_right_eye */
                          out_error_ptr) == false)
@@ -867,6 +898,15 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::make_draw(const CallFunction& in_call_fu
 
 end:
     return result;
+}
+
+void Stereo::D3D9::D3D9EyeCallRepeater::on_constants_set(const Analysis::Recipe::ShaderBinding& in_first_binding,
+                                                         const uint32_t&                        in_n_constants,
+                                                         const float*                           in_data_ptr)
+{
+    m_draw_planner.on_constants_set(in_first_binding,
+                                    in_n_constants,
+                                    in_data_ptr);
 }
 
 bool Stereo::D3D9::D3D9EyeCallRepeater::on_depth_buffer_set(Interception::Hooks::D3D9::IDirect3DSurface9* in_surface_ptr,
@@ -1204,6 +1244,7 @@ void Stereo::D3D9::D3D9EyeCallRepeater::release()
     /* A reset fails while a copy is bound. There is nobody to tell of an error: what comes next fails if this did. */
     bind_left_copies(&error);
 
+    m_draw_planner.reset           ();
     m_pixel_constant_writer.forget ();
     m_right_copy_table.release     ();
     m_tracker.clear                ();
@@ -1211,6 +1252,7 @@ void Stereo::D3D9::D3D9EyeCallRepeater::release()
 
     m_depth_slot         = TargetSlot();
     m_device_ptr         = nullptr;
+    m_has_scene_draw     = false;
     m_is_treatment_known = false;
     m_pixel_shader_ptr   = nullptr;
     m_vertex_shader_ptr  = nullptr;
@@ -1220,7 +1262,27 @@ void Stereo::D3D9::D3D9EyeCallRepeater::release()
     m_texture_slot_array.fill      (TextureSlot() );
 }
 
-void Stereo::D3D9::D3D9EyeCallRepeater::set_eye_shifts(const EyeShiftArray& in_eye_shift_array)
+void Stereo::D3D9::D3D9EyeCallRepeater::set_edit_set(const Analysis::Recipe::ShaderEditSet& in_edit_set)
 {
-    m_eye_shift_array = in_eye_shift_array;
+    m_draw_planner.set_edit_set(in_edit_set);
+}
+
+bool Stereo::D3D9::D3D9EyeCallRepeater::take_scene_draw(Analysis::APIDumpAnalysis::DrawProjection* out_projection_ptr,
+                                                        Core::PixelRect*                           out_picture_ptr)
+{
+    const bool result = m_has_scene_draw;
+
+    if (result)
+    {
+        out_picture_ptr->height = m_viewport.Height;
+        out_picture_ptr->width  = m_viewport.Width;
+        out_picture_ptr->x      = m_viewport.X;
+        out_picture_ptr->y      = m_viewport.Y;
+
+        *out_projection_ptr = m_scene_draw_projection;
+    }
+
+    m_has_scene_draw = false;
+
+    return result;
 }

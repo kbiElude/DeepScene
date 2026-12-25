@@ -21,6 +21,31 @@ protected:
         return "{\"recipe_version\": 0, \"key_scheme_version\": 1," + in_top_part + "\"rules\": [" + in_rule_part + "]}";
     }
 
+    /* A recipe with a vertex shader and two pixel shaders, the second of which has the flat depth and the conditions. */
+    static std::string get_shader_edits_text(const std::string& in_camera_matrix,
+                                             const std::string& in_flat_depth,
+                                             const std::string& in_same_picture_when)
+    {
+        const std::string edits   = "\"edits\": [{\"op\": \"insert\", \"at_word\": 4, \"words\": [\"00000001\"], \"note\": \"n\"}]";
+        const std::string section = "\"shader_edits\": {\"format\": \"d3d9_bytecode\", \"eye_shift\": {\"binding\": \"vs_float_constant\", \"register\": 255}," +
+                                    std::string("\"pixel_eye_shift\": {\"binding\": \"ps_float_constant\", \"register\": 100}, \"pixel_shaders\": [")           +
+                                    "{\"hash\": \"0x00000000000000a1\", \"drawn\": \"once\"},"                                                                  +
+                                    "{\"hash\": \"0x00000000000000a2\", \"drawn\": \"each_eye\", \"flat_depth\": "                                              +
+                                    in_flat_depth                                                                                                               +
+                                    ", \"same_picture_when\": "                                                                                                 +
+                                    in_same_picture_when                                                                                                        +
+                                    ", "                                                                                                                        +
+                                    edits                                                                                                                       +
+                                    "}], \"shaders\": [{\"hash\": \"0x0123456789abcdef\", \"shift\": \"always\", \"camera_matrix\": "                           +
+                                    in_camera_matrix                                                                                                            +
+                                    ", "                                                                                                                        +
+                                    edits                                                                                                                       +
+                                    "}]},";
+
+        return get_recipe_text(section,
+                               "");
+    }
+
     static std::string get_rule_text(const std::string& in_call,
                                      const std::string& in_when,
                                      const std::string& in_action)
@@ -2527,6 +2552,74 @@ TEST_F(RecipeLoaderTest, PixelShadersThatCannotBeUsedAreRefused)
     expect_exceptions_refused_func("[{\"width\": 512, \"height\": 256, \"format\": 21, \"depth_format\": 75, \"drawn\": \"once\"}]",                    "nothing is different");
     expect_exceptions_refused_func("[{\"width\": 512, \"height\": 256, \"format\": 21, \"depth_format\": 75, \"drawn\": \"once\", \"shift\": \"always\"}]", "target_exceptions[0].shift: expected");
     expect_exceptions_refused_func("[" + exception + "," + exception + "]",                                                                             "target_exceptions[1]: the target is in the list already");
+}
+
+TEST_F(RecipeLoaderTest, WhatAPixelShaderGetsItsShiftByIsRead)
+{
+    const std::string        text = get_shader_edits_text("{\"binding\": \"vs_float_constant\", \"register\": 16, \"layout\": \"rows\"}",
+                                                          "{\"from_shader\": \"0x00000000000000a1\", \"binding\": \"ps_float_constant\", \"register\": 8, \"components\": [\"w\", \"x\"]}",
+                                                          "[{\"binding\": \"ps_float_constant\", \"register\": 14, \"component\": \"y\", \"below\": -0.5, \"note\": \"swaps\"}]");
+    std::string              error;
+    Analysis::Recipe::Recipe recipe;
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(text,
+                                                     &recipe,
+                                                     &error) ) << error;
+
+    const auto& edit_set = recipe.shader_edit_set;
+
+    EXPECT_TRUE(edit_set.position_matrix_map.empty() );
+    ASSERT_EQ  (edit_set.camera_matrix_map.count(0x0123456789abcdefull),                 1u);
+    EXPECT_EQ  (edit_set.camera_matrix_map.at   (0x0123456789abcdefull).first_constant, 16u);
+    ASSERT_EQ  (edit_set.pixel_shader_vec.size(),                                        2u);
+
+    const auto& pixel_shader = edit_set.pixel_shader_vec.at(1);
+
+    EXPECT_FALSE(edit_set.pixel_shader_vec.at(0).flat_depth.is_enabled);
+    EXPECT_TRUE (pixel_shader.flat_depth.is_enabled);
+    EXPECT_EQ   (pixel_shader.flat_depth.binding.index,      8u);
+    EXPECT_EQ   (pixel_shader.flat_depth.component_vec,      (std::vector<uint32_t>{3, 0}) );
+    EXPECT_EQ   (pixel_shader.flat_depth.source_shader_hash, 0xa1u);
+
+    ASSERT_EQ(pixel_shader.same_picture_condition_vec.size(),                       1u);
+    EXPECT_EQ(pixel_shader.same_picture_condition_vec.at(0).component.binding.index, 14u);
+    EXPECT_EQ(pixel_shader.same_picture_condition_vec.at(0).component.component,     1u);
+    EXPECT_EQ(pixel_shader.same_picture_condition_vec.at(0).limit,                   -0.5f);
+}
+
+TEST_F(RecipeLoaderTest, WhatAPixelShaderCannotGetItsShiftByIsRefused)
+{
+    const std::string good_condition = "[{\"binding\": \"ps_float_constant\", \"register\": 14, \"component\": \"y\", \"below\": 0}]";
+    const std::string good_depth     = "{\"from_shader\": \"0x00000000000000a1\", \"binding\": \"ps_float_constant\", \"register\": 8, \"components\": [\"w\"]}";
+    const std::string good_matrix    = "{\"binding\": \"vs_float_constant\", \"register\": 16, \"layout\": \"rows\"}";
+
+    const auto expect_condition_refused_func = [&](const std::string& in_condition,
+                                                   const std::string& in_message_part)
+    {
+        expect_refused(get_shader_edits_text(good_matrix, good_depth, in_condition),
+                       in_message_part);
+    };
+    const auto expect_depth_refused_func     = [&](const std::string& in_depth,
+                                                   const std::string& in_message_part)
+    {
+        expect_refused(get_shader_edits_text(good_matrix, in_depth, good_condition),
+                       in_message_part);
+    };
+
+    expect_refused(get_shader_edits_text("{\"binding\": \"vs_float_constant\", \"register\": 252, \"layout\": \"rows\"}", good_depth, good_condition),
+                   "camera_matrix.register: the matrix has the register of the eye shift");
+
+    expect_condition_refused_func("[]",                                                                                                     "at least one condition");
+    expect_condition_refused_func("[4]",                                                                                                    "same_picture_when[0]: expected an object");
+    expect_condition_refused_func("[{\"binding\": \"ps_float_constant\", \"register\": 14, \"component\": \"y\"}]",                         "all needed");
+    expect_condition_refused_func("[{\"binding\": \"ps_float_constant\", \"register\": 14, \"component\": \"xy\", \"below\": 0}]",          "component: expected");
+    expect_condition_refused_func("[{\"binding\": \"ps_float_constant\", \"register\": 14, \"component\": \"y\", \"below\": \"0\"}]",       "below: expected a number");
+    expect_condition_refused_func("[{\"binding\": \"ps_float_constant\", \"register\": 224, \"component\": \"y\", \"below\": 0}]",          "a pixel shader has");
+
+    expect_depth_refused_func("4",                                                                                                                                      "flat_depth: expected an object");
+    expect_depth_refused_func("{\"binding\": \"ps_float_constant\", \"register\": 8, \"components\": [\"w\"]}",                                                         "all needed");
+    expect_depth_refused_func("{\"from_shader\": \"0x00000000000000a9\", \"binding\": \"ps_float_constant\", \"register\": 8, \"components\": [\"w\"]}",                "from_shader of a flat_depth is not in the list");
+    expect_depth_refused_func("{\"from_shader\": \"0x00000000000000a1\", \"binding\": \"ps_float_constant\", \"register\": 8, \"components\": []}",                     "at least one draw");
 }
 
 TEST_F(RecipeLoaderTest, TheResolutionSectionIsRead)

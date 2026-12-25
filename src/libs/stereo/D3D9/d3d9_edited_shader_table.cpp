@@ -282,18 +282,23 @@ bool Stereo::D3D9::D3D9EditedShaderTable::find_listed_pixel_shader(const void*  
     return (*out_shader_ptr_ptr != nullptr);
 }
 
-const Analysis::APIDumpAnalysis::ShaderPositionMatrix* Stereo::D3D9::D3D9EditedShaderTable::find_position_matrix_ptr(const void* in_vertex_shader_ptr) const
+const Analysis::APIDumpAnalysis::ShaderPositionMatrix* Stereo::D3D9::D3D9EditedShaderTable::find_projection_matrix_ptr(const void* in_vertex_shader_ptr) const
 {
     const Analysis::APIDumpAnalysis::ShaderPositionMatrix* result_ptr      = nullptr;
     const auto                                             shader_iterator = m_vertex_shader_map.find(in_vertex_shader_ptr);
 
     if (shader_iterator != m_vertex_shader_map.end() )
     {
-        const auto matrix_iterator = m_edit_set.position_matrix_map.find(shader_iterator->second.code_hash);
-
-        if (matrix_iterator != m_edit_set.position_matrix_map.end() )
+        for (const auto* matrix_map_ptr : {&m_edit_set.position_matrix_map, &m_edit_set.camera_matrix_map})
         {
-            result_ptr = &matrix_iterator->second;
+            const auto matrix_iterator = matrix_map_ptr->find(shader_iterator->second.code_hash);
+
+            if (matrix_iterator != matrix_map_ptr->end() )
+            {
+                result_ptr = &matrix_iterator->second;
+
+                break;
+            }
         }
     }
 

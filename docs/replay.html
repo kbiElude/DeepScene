@@ -274,9 +274,19 @@
 </table>
 <p>The eye whose targets are bound goes first, so two draws in a row switch between the eyes twice and not four times.</p>
 <p>A depth buffer gets its right copy as soon as it is bound, and every clear goes to both. The reason is that Direct3D 9 has no dependable way to copy depth: if the copy were made later, there would be nothing to fill it with.</p>
-<p>The frame analysis does not run for such a recipe, as in live conversion by shaders. The list says how each draw is made whatever frame it is in, so the shape of a frame does not matter. The other side of this is that nothing says how far away the scene is: the replay needs an eye separation of 0, and stops at any other instead of showing a flat picture as if it were right.</p>
+<p>With one execution there is no reason to keep the calls of a frame, either. The replay makes each call as it reads it. That matters most where nobody looks: a loading screen is a single frame, and some fill their textures with millions of locks in it.</p>
+<p>The frame analysis does not run for such a recipe, as in live conversion by shaders. The list says how each draw is made whatever frame it is in, so the shape of a frame does not matter. But an eye cannot be shifted without knowing the camera and how far away the scene is, and both are found as the calls go by:</p>
+<table>
+<tr><th>Question</th><th>Who answers</th></tr>
+<tr><td>What is in the constants of the shaders?</td><td><code>ShaderConstantTable</code>, which is told every call that sets some. The device is never asked.</td></tr>
+<tr><td>What is the camera?</td><td><code>EyeDrawPlanner</code>. It reads the <a href="recipes.html#format-shaders"><code>camera_matrix</code> or <code>position_matrix</code></a> of the first draw of the frame that is made for each eye and shifted. All draws of the frame get the shift for that camera. Those before it use the camera of the frame before.</td></tr>
+<tr><td>How far away is the scene?</td><td><code>PassDepthMeasurer</code> and <code>D3D9DepthSampler</code>, with the depth buffer of the left eye. It is measured before a clear or another depth buffer takes it away, so the program has to use one that can be read as a texture. A program that draws into textures first usually does.</td></tr>
+<tr><td>How far away is a draw without a depth?</td><td><code>FlatDrawDepthFinder</code>, from the <a href="recipes.html#format-pixel-shaders"><code>flat_depth</code></a> of its pixel shader.</td></tr>
+</table>
+<p>So give such a replay a <code>--depth-strength</code>. A fixed eye separation has no distance at which the eyes converge here, and the replay refuses it instead of showing a flat picture as if it were right.</p>
 <p>It also stops when</p>
 <ul>
+  <li>the depth of a scene is to be measured and the depth buffer cannot be read;</li>
   <li>a draw uses a pixel shader that is not in the list, or none;</li>
   <li>a draw for each eye uses a depth buffer that draws made once have written to since it was cleared;</li>
   <li>the target of such a draw is the face of a cube map or a texture with several levels;</li>

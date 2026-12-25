@@ -336,7 +336,7 @@ TEST_F(D3D9EditedShaderTableTest, ThePositionMatrixIsKnownForTheShadersThatTheRe
 {
     set_up(true /* in_has_shader_by_pixel_shader */);
 
-    const auto* const position_matrix_ptr = m_table.find_position_matrix_ptr(&m_always_shader);
+    const auto* const position_matrix_ptr = m_table.find_projection_matrix_ptr(&m_always_shader);
 
     ASSERT_NE(position_matrix_ptr,
               nullptr);
@@ -345,7 +345,7 @@ TEST_F(D3D9EditedShaderTableTest, ThePositionMatrixIsKnownForTheShadersThatTheRe
 
     for (const auto* shader_ptr : {&m_by_pixel_shader, &m_unlisted_shader, static_cast<FakeShader*>(nullptr)})
     {
-        EXPECT_EQ(m_table.find_position_matrix_ptr(shader_ptr),
+        EXPECT_EQ(m_table.find_projection_matrix_ptr(shader_ptr),
                   nullptr);
     }
 }

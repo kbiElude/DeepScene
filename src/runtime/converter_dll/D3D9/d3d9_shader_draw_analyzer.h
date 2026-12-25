@@ -15,7 +15,7 @@ namespace Stereo
     {
         /* The analysis for a recipe whose shader edits say all there is to say (LiveAnalysisKind::SHADERS): every draw belongs to the scene, and its shaders decide whether it is
          * shifted (see Stereo::D3D9::D3D9DrawShiftBinder). The matrix that a shader has, by the recipe, tells the projection. It follows only the calls that set a vertex shader, so it is fast. It
-         * does not tell scenes apart, so the depth of the frames has to be measured.
+         * does not tell scenes apart, so the depth of the frames has to be measured. ShaderRecipeChecker says which recipes that is enough for.
          */
         class D3D9ShaderDrawAnalyzer : public ILiveDrawAnalyzer
         {
@@ -26,10 +26,6 @@ namespace Stereo
             /* The table must outlive the analyzer. */
             D3D9ShaderDrawAnalyzer(const Stereo::D3D9::D3D9EditedShaderTable& in_shader_table,
                                    const ReadConstantsFunc&                   in_read_constants_func);
-
-            /* Returns false, with the reason in the error, if the recipe says things about draws that this analysis cannot tell apart. */
-            static bool check_recipe(const Analysis::Recipe::Recipe& in_recipe,
-                                     std::string*                    out_error_ptr);
 
             bool classify_draw(Analysis::Recipe::DrawClass* out_draw_class_ptr,
                                std::string*                 out_error_ptr) override;
@@ -45,7 +41,7 @@ namespace Stereo
                          const APIInterceptor::APIFunctionArgument* in_arguments_ptr) override;
 
         private:
-            const Analysis::APIDumpAnalysis::ShaderPositionMatrix* m_position_matrix_ptr; /* of the vertex shader that the device has; nullptr if it is not known */
+            const Analysis::APIDumpAnalysis::ShaderPositionMatrix* m_projection_matrix_ptr; /* of the vertex shader that the device has; nullptr if it is not known */
             ReadConstantsFunc                                      m_read_constants_func;
             const Stereo::D3D9::D3D9EditedShaderTable&             m_shader_table;
         };

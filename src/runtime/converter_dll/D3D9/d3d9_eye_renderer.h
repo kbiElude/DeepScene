@@ -19,7 +19,6 @@
 #include "stereo/core/types.h"
 #include "stereo/D3D9/d3d9_draw_shift_binder.h"
 #include "stereo/D3D9/d3d9_edited_shader_table.h"
-#include <array>
 #include <functional>
 #include <memory>
 #include <stdint.h>
@@ -242,7 +241,7 @@ namespace Stereo
             Analysis::Recipe::Eye                        m_bound_eye;       /* whose viewport the device has */
             CameraState                                  m_camera_state;
             Interception::Hooks::D3D9::IDirect3DDevice9* m_device_ptr;
-            std::array<Core::EyeShift, 2>                m_eye_shift_array; /* of the left and of the right eye, for the frame being made */
+            Core::EyeShiftArray                          m_eye_shift_array; /* of the left and of the right eye, for the frame being made */
             D3D9EyeTextureTable                          m_eye_texture_table;
             FailFunc                                     m_fail_func;
             D3D9DriverFunctions                          m_functions;

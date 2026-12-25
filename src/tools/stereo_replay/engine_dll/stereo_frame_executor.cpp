@@ -5,6 +5,7 @@
 #include "analysis/api_dump_analysis/draw_measurer.h"
 #include "analysis/api_dump_analysis/frontends/analysis_session.h"
 #include "analysis/api_dump_analysis/frontends/OpenGL/gl_matrix_math.h"
+#include "analysis/recipe/shader_recipe_checker.h"
 #include "capture/api_dump_loader/api_info.h"
 #include "capture/api_dump_names/function_names.h"
 #include "common/macros.h"
@@ -61,13 +62,59 @@ void Stereo::Replay::EngineDLL::StereoFrameExecutor::analyze_call(const Capture:
         m_session_ptr->process_call(in_call,
                                     m_host_ptr->get_segment() );
 
-        const bool is_boundary = Capture::APIDumpLoader::is_frame_boundary(in_call);
+    }
 
-        if (is_boundary)
+    const bool is_boundary = Capture::APIDumpLoader::is_frame_boundary(in_call);
+
+    if (is_boundary)
+    {
+        m_boundary_timestamp_qpc = in_call.timestamp_qpc;
+    }
+}
+
+bool Stereo::Replay::EngineDLL::StereoFrameExecutor::begin_both_eyes_frame()
+{
+    std::string error;
+    const bool  is_measured = (m_frame_depth_strength > 0.0f);
+    bool        result      = true;
+
+    /* All frames are of one scene (see on_frame_ended() ), and so are all draws. */
+    constexpr uint64_t NO_KEY = 0;
+
+    if (is_measured)
+    {
+        result = Analysis::Recipe::ShaderRecipeChecker::check_scenes(m_recipe_applier_ptr->get_comfort(),
+                                                                    &error);
+
+        m_scene_depth_ptr->on_draw(NO_KEY);
+    }
+
+    if (result)
+    {
+        const DrawDepth depth = get_draw_depth(NO_KEY);
+
+        /* A flat picture would pass for the right one. */
+        if (is_measured                == false &&
+            depth.anchor_separation    >  0.0f &&
+            depth.anchor_distance      == 0.0f)
         {
-            m_boundary_timestamp_qpc = in_call.timestamp_qpc;
+            error  = "The recipe has each draw made for both eyes at once (shader_edits.pixel_shaders), and has no distance at which the eyes converge. Use a depth strength, with which the "
+                     "distance is measured, in place of an eye separation.";
+            result = false;
+        }
+        else
+        {
+            m_both_eyes_executor_ptr->begin_frame(depth.anchor_separation,
+                                                  depth.anchor_distance);
         }
     }
+
+    if (result == false)
+    {
+        m_host_ptr->fail(error);
+    }
+
+    return result;
 }
 
 bool Stereo::Replay::EngineDLL::StereoFrameExecutor::begin_draw(const Capture::APIDumpLoader::DumpedAPICall&     in_call,
@@ -397,33 +444,121 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::capture_execution(const uin
     return is_ok;
 }
 
+bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_both_eyes_call(const Capture::APIDumpLoader::DumpedAPICall&   in_call,
+                                                                            const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source)
+{
+    Stereo::Core::PixelRect                   picture;
+    Analysis::APIDumpAnalysis::DrawProjection projection;
+    bool                                      result = true;
+
+    /* What the pass drew stays in the depth buffer until then. */
+    if (is_depth_replaced(in_call) )
+    {
+        result = measure_pass_depth();
+    }
+
+    if (result)
+    {
+        result = m_host_ptr->execute_call(in_call,
+                                          in_chunk_source);
+    }
+
+    if (result)
+    {
+        const bool is_of_scene = m_both_eyes_executor_ptr->take_scene_draw(&projection,
+                                                                           &picture);
+
+        if (is_of_scene                                  &&
+            m_frame_depth_strength              >  0.0f  &&
+            m_scene_depth_ptr->needs_projection() )
+        {
+            const auto projection_f32mat = Core::DepthRangeMeasurer::make_opengl_projection(projection.x_scale,
+                                                                                            projection.z_scale,
+                                                                                            projection.z_shift);
+
+            m_pass_picture = picture;
+
+            m_scene_depth_ptr->on_affected_draw(projection_f32mat);
+        }
+    }
+
+    return result;
+}
+
+bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_both_eyes_frame(const uint32_t& in_n_frame,
+                                                                             bool*           out_has_workload_ended_ptr)
+{
+    bool result = false;
+
+    select_frame_mode(in_n_frame);
+
+    if (m_frame_mode == FrameExecution::VARIANTS)
+    {
+        m_host_ptr->fail("The recipe has each draw made for both eyes at once (shader_edits.pixel_shaders), so that a frame cannot be played once for each of several variants.");
+    }
+    else
+    {
+        result = begin_both_eyes_frame();
+    }
+
+    if (result)
+    {
+        result = begin_frame_execution(false, /* in_uses_history */
+                                       0);    /* in_n_execution  */
+    }
+
+    if (result)
+    {
+        const auto capture_func = [this, in_n_frame]()
+        {
+            const uint32_t n_images = (m_frame_mode == FrameExecution::TWICE) ? 2
+                                                                              : 1;
+            bool           is_ok    = measure_pass_depth();
+
+            for (uint32_t n_image = 0;
+                          n_image < n_images && is_ok;
+                        ++n_image)
+            {
+                if (m_frame_mode == FrameExecution::TWICE)
+                {
+                    m_both_eyes_executor_ptr->set_shown_eye( (n_image == 0) ? Analysis::Recipe::Eye::LEFT
+                                                                            : Analysis::Recipe::Eye::RIGHT);
+                }
+
+                is_ok = capture_execution(in_n_frame,
+                                          n_image,
+                                          false); /* in_uses_history */
+            }
+
+            return is_ok;
+        };
+
+        const auto execute_call_func = [this](const Capture::APIDumpLoader::DumpedAPICall& in_call)
+        {
+            return execute_both_eyes_call(in_call,
+                                          m_host_ptr->get_chunk_source() );
+        };
+
+        result = execute_calls_as_read(execute_call_func,
+                                       capture_func,
+                                       out_has_workload_ended_ptr);
+    }
+
+    return result;
+}
+
 bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(const uint32_t& in_n_frame,
                                                                             bool*           out_has_workload_ended_ptr)
 {
-    bool         has_boundary    = false;
-    bool         is_mono         = false; /* a texture that is carried over makes it so */
-    bool         is_rewritten    = false;
-    bool         keeps_order     = false;
-    const bool   makes_both_eyes = (m_both_eyes_executor_ptr != nullptr);
-    bool         result          = true;
-    bool         skips           = false;
-    bool         uses_history    = false;
+    bool has_boundary = false;
+    bool is_mono      = false; /* a texture that is carried over makes it so */
+    bool is_rewritten = false;
+    bool keeps_order  = false;
+    bool result       = true;
+    bool skips        = false;
+    bool uses_history = false;
 
-    /* In the VARIANTS mode, the frames before the last one are played as in the TWICE mode, so that the back buffers the eyes carry
-     * over are correct.
-     */
-    const bool is_variants_frame = (m_frame_execution.mode == FrameExecution::VARIANTS &&
-                                    in_n_frame             == m_frame_execution.last_frame);
-
-    m_frame_mode = (is_variants_frame) ? FrameExecution::VARIANTS
-                                       : ( (m_frame_execution.mode == FrameExecution::VARIANTS) ? FrameExecution::TWICE
-                                                                                                : m_frame_execution.mode);
-    m_variant_ptr = nullptr;
-
-    /* Read the separation once per frame, so that both eyes of a frame use the same distance. A change takes effect from the next
-     * frame.
-     */
-    m_frame_eye_separation = m_eye_separation;
+    select_frame_mode(in_n_frame);
 
     has_boundary                = read_frame();
     *out_has_workload_ended_ptr = (has_boundary == false);
@@ -554,28 +689,6 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
 
             result = false;
         }
-    }
-
-    /* The shaders of a draw say what each eye is given, not its place in the frame, so the calls are played once and as they are. */
-    if (makes_both_eyes)
-    {
-        if (m_frame_mode == FrameExecution::VARIANTS)
-        {
-            m_host_ptr->fail("The recipe has each draw made for both eyes at once (shader_edits.pixel_shaders), so that a frame cannot be played once for each of several variants.");
-
-            result = false;
-        }
-        else
-        if (m_depth_strength       != 0.0f ||
-            m_frame_eye_separation != 0.0f)
-        {
-            /* Without the analysis nothing says how far away the scene is. A flat picture would pass for the right one. */
-            m_host_ptr->fail("The recipe has each draw made for both eyes at once (shader_edits.pixel_shaders). The replay finds no depth for such a recipe: it needs an eye separation of 0.");
-
-            result = false;
-        }
-
-        keeps_order = true;
     }
 
     m_skipped_call_range_vec.clear();
@@ -714,21 +827,13 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
 
         const auto capture_execution_func = [this, in_n_frame, is_rewritten, uses_history](const uint32_t& in_n_execution)
         {
-            /* The depth of a frame is that of one of its executions, the first. */
             bool result = true;
 
-            if (is_rewritten   &&
+            /* The depth of a frame is that of one of its executions, the first. */
+            if (is_rewritten        &&
                 in_n_execution == 0)
             {
                 result = measure_pass_depth();
-            }
-
-            /* There is one execution for both eyes. */
-            if (m_both_eyes_executor_ptr != nullptr                 &&
-                m_frame_mode             == FrameExecution::TWICE)
-            {
-                m_both_eyes_executor_ptr->set_shown_eye( (in_n_execution == 0) ? Analysis::Recipe::Eye::LEFT
-                                                                               : Analysis::Recipe::Eye::RIGHT);
             }
 
             if (result)
@@ -762,8 +867,9 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_buffered_frame(cons
     return result;
 }
 
-bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_direct_frame(const uint32_t& in_n_frame,
-                                                                          bool*           out_has_workload_ended_ptr)
+bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_calls_as_read(const ExecuteCallFunc& in_execute_call_func,
+                                                                           const CaptureFunc&     in_capture_func,
+                                                                           bool*                  out_has_workload_ended_ptr)
 {
     bool has_boundary = false;
     bool result       = true;
@@ -787,21 +893,42 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_direct_frame(const 
 
         if (has_boundary)
         {
-            capture_execution(in_n_frame,
-                              0,      /* in_n_execution */
-                              false); /* in_uses_history */
+            result = in_capture_func();
         }
 
-        if (m_host_ptr->execute_call(*call_ptr,
-                                     m_host_ptr->get_chunk_source() ) == false)
+        if (result)
         {
-            result = false;
+            result = in_execute_call_func(*call_ptr);
+        }
 
+        if (result == false)
+        {
             break;
         }
     }
 
     return result;
+}
+
+bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_direct_frame(const uint32_t& in_n_frame,
+                                                                          bool*           out_has_workload_ended_ptr)
+{
+    const auto capture_func = [this, in_n_frame]()
+    {
+        return capture_execution(in_n_frame,
+                                 0,      /* in_n_execution */
+                                 false); /* in_uses_history */
+    };
+
+    const auto execute_call_func = [this](const Capture::APIDumpLoader::DumpedAPICall& in_call)
+    {
+        return m_host_ptr->execute_call(in_call,
+                                        m_host_ptr->get_chunk_source() );
+    };
+
+    return execute_calls_as_read(execute_call_func,
+                                 capture_func,
+                                 out_has_workload_ended_ptr);
 }
 
 bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_draw_call(const Capture::APIDumpLoader::DumpedAPICall&   in_call,
@@ -886,10 +1013,10 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_draw_call(const Cap
 bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_frame(::Replay::ReplayEngineDLL::IFrameHost* in_host_ptr,
                                                                    bool*                                  out_has_workload_ended_ptr)
 {
-    bool           is_buffered = false;
-    bool           is_dead     = false;
-    const uint32_t n_frame     = in_host_ptr->get_n_frames_presented();
-    bool           result      = false;
+    bool           is_dead   = false;
+    bool           is_direct = false;
+    const uint32_t n_frame   = in_host_ptr->get_n_frames_presented();
+    bool           result    = false;
 
     /* Nothing reads the content of a frame that a slice leaves out. Play such a frame as it is, which is quicker: the slice skipper
      * leaves out its content calls, so only the calls that set state run.
@@ -899,10 +1026,10 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_frame(::Replay::Rep
         is_dead = m_slice_skipper_ptr->is_dead_frame(n_frame);
     }
 
-    is_buffered = (m_frame_execution.mode != FrameExecution::DIRECT        &&
-                   is_dead                == false                         &&
-                   n_frame                >= m_frame_execution.first_frame &&
-                   n_frame                <= m_frame_execution.last_frame);
+    is_direct = (m_frame_execution.mode == FrameExecution::DIRECT        ||
+                 is_dead                                                 ||
+                 n_frame                <  m_frame_execution.first_frame ||
+                 n_frame                >  m_frame_execution.last_frame);
 
     m_host_ptr               = in_host_ptr;
     m_both_eyes_executor_ptr = find_both_eyes_executor_ptr();
@@ -910,8 +1037,10 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_frame(::Replay::Rep
 
     if (m_both_eyes_executor_ptr != nullptr)
     {
-        m_both_eyes_executor_ptr->set_eye_shifts({});
-        m_both_eyes_executor_ptr->set_shown_eye (m_frame_execution.eye);
+        /* A frame that is executed as it is read is flat. */
+        m_both_eyes_executor_ptr->begin_frame  (0.0f,  /* in_eye_separation       */
+                                                0.0f); /* in_convergence_distance */
+        m_both_eyes_executor_ptr->set_shown_eye(m_frame_execution.eye);
     }
 
     /* Only the affected draws of a frame that is rewritten are moved. */
@@ -929,7 +1058,8 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_frame(::Replay::Rep
         m_scene_depth_ptr->set_depth_strength(m_frame_depth_strength);
     }
 
-    if (is_buffered)
+    if (is_direct                == false   &&
+        m_both_eyes_executor_ptr == nullptr)
     {
         result = execute_buffered_frame(n_frame,
                                         out_has_workload_ended_ptr);
@@ -944,8 +1074,10 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_frame(::Replay::Rep
             m_matrix_binder_ptr->forget();
         }
 
-        result = execute_direct_frame(n_frame,
-                                      out_has_workload_ended_ptr);
+        result = (is_direct) ? execute_direct_frame   (n_frame,
+                                                       out_has_workload_ended_ptr)
+                             : execute_both_eyes_frame(n_frame,
+                                                       out_has_workload_ended_ptr);
     }
 
     /* The scenes are followed through every frame, however it is played, so that the strength can be changed at any time. The eyes of this
@@ -953,10 +1085,13 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::execute_frame(::Replay::Rep
      */
     if (result                              &&
         m_boundary_timestamp_qpc != 0       &&
-        m_scene_depth_ptr        != nullptr &&
-        m_session_ptr            != nullptr)
+        m_scene_depth_ptr        != nullptr)
     {
-        m_scene_depth_ptr->on_frame_ended(m_session_ptr->get_completed_frame().shape_key,
+        /* Without the analysis, all frames are of one scene. */
+        const uint64_t shape_key = (m_session_ptr != nullptr) ? m_session_ptr->get_completed_frame().shape_key
+                                                              : 0;
+
+        m_scene_depth_ptr->on_frame_ended(shape_key,
                                           m_boundary_timestamp_qpc,
                                           m_host_ptr->get_segment().qpc_frequency);
     }
@@ -2135,14 +2270,9 @@ void Stereo::Replay::EngineDLL::StereoFrameExecutor::plan_eye_shifts(const Analy
 {
     const DrawDepth depth = get_draw_depth(in_frame.shape_key);
 
-    m_frame_eye_shift_array.at(0) = Stereo::Core::EyeShiftPlanner::plan(Analysis::Recipe::Eye::LEFT,
-                                                                        depth.anchor_separation,
-                                                                        depth.anchor_distance,
-                                                                        in_frame.projection_scale_x);
-    m_frame_eye_shift_array.at(1) = Stereo::Core::EyeShiftPlanner::plan(Analysis::Recipe::Eye::RIGHT,
-                                                                        depth.anchor_separation,
-                                                                        depth.anchor_distance,
-                                                                        in_frame.projection_scale_x);
+    m_frame_eye_shift_array = Stereo::Core::EyeShiftPlanner::plan_eyes(depth.anchor_separation,
+                                                                       depth.anchor_distance,
+                                                                       in_frame.projection_scale_x);
 }
 
 bool Stereo::Replay::EngineDLL::StereoFrameExecutor::prepare_variant(const Analysis::APIDumpAnalysis::CompletedFrame& in_frame,
@@ -2503,6 +2633,25 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::restore_view_matrix(const u
     }
 
     return result;
+}
+
+void Stereo::Replay::EngineDLL::StereoFrameExecutor::select_frame_mode(const uint32_t& in_n_frame)
+{
+    /* In the VARIANTS mode, the frames before the last one are played as in the TWICE mode, so that the back buffers the eyes carry
+     * over are correct.
+     */
+    const bool is_variants_frame = (m_frame_execution.mode == FrameExecution::VARIANTS &&
+                                    in_n_frame             == m_frame_execution.last_frame);
+
+    m_frame_mode = (is_variants_frame) ? FrameExecution::VARIANTS
+                                       : ( (m_frame_execution.mode == FrameExecution::VARIANTS) ? FrameExecution::TWICE
+                                                                                                : m_frame_execution.mode);
+    m_variant_ptr = nullptr;
+
+    /* Read the separation once per frame, so that both eyes of a frame use the same distance. A change takes effect from the next
+     * frame.
+     */
+    m_frame_eye_separation = m_eye_separation;
 }
 
 void Stereo::Replay::EngineDLL::StereoFrameExecutor::set_executors_eye(const Analysis::Recipe::Eye& in_eye)

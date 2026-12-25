@@ -35,7 +35,8 @@ namespace Stereo
              * If the depth is measured, the application draws to depth buffers that can be read (see D3D9ReadableDepthBinder).
              *
              * If the recipe lists the pixel shaders, one execution of a frame gives the pictures of both eyes (see D3D9EyeCallRepeater). The replay then also fails when a draw uses a pixel
-             * shader that is not in the list, and when the application uses state blocks. The depth cannot be measured with such a recipe.
+             * shader that is not in the list, and when the application uses state blocks. The depth can be measured only if the application itself draws the scene to a depth buffer that can
+             * be read.
              */
             class StereoD3D9CallExecutor : public ::Replay::ReplayEngineDLL::D3D9CallExecutor,
                                            public IBothEyesExecutor,
@@ -45,6 +46,8 @@ namespace Stereo
             public:
                 StereoD3D9CallExecutor(::Replay::ReplayEngineDLL::ObjectRemapper* in_remapper_ptr);
 
+                void begin_frame       (const float&                                   in_eye_separation,
+                                        const float&                                   in_convergence_distance) override;
                 bool execute           (const Capture::APIDumpLoader::DumpedAPICall&   in_call,
                                         const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source,
                                         std::string*                                   out_error_ptr) override;
@@ -59,8 +62,6 @@ namespace Stereo
                 /* Has an effect only with shader edits, and not if makes_both_eyes(). */
                 void set_eye_shift(const Core::EyeShift& in_eye_shift) override;
 
-                void set_eye_shifts(const std::array<Core::EyeShift, 2>& in_eye_shift_array) override;
-
                 /* Whether read_depth() is going to be used. Must be set before the replay is played. */
                 void set_is_depth_measured(const bool& in_is_depth_measured);
 
@@ -68,6 +69,9 @@ namespace Stereo
                 void set_shader_edit_set(const Analysis::Recipe::ShaderEditSet& in_edit_set);
 
                 void set_shown_eye(const Analysis::Recipe::Eye& in_eye) override;
+
+                bool take_scene_draw(Analysis::APIDumpAnalysis::DrawProjection* out_projection_ptr,
+                                     Core::PixelRect*                           out_picture_ptr) override;
 
             private:
                 /* Lets the depth buffer that the device has after the call be read. Returns false, with the reason in the error, if it cannot be. */
@@ -97,6 +101,10 @@ namespace Stereo
                 bool follow_call(const Capture::APIDumpLoader::DumpedAPICall&   in_call,
                                  const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source,
                                  std::string*                                   out_error_ptr);
+
+                /* The depth buffer that read_depth() reads, and its size; nullptr if there is none that can be read. */
+                Interception::Hooks::D3D9::IDirect3DTexture9* find_depth_texture_ptr(Interception::Hooks::D3D9::IDirect3DDevice9* in_device_ptr,
+                                                                                     Interception::Hooks::D3D9::D3DSURFACE_DESC*  out_description_ptr) const;
 
                 void* get_back_buffer_ptr(void* in_device_ptr) override;
 

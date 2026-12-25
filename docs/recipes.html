@@ -350,6 +350,7 @@
 <tr><td><code>pixel_alignment</code></td><td>Optional: the edits also correct what the program offset by half a pixel, which is another distance when the picture is enlarged. <code>every_draw</code>: for all draws. <code>unshifted_draws</code>: only for draws without a shift, for a <code>by_pixel_shader</code> shader whose other draws are of the scene. The correction is 0 while the picture has the size that the program asks for.</td></tr>
 <tr><td><code>edits</code></td><td>The changes, in ascending order of position, each at a position of its own. A word that one edit replaces cannot be changed by another.</td></tr>
 <tr><td><code>note</code></td><td>Optional text for people.</td></tr>
+<tr><td><code>camera_matrix</code></td><td>Optional, in the form of <code>position_matrix</code>, and in place of it: the shader computes a position in the world first, with bones or from a texture, and only then uses this matrix to take it to clip space. The camera can be read from it, but the depth of the draw cannot, because the position in the vertex buffer is not the one it takes. Name only a matrix of the camera itself: one that also scales the object, as those of light volumes often do, gives a wrong camera.</td></tr>
 <tr><td><code>position_matrix</code></td><td>Optional: where the shader finds the matrix that takes the position of a vertex, as it is in the vertex buffer, to clip space. <code>register</code> is the first of its four float constants, at most 252, and the constant of <code>eye_shift</code> is not one of the four. <code>layout</code> is <code>rows</code>: the dot product of the position and each constant gives x, y, z and w (<code>m4x4</code>). The <a href="analysis.html">analysis</a> measures the depth of the draws with it (<code>APIDumpAnalysisExtractor --recipe</code>), and tells flat draws from those in perspective; the replay and the live converter find the camera with it. Leave it out for a shader that computes the position in another way, such as one that extends shadows; its draws are then not measured. A flat draw has another key than one in perspective, so the keys of an analysis made without the matrices do not all match those of one made with them.</td></tr>
 </table>
 <p>Code is a list of 32-bit words, written as eight hexadecimal digits each. An edit has these fields:</p>
@@ -368,6 +369,7 @@
 <tr><td>If the shader makes the position itself, multiply a by the w of the position before the camera matrix (<code>mul r9.x, r0.w, c255.x</code>). It is 1 for a point.</td><td>It can be 0 for a point at infinity, such as the far end of a shadow volume, and an eye that moves does not move that point. The shadows are in the wrong place.</td></tr>
 <tr><td>If the shader also gives the position on the screen as a texture coordinate, shift that too, by the same amount in the scale of the coordinate.</td><td>The draw reads a copy of the picture at the place it had without the shift.</td></tr>
 <tr><td>Give a shader that draws full-screen effects, or that reads a copy of the picture, a <code>pixel_alignment</code>, and add z and w in its edits. For a position: <code>x - 2 * z * position.w</code>, <code>y + 2 * w * position.w</code>. For a coordinate on the screen: <code>u + z * coordinate.w</code>, <code>v + w * coordinate.w</code>.</td><td>In an enlarged picture the effect is a part of a pixel beside the scene: glows and lights are blurred or shifted.</td></tr>
+<tr><td>Read only one constant in an instruction of a pixel shader. If it needs two, copy one to a register that the shader does not use (<code>mov r30.x, c223.x</code>).</td><td>Direct3D 9 refuses the shader, and the replay stops when the program creates it. The error does not say why.</td></tr>
 <tr><td>Give a shader that also draws full-screen effects the shift <code>by_pixel_shader</code>.</td><td>The effect moves with the scene: a glow leaves a strip at the border of the picture.</td></tr>
 </table>
 
@@ -391,6 +393,8 @@
 <tr><td><code>drawn</code></td><td><code>once</code>: the draw is made one time, and both eyes use the result: a step of a simulation, a sort, a shadow map. If it reads something that each eye has its own of, it reads that of the left eye. <code>each_eye</code>: the draw is made for each eye. Required.</td></tr>
 <tr><td><code>fills_target</code></td><td>Optional, <code>false</code> if absent. <code>true</code>: the draws cover every pixel of the target (see below).</td></tr>
 <tr><td><code>edits</code></td><td>Optional changes to the code, in the form that vertex shaders have. A light that works out the position of a surface from its place on the screen and its depth finds the wrong one in a shifted picture; its edits take the shift away again.</td></tr>
+<tr><td><code>flat_depth</code></td><td>Optional: how far away the draws are, for draws that do not know it themselves (see below).</td></tr>
+<tr><td><code>same_picture_when</code></td><td>Optional: when both eyes get the picture of the left one (see below).</td></tr>
 <tr><td><code>target_exceptions</code></td><td>Optional: targets for which the draws are made in another way (see below).</td></tr>
 <tr><td><code>note</code></td><td>Optional text for people.</td></tr>
 </table>
@@ -405,7 +409,24 @@
 <tr><td><code>shift</code></td><td>Optional, and only <code>never</code>: draws to this target are not shifted, whatever the entry of the vertex shader says.</td></tr>
 <tr><td><code>note</code></td><td>Optional text for people.</td></tr>
 </table>
-<p>A recipe with this list names every pixel shader that the program draws with, those of the <code>by_pixel_shader</code> lists included. <code>RecipeLoader</code> reads and checks the list, and <code>DrawEyeDecider</code> answers for a draw. The replay follows it (<a href="replay.html#two-eyes-calls">Each call for both eyes</a>). The live converter does not: it stops at the first draw of a program whose recipe has the list, instead of showing a picture that is wrong.</p>
+<p>Some draws have a place in the scene that no vertex tells. Take smoke that is simulated in a few slices, one behind the other. The program lays each slice over the whole picture with a full-screen draw. Such a draw has no depth: only the simulation, some draws earlier, was told how far away its slices are. For the slices to hang in the scene and not on the screen, <code>flat_depth</code> says where that number is:</p>
+<pre><code>{ "hash": "0x...", "drawn": "each_eye", "note": "shows a slice of the smoke",
+  "flat_depth": { "from_shader": "0x...", "binding": "ps_float_constant", "register": 8,
+                  "components": ["w", "z", "y", "x"] },
+  "edits": [ { "op": "insert", "at_word": 118, "words": ["..."], "note": "read the slice beside the pixel" } ] }</code></pre>
+<table>
+<tr><th>Field</th><th>Meaning</th></tr>
+<tr><td><code>from_shader</code></td><td>The pixel shader whose draws are given the depths. It is in the list, too.</td></tr>
+<tr><td><code>binding</code>, <code>register</code></td><td>The constant that has the depths at that draw: <code>ps_float_constant</code> (0 to 223) or <code>vs_float_constant</code> (0 to 255). A depth is a distance along the view, the w of clip space.</td></tr>
+<tr><td><code>components</code></td><td>Which of <code>x</code>, <code>y</code>, <code>z</code> and <code>w</code> is the depth of the first draw after it, of the second, and so on.</td></tr>
+</table>
+<p>The edits find the finished shift for that depth in the x of <code>pixel_eye_shift</code>, and 0 in its y. The replay stops if there are more draws than components, if none of <code>from_shader</code> came before them, or if a depth is not above 0.</p>
+<p>And some effects have nothing left for two eyes to agree on. One that turns the picture on its side also turns the distance between the eyes: what was beside is then above, and nobody can look at that. One that enlarges the picture enlarges the distance, too, far beyond what is comfortable. While that lasts, a flat picture is the better one. The effect is usually one shader that does several things, and a constant switches them, so <code>same_picture_when</code> watches the constant:</p>
+<pre><code>"same_picture_when": [
+  { "binding": "ps_float_constant", "register": 14, "component": "x", "below": 0, "note": "the picture is on its side" }
+]</code></pre>
+<p>As long as the number is <code>below</code> the limit, for one line of the list at least, the draw is made once, from the picture of the left eye, and both eyes see that. Only a shader that is drawn for <code>each_eye</code> can have it.</p>
+<p>A recipe with this list names every pixel shader that the program draws with, those of the <code>by_pixel_shader</code> lists included. It has no rules and no lists of draws, because the shaders say all there is to say. <code>RecipeLoader</code> reads and checks the list, and <code>DrawEyeDecider</code> answers for a draw. The replay follows it (<a href="replay.html#two-eyes-calls">Each call for both eyes</a>). The live converter does not: it stops at the first draw of a program whose recipe has the list, instead of showing a picture that is wrong.</p>
 
 <h3 id="format-resolution">Enlarging the picture</h3>
 <p>A picture made for a monitor of its time is too small for a headset, so the live converter can make it larger than the program asks for. In a Direct3D 9 program that is not just a matter of scaling everything. Next to the picture there are textures that are half its size, or one of 512 x 512 that a blur counts on, and nothing in the calls tells which is which. The <code>resolution</code> section says it, for the size of the picture that the lists were made at:</p>

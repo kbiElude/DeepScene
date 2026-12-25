@@ -22,6 +22,13 @@ Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::StereoD3D9CallExecutor(::Repl
     /* Stub */
 }
 
+void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::begin_frame(const float& in_eye_separation,
+                                                                    const float& in_convergence_distance)
+{
+    m_eye_call_repeater.begin_frame(in_eye_separation,
+                                    in_convergence_distance);
+}
+
 bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::bind_readable_depth(const Capture::APIDumpLoader::DumpedAPICall& in_call,
                                                                             std::string*                                 out_error_ptr)
 {
@@ -181,14 +188,11 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::execute(const Capture::A
     bool       is_executed        = false;
     bool       result             = true;
 
-    if (are_both_eyes_made &&
-        m_is_depth_measured)
-    {
-        *out_error_ptr = "The recipe lists the pixel shaders (shader_edits.pixel_shaders) and has the depth measured (comfort.measure_depth). The replay cannot do both.";
-        result         = false;
-    }
-    else
-    if (m_is_depth_measured                                                                             &&
+    /* The draws for both eyes need the depth buffers of the application, which has made those of its scene so that they can be read. */
+    const bool uses_readable_twins = (m_is_depth_measured         &&
+                                      are_both_eyes_made == false);
+
+    if (uses_readable_twins                                                                             &&
         in_call.func        == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETDEPTHSTENCILSURFACE)
     {
         /* The application would get the surface of the replay. */
@@ -314,7 +318,7 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::execute(const Capture::A
         }
     }
 
-    if (m_is_depth_measured &&
+    if (uses_readable_twins &&
         result)
     {
         result = bind_readable_depth(in_call,
@@ -480,6 +484,24 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::execute_with_code(const 
                                      out_error_ptr);
 }
 
+Interception::Hooks::D3D9::IDirect3DTexture9* Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::find_depth_texture_ptr(Interception::Hooks::D3D9::IDirect3DDevice9* in_device_ptr,
+                                                                                                                        Interception::Hooks::D3D9::D3DSURFACE_DESC*  out_description_ptr) const
+{
+    Interception::Hooks::D3D9::IDirect3DTexture9* result_ptr = nullptr;
+
+    if (makes_both_eyes() )
+    {
+        result_ptr = m_eye_call_repeater.find_depth_texture_ptr(out_description_ptr);
+    }
+    else
+    {
+        result_ptr = m_readable_depth_binder.find_bound_texture_ptr(in_device_ptr,
+                                                                    out_description_ptr);
+    }
+
+    return result_ptr;
+}
+
 bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::follow_call(const Capture::APIDumpLoader::DumpedAPICall&   in_call,
                                                                     const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source,
                                                                     std::string*                                   out_error_ptr)
@@ -575,6 +597,50 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::follow_call(const Captur
             else
             {
                 m_eye_call_repeater.on_vertex_shader_set(object_ptr);
+            }
+
+            break;
+        }
+
+        case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETPIXELSHADERCONSTANTF:
+        case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF:
+        {
+            /* SetPixelShaderConstantF(self, StartRegister, pConstantData, Vector4fCount), and SetVertexShaderConstantF() with the same arguments: the dumper adds the data after them. */
+            constexpr size_t COUNT_ARGUMENT          = 3;
+            constexpr size_t DATA_ARGUMENT           = 4;
+            constexpr size_t START_REGISTER_ARGUMENT = 1;
+
+            const Capture::APIDumpLoader::DataChunk* chunk_ptr     = nullptr;
+            Analysis::Recipe::ShaderBinding          first_binding;
+            const uint32_t                           n_constants   = in_call.arg_in_vec.at(COUNT_ARGUMENT).get_u32();
+            const size_t                             n_bytes       = n_constants * sizeof(Analysis::Recipe::ShaderConstantTable::Constant);
+
+            first_binding.index = in_call.arg_in_vec.at(START_REGISTER_ARGUMENT).get_u32();
+            first_binding.kind  = (in_call.func == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETPIXELSHADERCONSTANTF) ? Analysis::Recipe::ShaderBindingKind::PS_FLOAT_CONSTANT
+                                                                                                                             : Analysis::Recipe::ShaderBindingKind::VS_FLOAT_CONSTANT;
+
+            if (in_call.arg_in_vec.size() > DATA_ARGUMENT)
+            {
+                const auto& data_argument = in_call.arg_in_vec.at(DATA_ARGUMENT);
+
+                if (data_argument.type == APIInterceptor::ARGTYPE_DATA_CHUNK_ID)
+                {
+                    chunk_ptr = in_chunk_source.get_data_chunk_ptr(data_argument.get_data_chunk_id() );
+                }
+            }
+
+            result = (chunk_ptr         != nullptr &&
+                      chunk_ptr->size() >= n_bytes);
+
+            if (result)
+            {
+                m_eye_call_repeater.on_constants_set(first_binding,
+                                                     n_constants,
+                                                     reinterpret_cast<const float*>(chunk_ptr->data() ) );
+            }
+            else
+            {
+                *out_error_ptr = "The workload does not have the constants that the application gave to a shader.";
             }
 
             break;
@@ -894,8 +960,8 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::read_depth(const Stereo:
         goto end;
     }
 
-    texture_ptr = m_readable_depth_binder.find_bound_texture_ptr(device_ptr,
-                                                                &description);
+    texture_ptr = find_depth_texture_ptr(device_ptr,
+                                        &description);
 
     if (texture_ptr == nullptr)
     {
@@ -963,11 +1029,6 @@ void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::set_eye_shift(const Core
     m_eye_shift = in_eye_shift;
 }
 
-void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::set_eye_shifts(const std::array<Core::EyeShift, 2>& in_eye_shift_array)
-{
-    m_eye_call_repeater.set_eye_shifts(in_eye_shift_array);
-}
-
 void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::set_is_depth_measured(const bool& in_is_depth_measured)
 {
     m_is_depth_measured = in_is_depth_measured;
@@ -978,10 +1039,18 @@ void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::set_shader_edit_set(cons
     m_has_shader_edits = in_edit_set.is_enabled;
 
     m_draw_shift_binder.on_shaders_changed();
+    m_eye_call_repeater.set_edit_set      (in_edit_set);
     m_shader_table.set_edit_set           (in_edit_set);
 }
 
 void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::set_shown_eye(const Analysis::Recipe::Eye& in_eye)
 {
     m_shown_eye = in_eye;
+}
+
+bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::take_scene_draw(Analysis::APIDumpAnalysis::DrawProjection* out_projection_ptr,
+                                                                        Core::PixelRect*                           out_picture_ptr)
+{
+    return m_eye_call_repeater.take_scene_draw(out_projection_ptr,
+                                               out_picture_ptr);
 }

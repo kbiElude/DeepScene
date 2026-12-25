@@ -9,59 +9,11 @@
 
 Stereo::ConverterDLL::D3D9ShaderDrawAnalyzer::D3D9ShaderDrawAnalyzer(const Stereo::D3D9::D3D9EditedShaderTable& in_shader_table,
                                                                      const ReadConstantsFunc&                   in_read_constants_func)
-    :m_position_matrix_ptr(nullptr),
-     m_read_constants_func(in_read_constants_func),
-     m_shader_table       (in_shader_table)
+    :m_projection_matrix_ptr(nullptr),
+     m_read_constants_func  (in_read_constants_func),
+     m_shader_table         (in_shader_table)
 {
     /* Stub */
-}
-
-bool Stereo::ConverterDLL::D3D9ShaderDrawAnalyzer::check_recipe(const Analysis::Recipe::Recipe& in_recipe,
-                                                                std::string*                    out_error_ptr)
-{
-    const auto has_draws_func = [](const Analysis::Recipe::DrawSelector& in_selector)
-    {
-        return (in_selector.cover_key_vec.empty     () == false ||
-                in_selector.draw_key_vec.empty      () == false ||
-                in_selector.part_cover_key_vec.empty() == false ||
-                in_selector.pass_draw_vec.empty     () == false ||
-                in_selector.pass_key_vec.empty      () == false);
-    };
-
-    const bool names_affected   = has_draws_func(in_recipe.affected);
-    const bool names_pushed     = has_draws_func(in_recipe.pushed);
-    const bool names_skipped    = has_draws_func(in_recipe.skipped);
-    const bool names_unaffected = has_draws_func(in_recipe.unaffected);
-    bool       result           = (in_recipe.fixed_depth_draw_vec.empty() == true  &&
-                                   in_recipe.rule_vec.empty            () == true  &&
-                                   in_recipe.screen_parallax.is_enabled   == false &&
-                                   in_recipe.view_anchor_shift.is_enabled == false &&
-                                   names_affected                         == false &&
-                                   names_pushed                           == false &&
-                                   names_skipped                          == false &&
-                                   names_unaffected                       == false);
-
-    if (result == false)
-    {
-        *out_error_ptr = "The recipe has rules or lists of draws, which the analysis by shaders (live_analysis) cannot tell apart";
-    }
-
-    if (result)
-    {
-        const auto& comfort = in_recipe.comfort;
-
-        result = (comfort.camera_attached_depth      == 0.0f &&
-                  comfort.measures_depth             == true &&
-                  comfort.scene_override_vec.empty() == true);
-
-        if (result == false)
-        {
-            *out_error_ptr = "The analysis by shaders (live_analysis) does not tell scenes apart: the recipe needs comfort.measure_depth, and can have neither settings for single scenes "
-                             "nor draws that are attached to the camera";
-        }
-    }
-
-    return result;
 }
 
 bool Stereo::ConverterDLL::D3D9ShaderDrawAnalyzer::classify_draw(Analysis::Recipe::DrawClass* out_draw_class_ptr,
@@ -76,23 +28,18 @@ bool Stereo::ConverterDLL::D3D9ShaderDrawAnalyzer::classify_draw(Analysis::Recip
 
 bool Stereo::ConverterDLL::D3D9ShaderDrawAnalyzer::find_projection(Analysis::APIDumpAnalysis::DrawProjection* out_projection_ptr)
 {
-    constexpr uint32_t N_COMPONENTS = 4;
-    constexpr uint32_t N_CONSTANTS  = 4;
-
     bool result = false;
 
-    if (m_position_matrix_ptr != nullptr)
+    if (m_projection_matrix_ptr != nullptr)
     {
-        std::array<float, N_COMPONENTS * N_CONSTANTS> constant_f32vec;
+        std::array<float, Analysis::APIDumpAnalysis::DrawMeasurer::N_MATRIX_COMPONENTS> constant_f32vec;
 
-        m_read_constants_func(m_position_matrix_ptr->first_constant,
-                              N_CONSTANTS,
+        m_read_constants_func(m_projection_matrix_ptr->first_constant,
+                              Analysis::APIDumpAnalysis::DrawMeasurer::N_MATRIX_CONSTANTS,
                               constant_f32vec.data() );
 
-        const auto position_f32mat = Analysis::APIDumpAnalysis::DrawMeasurer::make_position_matrix(m_position_matrix_ptr->layout,
-                                                                                                   constant_f32vec.data() );
-
-        result = Analysis::APIDumpAnalysis::DrawMeasurer::find_projection(position_f32mat,
+        result = Analysis::APIDumpAnalysis::DrawMeasurer::find_projection(*m_projection_matrix_ptr,
+                                                                          constant_f32vec.data(),
                                                                           out_projection_ptr);
     }
 
@@ -120,11 +67,11 @@ void Stereo::ConverterDLL::D3D9ShaderDrawAnalyzer::on_call(const APIInterceptor:
     if (in_function == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETVERTEXSHADER)
     {
         /* SetVertexShader(self, pShader) */
-        m_position_matrix_ptr = m_shader_table.find_position_matrix_ptr(in_arguments_ptr[1].get_ptr() );
+        m_projection_matrix_ptr = m_shader_table.find_projection_matrix_ptr(in_arguments_ptr[1].get_ptr() );
     }
     else
     {
         /* The device is new, or about to be reset: it has no shader. */
-        m_position_matrix_ptr = nullptr;
+        m_projection_matrix_ptr = nullptr;
     }
 }

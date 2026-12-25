@@ -23,6 +23,10 @@ namespace Analysis
         class DrawMeasurer
         {
         public:
+            /* The shader constants that hold a matrix, and the numbers in them. */
+            static constexpr uint32_t N_MATRIX_COMPONENTS = 16;
+            static constexpr uint32_t N_MATRIX_CONSTANTS  = 4;
+
             /* Finds the matrices of the draw. Returns true if the camera has a depth to converge at, which needs a view matrix and a projection that is not orthographic. */
             static bool find_draw_matrices(const DrawDescription&  in_draw,
                                            const ConstantStateMap& in_constant_state_map,
@@ -33,6 +37,11 @@ namespace Analysis
              */
             static bool find_projection(const std::array<float, 16>& in_position_f32mat,
                                         DrawProjection*              out_projection_ptr);
+
+            /* The same for a matrix in the constants of a shader. in_constants_ptr has N_MATRIX_COMPONENTS numbers, from the first constant of the matrix on. */
+            static bool find_projection(const ShaderPositionMatrix& in_matrix,
+                                        const float*                in_constants_ptr,
+                                        DrawProjection*             out_projection_ptr);
 
             /* The x scale of the camera of a frame: the median over the projections of its draws, because the one of a draw can have the scale of its model in it. 0 if there are none. */
             static float get_median_x_scale(const std::vector<DrawProjection>& in_projection_vec);

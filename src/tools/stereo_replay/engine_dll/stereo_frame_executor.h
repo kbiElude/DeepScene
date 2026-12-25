@@ -21,6 +21,7 @@
 #include "vertex_span_reader.h"
 #include <array>
 #include <atomic>
+#include <functional>
 #include <map>
 #include <memory>
 #include <set>
@@ -49,7 +50,8 @@ namespace Stereo
             class StereoGLCallExecutor;
 
             /* Plays frames per eye as the recipe says: known frames are buffered and executed once or twice (matrix calls replaced,
-             * screen-space draws shifted), others as read. The back buffer goes to the image sink and is kept per eye if frames carry it over.
+             * screen-space draws shifted), others as read. With a recipe that has each draw made for both eyes at once, no frame is buffered.
+             * The back buffer goes to the image sink and is kept per eye if frames carry it over.
              */
             class StereoFrameExecutor : public ::Replay::ReplayEngineDLL::IFrameExecutor
             {
@@ -78,6 +80,9 @@ namespace Stereo
                 void set_recipe       (const Analysis::Recipe::Recipe& in_recipe);
 
             private:
+                typedef std::function<bool()>                                             CaptureFunc;
+                typedef std::function<bool(const Capture::APIDumpLoader::DumpedAPICall&)> ExecuteCallFunc;
+
                 struct EyeSnapshot
                 {
                     bool                 has_pixels = false;
@@ -94,6 +99,9 @@ namespace Stereo
                 /* Gives a call that was read to the analysis. */
                 void analyze_call          (const Capture::APIDumpLoader::DumpedAPICall& in_call);
 
+                /* Tells m_both_eyes_executor_ptr where the eyes are for the frame. Fails the replay if nothing says where. */
+                bool begin_both_eyes_frame();
+
                 /* Does what the draws of a call need before its first call: the push, and for a draw that the eyes are not to move (attached to
                  * the camera, a protruding part, held at a fixed depth) the shift of the camera is taken off. in_n_last_draw is the last draw of the
                  * call. False if that cannot be done.
@@ -107,10 +115,23 @@ namespace Stereo
                 bool capture_execution     (const uint32_t& in_n_frame,
                                             const uint32_t& in_n_execution,
                                             const bool&     in_uses_history);
-                bool execute_buffered_frame(const uint32_t& in_n_frame,
-                                            bool*           out_has_workload_ended_ptr);
-                bool execute_direct_frame  (const uint32_t& in_n_frame,
-                                            bool*           out_has_workload_ended_ptr);
+
+                /* Makes a call with m_both_eyes_executor_ptr, and measures the depth of the scene. */
+                bool execute_both_eyes_call (const Capture::APIDumpLoader::DumpedAPICall&   in_call,
+                                             const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source);
+
+                /* Plays a frame with m_both_eyes_executor_ptr. Each call is made once and in its place, so there is nothing to buffer: a loading screen can be one frame of millions of calls. */
+                bool execute_both_eyes_frame(const uint32_t& in_n_frame,
+                                             bool*           out_has_workload_ended_ptr);
+                bool execute_buffered_frame (const uint32_t& in_n_frame,
+                                             bool*           out_has_workload_ended_ptr);
+
+                /* Reads the calls of a frame and executes each before the next is read. in_capture_func runs before the call that ends the frame. */
+                bool execute_calls_as_read  (const ExecuteCallFunc& in_execute_call_func,
+                                             const CaptureFunc&     in_capture_func,
+                                             bool*                  out_has_workload_ended_ptr);
+                bool execute_direct_frame   (const uint32_t& in_n_frame,
+                                             bool*           out_has_workload_ended_ptr);
 
                 /* Shifts the draw's vertices for the eye if it is in screen space and the recipe says how; else executes it as is. */
                 bool execute_draw_call     (const Capture::APIDumpLoader::DumpedAPICall&   in_call,
@@ -278,6 +299,9 @@ namespace Stereo
                 bool restore_view_matrix(const uint64_t&                                in_draw_call_index);
                 /* Starts the analysis over, with what the recipe says of the shaders: the keys of the draws depend on it. */
                 void reset_session();
+
+                /* Sets m_frame_mode and m_frame_eye_separation for the frame. */
+                void select_frame_mode(const uint32_t&                                  in_n_frame);
                 void set_executors_eye(const Analysis::Recipe::Eye&                     in_eye);
 
                 /* See IEyeExecutor::set_n_executions. */
@@ -317,7 +341,7 @@ namespace Stereo
                 FrameExecutionOptions                                                  m_frame_execution;
                 float                                                                  m_frame_depth_strength; /* strength of the current frame */
                 float                                                                  m_frame_eye_separation; /* separation of the current frame */
-                std::array<Core::EyeShift, 2>                                          m_frame_eye_shift_array; /* current frame: left, right */
+                Core::EyeShiftArray                                                    m_frame_eye_shift_array; /* current frame: left, right */
                 FrameExecution                                                         m_frame_mode; /* current frame; with VARIANTS: VARIANTS for the last frame, TWICE before it */
                 StereoGLCallExecutor*                                                  m_gl_executor_ptr; /* current frame; null: the vertices are not read as spans */
                 bool                                                                   m_has_block_projection;

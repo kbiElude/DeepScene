@@ -7,6 +7,7 @@
 #ifndef RECIPE_DRAW_EYE_DECIDER_H
 #define RECIPE_DRAW_EYE_DECIDER_H
 
+#include "analysis/recipe/shader_constant_table.h"
 #include "analysis/recipe/types.h"
 
 namespace Analysis
@@ -22,12 +23,19 @@ namespace Analysis
                 bool        is_shift_suppressed = false;                 /* the draw is not shifted, whatever DrawShiftDecider says */
             };
 
-            static Decision decide(const EditedPixelShader& in_pixel_shader,
-                                   const DrawTarget&        in_target);
+            /* The constants are those that the draw is made with. */
+            static Decision decide(const EditedPixelShader&   in_pixel_shader,
+                                   const DrawTarget&          in_target,
+                                   const ShaderConstantTable& in_constant_table);
 
             /* Whether the two describe the same kind of target. */
             static bool is_same_target(const DrawTarget& in_a,
                                        const DrawTarget& in_b);
+
+        private:
+            /* Whether one of the conditions of the shader holds (see SamePictureCondition). */
+            static bool is_picture_shared(const EditedPixelShader&   in_pixel_shader,
+                                          const ShaderConstantTable& in_constant_table);
         };
     }
 }

@@ -2,14 +2,13 @@
  *
  * This code is licensed under MIT license (see LICENSE.txt for details)
  *
- * Tests for D3D9ShaderDrawAnalyzer: which recipes it takes, and where it finds the camera of a draw.
+ * Tests for D3D9ShaderDrawAnalyzer: where it finds the camera of a draw.
  */
 #include <gtest/gtest.h>
 #include "analysis/recipe/shader_bytecode_patcher.h"
 #include "D3D9/d3d9_shader_draw_analyzer.h"
 #include <algorithm>
 #include <array>
-#include <string>
 #include <vector>
 
 namespace
@@ -42,52 +41,10 @@ namespace
                                       UNLISTED_CODE_VEC);
         }
 
-        static Analysis::Recipe::Recipe make_recipe()
-        {
-            Analysis::Recipe::Recipe result;
-
-            result.comfort.measures_depth = true;
-
-            return result;
-        }
-
-        static std::string get_refusal(const Analysis::Recipe::Recipe& in_recipe)
-        {
-            std::string result;
-            const bool  is_taken = Stereo::ConverterDLL::D3D9ShaderDrawAnalyzer::check_recipe(in_recipe,
-                                                                                             &result);
-
-            EXPECT_EQ(is_taken,
-                      result.empty() );
-
-            return result;
-        }
-
         int                                 m_listed_shader   = 0; /* only the addresses count */
         Stereo::D3D9::D3D9EditedShaderTable m_table;
         int                                 m_unlisted_shader = 0;
     };
-}
-
-TEST_F(D3D9ShaderDrawAnalyzerTest, ARecipeThatTellsScenesApartIsRefused)
-{
-    auto attached_recipe   = make_recipe();
-    auto scene_recipe      = make_recipe();
-    auto unmeasured_recipe = make_recipe();
-
-    attached_recipe.comfort.camera_attached_depth = 1.0f;
-    unmeasured_recipe.comfort.measures_depth      = false;
-
-    scene_recipe.comfort.scene_override_vec.resize(1);
-
-    EXPECT_EQ(get_refusal(make_recipe() ),
-              "");
-
-    for (const auto* recipe_ptr : {&attached_recipe, &scene_recipe, &unmeasured_recipe})
-    {
-        EXPECT_NE(get_refusal(*recipe_ptr).find("comfort.measure_depth"),
-                  std::string::npos);
-    }
 }
 
 TEST_F(D3D9ShaderDrawAnalyzerTest, TheCameraComesFromTheConstantsOfTheShaderThatTheDeviceHas)

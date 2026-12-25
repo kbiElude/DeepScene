@@ -401,6 +401,33 @@ namespace Analysis
             ShaderBindingKind kind  = ShaderBindingKind::VS_FLOAT_CONSTANT;
         };
 
+        /* One of the four numbers of a float constant. */
+        struct ShaderConstantComponent
+        {
+            ShaderBinding binding;
+            uint32_t      component = 0; /* 0 to 3: x, y, z, w */
+        };
+
+        /* While the constant is below the limit, a draw that is otherwise made for each eye is made once, and both eyes have its picture. This is for an effect that does something to a
+         * picture that the eyes could not put together, such as to exchange x and y. Uses ShaderConstantComponent.
+         */
+        struct SamePictureCondition
+        {
+            ShaderConstantComponent component;
+            float                   limit      = 0.0f;
+        };
+
+        /* Where the depth of a draw comes from whose own shaders do not know it. Another draw, with the source shader, has the depths of several such draws in one constant: component_vec
+         * says for the first, second and further flat draw after it which component is its depth.
+         */
+        struct FlatDepth
+        {
+            ShaderBinding         binding;                    /* of the constant of the source shader */
+            std::vector<uint32_t> component_vec;
+            bool                  is_enabled         = false;
+            uint64_t              source_shader_hash = 0;     /* of a pixel shader                    */
+        };
+
         /* One change to the code of a shader. Code is a list of 32-bit words, and positions are always those of the code as the application made it. */
         struct ShaderEdit
         {
@@ -427,14 +454,16 @@ namespace Analysis
             DrawTarget  target;
         };
 
-        /* A pixel shader of the application, how often its draws are made, and how it is changed. Uses DrawTargetException and ShaderEdit. */
+        /* A pixel shader of the application, how often its draws are made, and how it is changed. Uses DrawTargetException, FlatDepth, SamePictureCondition and ShaderEdit. */
         struct EditedPixelShader
         {
-            uint64_t                         code_hash            = 0;                     /* names the shader (see ShaderBytecodePatcher::compute_code_hash) */
-            EyeDrawMode                      draw_mode            = EyeDrawMode::EACH_EYE;
-            std::vector<ShaderEdit>          edit_vec;                                     /* as in EditedShader; can be empty                                */
-            bool                             is_target_filled     = false;                 /* the draws cover the whole target; the calls do not show that    */
-            std::vector<DrawTargetException> target_exception_vec;
+            uint64_t                          code_hash            = 0;                     /* names the shader (see ShaderBytecodePatcher::compute_code_hash) */
+            EyeDrawMode                       draw_mode            = EyeDrawMode::EACH_EYE;
+            std::vector<ShaderEdit>           edit_vec;                                     /* as in EditedShader; can be empty                                */
+            FlatDepth                         flat_depth;                                   /* if enabled, the pixel shift is that of a picture at this depth  */
+            bool                              is_target_filled     = false;                 /* the draws cover the whole target; the calls do not show that    */
+            std::vector<SamePictureCondition> same_picture_condition_vec;                   /* one that holds is enough                                        */
+            std::vector<DrawTargetException>  target_exception_vec;
         };
 
         /* A vertex shader of the application, and how it is changed. Uses ShaderEdit. */
@@ -455,12 +484,13 @@ namespace Analysis
          */
         struct ShaderEditSet
         {
+            Analysis::APIDumpAnalysis::ShaderPositionMatrixMap camera_matrix_map;                                 /* of the camera, for shaders that compute a position in the world first    */
             ShaderBinding                                      eye_shift_binding;
             ShaderFormat                                       format              = ShaderFormat::D3D9_BYTECODE;
             bool                                               is_enabled          = false;                       /* whether the recipe has the section                                        */
             ShaderBinding                                      pixel_eye_shift_binding;                           /* where the edited pixel shaders read the shift; only if there are any      */
             std::vector<EditedPixelShader>                     pixel_shader_vec;                                  /* empty: only what is drawn to the picture itself is drawn for each eye     */
-            Analysis::APIDumpAnalysis::ShaderPositionMatrixMap position_matrix_map;                               /* where the shaders find the matrix for the position: for measuring depth and finding the camera */
+            Analysis::APIDumpAnalysis::ShaderPositionMatrixMap position_matrix_map;                               /* of the positions in the vertex buffers, for measuring depth, too        */
             std::vector<EditedShader>                          shader_vec;
         };
 

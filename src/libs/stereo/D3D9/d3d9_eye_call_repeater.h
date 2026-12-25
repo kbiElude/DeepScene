@@ -5,10 +5,10 @@
 #ifndef STEREO_D3D9_D3D9_EYE_CALL_REPEATER_H
 #define STEREO_D3D9_D3D9_EYE_CALL_REPEATER_H
 
-#include "analysis/recipe/draw_eye_decider.h"
 #include "analysis/recipe/types.h"
 #include "interception/hooks/D3D9/types.h"
 #include "stereo/core/eye_content_tracker.h"
+#include "stereo/core/eye_draw_planner.h"
 #include "stereo/core/types.h"
 #include "stereo/D3D9/d3d9_edited_shader_table.h"
 #include "stereo/D3D9/d3d9_eye_shift_constant_writer.h"
@@ -39,13 +39,14 @@ namespace Stereo
             /* Makes the call of the application as it is, on the device as it is. Returns false, with the error where the owner of the class has it, if that fails. */
             typedef std::function<bool()> CallFunction;
 
-            /* What the draws of the frame are shifted by. */
-            typedef std::array<Core::EyeShift, 2> EyeShiftArray; /* left, right */
-
             /* The table must outlive the class. */
             explicit D3D9EyeCallRepeater(const D3D9EditedShaderTable& in_shader_table);
 
             ~D3D9EyeCallRepeater();
+
+            /* See Core::EyeDrawPlanner. */
+            void begin_frame(const float& in_eye_separation,
+                             const float& in_convergence_distance);
 
             /* Binds what the application has bound. */
             bool bind_left_copies(std::string* out_error_ptr);
@@ -55,6 +56,11 @@ namespace Stereo
              */
             bool check_unrepeated_write(const void*  in_object_ptr,
                                         std::string* out_error_ptr) const;
+
+            /* The texture of the depth buffer that the application has bound, with the depth that the left eye sees, and its size. nullptr if there is no depth buffer, or one that is not
+             * a texture and so cannot be read. The caller gets no reference.
+             */
+            Interception::Hooks::D3D9::IDirect3DTexture9* find_depth_texture_ptr(Interception::Hooks::D3D9::D3DSURFACE_DESC* out_description_ptr) const;
 
             /* The surface that has the picture of an eye, for a surface of the application. The caller gets no reference. */
             Interception::Hooks::D3D9::IDirect3DSurface9* get_eye_surface_ptr(Interception::Hooks::D3D9::IDirect3DSurface9* in_surface_ptr,
@@ -86,6 +92,9 @@ namespace Stereo
             void on_texture_created(Interception::Hooks::D3D9::IDirect3DTexture9* in_texture_ptr);
 
             /* What the application has set. */
+            void on_constants_set     (const Analysis::Recipe::ShaderBinding&               in_first_binding,
+                                       const uint32_t&                                      in_n_constants,
+                                       const float*                                         in_data_ptr);
             bool on_depth_buffer_set  (Interception::Hooks::D3D9::IDirect3DSurface9*        in_surface_ptr,
                                        std::string*                                         out_error_ptr);
             void on_pixel_shader_set  (const void*                                          in_shader_ptr);
@@ -102,7 +111,12 @@ namespace Stereo
             /* Gives up everything that belongs to the device: to be called before the device is reset or released. */
             void release();
 
-            void set_eye_shifts(const EyeShiftArray& in_eye_shift_array);
+            /* The recipe that the shader table has, too. */
+            void set_edit_set(const Analysis::Recipe::ShaderEditSet& in_edit_set);
+
+            /* Whether a draw of the scene was made since the function was called last. If so, gives the projection of the last one and the part of its targets that it was made in. */
+            bool take_scene_draw(Analysis::APIDumpAnalysis::DrawProjection* out_projection_ptr,
+                                 Core::PixelRect*                           out_picture_ptr);
 
         private:
             typedef D3D9RightCopyTable::Target Target;
@@ -159,11 +173,11 @@ namespace Stereo
                                std::string*              out_error_ptr);
 
             /* Makes the draw with what belongs to one eye. */
-            bool draw_for_eye(const CallFunction&                               in_call_func,
-                              const Analysis::Recipe::DrawEyeDecider::Decision& in_decision,
-                              const bool&                                       in_has_pixel_shift,
-                              const bool&                                       in_is_right_eye,
-                              std::string*                                      out_error_ptr);
+            bool draw_for_eye(const CallFunction&      in_call_func,
+                              const Core::EyeDrawPlan& in_plan,
+                              const bool&              in_has_pixel_shift,
+                              const bool&              in_is_right_eye,
+                              std::string*             out_error_ptr);
 
             /* Makes m_written_target_vec for a draw. */
             void find_written_targets(const Analysis::Recipe::EyeDrawMode& in_draw_mode,
@@ -191,13 +205,15 @@ namespace Stereo
 
             TargetSlot                                   m_depth_slot;
             Interception::Hooks::D3D9::IDirect3DDevice9* m_device_ptr;
+            Core::EyeDrawPlanner                         m_draw_planner;
             D3D9EditedShaderTable::DrawTreatment         m_draw_treatment;
-            EyeShiftArray                                m_eye_shift_array;
+            bool                                         m_has_scene_draw;           /* for take_scene_draw()                                          */
             bool                                         m_is_treatment_known;       /* whether m_draw_treatment is about the shaders that are set now */
             D3D9EyeShiftConstantWriter                   m_pixel_constant_writer;
             const void*                                  m_pixel_shader_ptr;
             std::array<TargetSlot, N_RENDER_TARGETS>     m_render_target_slot_array;
             D3D9RightCopyTable                           m_right_copy_table;
+            Analysis::APIDumpAnalysis::DrawProjection    m_scene_draw_projection;
             RECT                                         m_scissor_rectangle;
             const D3D9EditedShaderTable&                 m_shader_table;
             std::array<TextureSlot, N_SAMPLERS>          m_texture_slot_array;

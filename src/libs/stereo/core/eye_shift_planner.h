@@ -19,11 +19,20 @@ namespace Stereo
         class EyeShiftPlanner
         {
         public:
+            /* What the shift does to a picture that is at one depth all over: the x offset is that of the whole picture, for a w of 1. */
+            static EyeShift flatten(const EyeShift& in_eye_shift,
+                                    const float&    in_depth);
+
             /* The separation and the distance are in the units of the camera. No shift without a distance or a projection scale: the eyes would have nothing to converge at. */
             static EyeShift plan(const Analysis::Recipe::Eye& in_eye,
                                  const float&                 in_eye_separation,
                                  const float&                 in_convergence_distance,
                                  const float&                 in_projection_scale_x);
+
+            /* The same for both eyes. */
+            static EyeShiftArray plan_eyes(const float& in_eye_separation,
+                                           const float& in_convergence_distance,
+                                           const float& in_projection_scale_x);
         };
     }
 }

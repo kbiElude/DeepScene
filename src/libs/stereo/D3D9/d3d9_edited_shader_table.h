@@ -80,8 +80,10 @@ namespace Stereo
                                           const Analysis::Recipe::EditedPixelShader** out_shader_ptr_ptr,
                                           std::string*                                out_error_ptr) const;
 
-            /* Where the vertex shader finds the matrix that takes a position to clip space. nullptr if the recipe does not say, or if the shader was not added. */
-            const Analysis::APIDumpAnalysis::ShaderPositionMatrix* find_position_matrix_ptr(const void* in_vertex_shader_ptr) const;
+            /* Where the vertex shader finds a matrix that has the projection of the camera in it: the one for the positions of its vertices, or that of the camera. nullptr if the
+             * recipe has neither, or if the shader was not added.
+             */
+            const Analysis::APIDumpAnalysis::ShaderPositionMatrix* find_projection_matrix_ptr(const void* in_vertex_shader_ptr) const;
 
             /* The constants that the changed pixel shaders and vertex shaders read the shift from. */
             uint32_t get_pixel_shift_register() const;

@@ -4,8 +4,9 @@
  */
 #include "analysis/recipe/draw_eye_decider.h"
 
-Analysis::Recipe::DrawEyeDecider::Decision Analysis::Recipe::DrawEyeDecider::decide(const EditedPixelShader& in_pixel_shader,
-                                                                                    const DrawTarget&        in_target)
+Analysis::Recipe::DrawEyeDecider::Decision Analysis::Recipe::DrawEyeDecider::decide(const EditedPixelShader&   in_pixel_shader,
+                                                                                    const DrawTarget&          in_target,
+                                                                                    const ShaderConstantTable& in_constant_table)
 {
     Decision result;
 
@@ -21,6 +22,27 @@ Analysis::Recipe::DrawEyeDecider::Decision Analysis::Recipe::DrawEyeDecider::dec
 
             break;
         }
+    }
+
+    if (is_picture_shared(in_pixel_shader,
+                          in_constant_table) )
+    {
+        result.draw_mode = EyeDrawMode::ONCE;
+    }
+
+    return result;
+}
+
+bool Analysis::Recipe::DrawEyeDecider::is_picture_shared(const EditedPixelShader&   in_pixel_shader,
+                                                         const ShaderConstantTable& in_constant_table)
+{
+    bool result = false;
+
+    for (const auto& condition : in_pixel_shader.same_picture_condition_vec)
+    {
+        const float value = in_constant_table.get_component(condition.component);
+
+        result |= (value < condition.limit);
     }
 
     return result;
