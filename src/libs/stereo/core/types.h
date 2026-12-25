@@ -57,6 +57,14 @@ namespace Stereo
             size_t n_edge    = 0;     /* how many of the nearest (and of the farthest) pixels form the edge of the scene */
         };
 
+        /* What the two copies of a render target or depth buffer hold, one for each eye (see EyeContentTracker). */
+        enum class EyeContent
+        {
+            LEFT_ONLY,    /* one picture, in the left copy; the right copy does not exist or is out of date */
+            OWN_PICTURES, /* a picture of its own for each eye                                              */
+            SAME_PICTURE  /* the same picture in both                                                       */
+        };
+
         /* How a vertex shader moves the vertices of a draw for an eye: x' = x + x_offset + x_offset_per_w * w, where x and w are those of the position that the
          * shader gives (clip space). The first part is a constant distance in the scene, the second a constant distance on the screen.
          */
@@ -64,6 +72,13 @@ namespace Stereo
         {
             float x_offset       = 0.0f;
             float x_offset_per_w = 0.0f;
+        };
+
+        /* What to do for a call that writes to render targets or depth buffers (see EyeContentTracker). */
+        struct EyeWritePlan
+        {
+            std::vector<const void*> copied_target_vec;     /* before the call, the left copy of these is copied to the right one                                 */
+            bool                     is_made_twice = false; /* once with the left copies of the targets and once with the right ones; false: with the left copies */
         };
 
         /* What the edited shaders of an application correct where it lines pixels up with an offset of half a pixel (see Analysis::Recipe::PixelAlignmentMode): half a pixel
@@ -132,6 +147,13 @@ namespace Stereo
             NONE,       /* vertices stay as they are                                                                 */
             PER_VERTEX, /* each vertex by its depth, using the distances in the plan (the draw is part of the scene) */
             UNIFORM     /* all by the same number of pixels (the draw is pushed toward the viewer as a whole)        */
+        };
+
+        /* A render target or depth buffer that a call writes to. */
+        struct WrittenTarget
+        {
+            bool        is_replaced = false;   /* nothing of what it held is left after the call; false if that is not certain */
+            const void* target_ptr  = nullptr; /* the application's object, which only names the target                        */
         };
     }
 }
