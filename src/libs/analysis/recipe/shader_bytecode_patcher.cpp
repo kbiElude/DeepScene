@@ -15,6 +15,24 @@ uint64_t Analysis::Recipe::ShaderBytecodePatcher::compute_code_hash(const std::v
                                                     code_n_bytes);
 }
 
+const Analysis::Recipe::EditedPixelShader* Analysis::Recipe::ShaderBytecodePatcher::find_pixel_shader_ptr(const ShaderEditSet& in_edit_set,
+                                                                                                          const uint64_t&      in_code_hash)
+{
+    const EditedPixelShader* result_ptr = nullptr;
+
+    for (const auto& pixel_shader : in_edit_set.pixel_shader_vec)
+    {
+        if (pixel_shader.code_hash == in_code_hash)
+        {
+            result_ptr = &pixel_shader;
+
+            break;
+        }
+    }
+
+    return result_ptr;
+}
+
 const Analysis::Recipe::EditedShader* Analysis::Recipe::ShaderBytecodePatcher::find_shader_ptr(const ShaderEditSet& in_edit_set,
                                                                                                const uint64_t&      in_code_hash)
 {

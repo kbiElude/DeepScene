@@ -2413,6 +2413,119 @@ TEST_F(RecipeLoaderTest, ShaderEditsThatCannotBeUsedAreRefused)
     expect_pixel_shaders_refused_func("by_pixel_shader", "[" + shifted_shader + "," + shifted_shader + "]",                     "pixel_shaders[1].hash: the pixel shader is in the list already");
 }
 
+TEST_F(RecipeLoaderTest, ThePixelShadersAreRead)
+{
+    const std::string        text = get_recipe_text("\"shader_edits\": {\"format\": \"d3d9_bytecode\", \"eye_shift\": {\"binding\": \"vs_float_constant\", \"register\": 255},"
+                                                    "\"pixel_eye_shift\": {\"binding\": \"ps_float_constant\", \"register\": 223}, \"pixel_shaders\": ["
+                                                    "{\"hash\": \"0x00000000000000a1\", \"drawn\": \"once\", \"note\": \"a step of the simulation\"},"
+                                                    "{\"hash\": \"0x00000000000000a2\", \"drawn\": \"each_eye\", \"edits\": [{\"op\": \"insert\", \"at_word\": 4, \"words\": [\"00000001\"], \"note\": \"n\"}],"
+                                                    "\"target_exceptions\": [{\"width\": 512, \"height\": 256, \"format\": 21, \"depth_format\": 75, \"drawn\": \"once\", \"shift\": \"never\", \"note\": \"a card\"}]}],"
+                                                    "\"shaders\": [{\"hash\": \"0x0123456789abcdef\", \"shift\": \"never\", \"edits\": []}]},",
+                                                    "");
+    std::string              error;
+    Analysis::Recipe::Recipe recipe;
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(text,
+                                                     &recipe,
+                                                     &error) ) << error;
+
+    const auto& edit_set = recipe.shader_edit_set;
+
+    EXPECT_EQ(edit_set.pixel_eye_shift_binding.index,
+              223u);
+    EXPECT_EQ(edit_set.pixel_eye_shift_binding.kind,
+              Analysis::Recipe::ShaderBindingKind::PS_FLOAT_CONSTANT);
+    ASSERT_EQ(edit_set.pixel_shader_vec.size(),
+              2u);
+
+    const auto& simulation_shader = edit_set.pixel_shader_vec.at(0);
+    const auto& edited_shader     = edit_set.pixel_shader_vec.at(1);
+
+    EXPECT_EQ  (simulation_shader.code_hash,
+                0xa1u);
+    EXPECT_EQ  (simulation_shader.draw_mode,
+                Analysis::Recipe::EyeDrawMode::ONCE);
+    EXPECT_TRUE(simulation_shader.edit_vec.empty() );
+    EXPECT_TRUE(simulation_shader.target_exception_vec.empty() );
+
+    EXPECT_EQ  (edited_shader.draw_mode,
+                Analysis::Recipe::EyeDrawMode::EACH_EYE);
+    EXPECT_EQ  (edited_shader.edit_vec.size(),
+                1u);
+    ASSERT_EQ  (edited_shader.target_exception_vec.size(),
+                1u);
+
+    const auto& target_exception = edited_shader.target_exception_vec.at(0);
+
+    EXPECT_EQ  (target_exception.draw_mode,
+                Analysis::Recipe::EyeDrawMode::ONCE);
+    EXPECT_TRUE(target_exception.is_shift_suppressed);
+    EXPECT_EQ  (target_exception.target.depth_format,
+                75u);
+    EXPECT_EQ  (target_exception.target.format,
+                21u);
+    EXPECT_EQ  (target_exception.target.height,
+                256u);
+    EXPECT_EQ  (target_exception.target.width,
+                512u);
+}
+
+TEST_F(RecipeLoaderTest, PixelShadersThatCannotBeUsedAreRefused)
+{
+    const std::string binding   = "\"pixel_eye_shift\": {\"binding\": \"ps_float_constant\", \"register\": 100},";
+    const std::string edited    = "{\"hash\": \"0x00000000000000a2\", \"drawn\": \"each_eye\", \"edits\": [{\"op\": \"insert\", \"at_word\": 4, \"words\": [\"00000001\"], \"note\": \"n\"}]}";
+    const std::string exception = "{\"width\": 512, \"height\": 256, \"format\": 21, \"depth_format\": 75, \"drawn\": \"each_eye\"}";
+    const std::string once      = "{\"hash\": \"0x00000000000000a1\", \"drawn\": \"once\"}";
+
+    const auto expect_list_refused_func = [&](const std::string& in_binding,
+                                              const std::string& in_pixel_shaders,
+                                              const std::string& in_message_part)
+    {
+        const std::string section = "\"shader_edits\": {\"format\": \"d3d9_bytecode\", \"eye_shift\": {\"binding\": \"vs_float_constant\", \"register\": 255}," +
+                                    in_binding                                                                                                                  +
+                                    "\"pixel_shaders\": "                                                                                                       +
+                                    in_pixel_shaders                                                                                                            +
+                                    ", \"shaders\": [{\"hash\": \"0x0123456789abcdef\", \"shift\": \"by_pixel_shader\", \"pixel_shaders\": ["                   +
+                                    "{\"hash\": \"0x00000000000000a1\", \"shift\": \"never\"}, {\"hash\": \"0x00000000000000a2\", \"shift\": \"always\"}],"     +
+                                    "\"edits\": [{\"op\": \"insert\", \"at_word\": 4, \"words\": [\"00000001\"], \"note\": \"n\"}]}]},";
+        const std::string text    = get_recipe_text(section,
+                                                    "");
+
+        expect_refused(text,
+                       in_message_part);
+    };
+    const auto expect_exceptions_refused_func = [&](const std::string& in_exceptions,
+                                                    const std::string& in_message_part)
+    {
+        const std::string pixel_shaders = "[{\"hash\": \"0x00000000000000a1\", \"drawn\": \"once\", \"target_exceptions\": " +
+                                          in_exceptions                                                                      +
+                                          "}]";
+
+        expect_list_refused_func("",
+                                 pixel_shaders,
+                                 in_message_part);
+    };
+
+    expect_list_refused_func("",      "[]",                                                        "at least one pixel shader");
+    expect_list_refused_func("",      "[4]",                                                       "pixel_shaders[0]: expected an object");
+    expect_list_refused_func("",      "[{\"drawn\": \"once\"}]",                                   "hash is missing");
+    expect_list_refused_func("",      "[{\"hash\": \"0x00000000000000a1\"}]",                      "drawn is missing");
+    expect_list_refused_func("",      "[{\"hash\": \"0x00000000000000a1\", \"drawn\": \"twice\"}]", "drawn: expected");
+    expect_list_refused_func("",      "[" + once + "," + once + "]",                               "pixel_shaders[1].hash: the pixel shader is in the list already");
+    expect_list_refused_func("",      "[" + once + "]",                                            "a pixel shader is not in the list");
+    expect_list_refused_func("",      "[" + once + "," + edited + "]",                             "pixel_eye_shift: a list with an edited pixel shader needs it");
+    expect_list_refused_func(binding, "[" + once + "]",                                            "pixel_eye_shift: a list with an edited pixel shader needs it");
+
+    expect_list_refused_func("\"pixel_eye_shift\": {\"binding\": \"vs_float_constant\", \"register\": 100},", "[" + once + "," + edited + "]", "pixel_eye_shift.binding: expected \"ps_float_constant\"");
+    expect_list_refused_func("\"pixel_eye_shift\": {\"binding\": \"ps_float_constant\", \"register\": 224},", "[" + once + "," + edited + "]", "pixel_eye_shift.register: a pixel shader has");
+
+    expect_exceptions_refused_func("{}",                                                                                                                "target_exceptions: expected an array");
+    expect_exceptions_refused_func("[{\"width\": 512, \"height\": 256, \"format\": 21, \"drawn\": \"each_eye\"}]",                                      "target_exceptions[0].depth_format is missing");
+    expect_exceptions_refused_func("[{\"width\": 512, \"height\": 256, \"format\": 21, \"depth_format\": 75, \"drawn\": \"once\"}]",                    "nothing is different");
+    expect_exceptions_refused_func("[{\"width\": 512, \"height\": 256, \"format\": 21, \"depth_format\": 75, \"drawn\": \"once\", \"shift\": \"always\"}]", "target_exceptions[0].shift: expected");
+    expect_exceptions_refused_func("[" + exception + "," + exception + "]",                                                                             "target_exceptions[1]: the target is in the list already");
+}
+
 TEST_F(RecipeLoaderTest, TheResolutionSectionIsRead)
 {
     const std::string        text = get_recipe_text("\"resolution\": {\"asked_width\": 1024, \"asked_height\": 768, \"picture_areas\": ["

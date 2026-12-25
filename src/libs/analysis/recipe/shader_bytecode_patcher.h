@@ -22,7 +22,11 @@ namespace Analysis
             /* The hash that names a shader in a recipe, made from the whole code as the application gives it to the API. */
             static uint64_t compute_code_hash(const std::vector<uint32_t>& in_code_word_vec);
 
-            /* The shader of the section that has the hash; nullptr if none does. */
+            /* The pixel shader of the section that has the hash; nullptr if none does. */
+            static const EditedPixelShader* find_pixel_shader_ptr(const ShaderEditSet& in_edit_set,
+                                                                  const uint64_t&      in_code_hash);
+
+            /* The vertex shader of the section that has the hash; nullptr if none does. */
             static const EditedShader* find_shader_ptr(const ShaderEditSet& in_edit_set,
                                                        const uint64_t&      in_code_hash);
 

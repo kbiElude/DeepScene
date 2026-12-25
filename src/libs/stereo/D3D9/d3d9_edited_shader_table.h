@@ -46,7 +46,7 @@ namespace Stereo
             void clear();
 
             /* What a draw with the shaders is given; a draw with a vertex shader that was not added is given everything. Returns false, with the reason in the error, if the recipe does
-             * not list the vertex shader, or not the pixel shader where the shift depends on it.
+             * not list the vertex shader, or not the pixel shader where the shift depends on it, or if it has a list of pixel shaders, which nothing follows.
              */
             bool decide_treatment(const void*     in_vertex_shader_ptr,
                                   const void*     in_pixel_shader_ptr,

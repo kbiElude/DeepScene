@@ -47,10 +47,14 @@ namespace Analysis
                 uint32_t                    state_argument_index;
             };
 
-            typedef std::vector<std::pair<uint64_t, float> > KeyDistanceVector;
+            typedef std::vector<std::pair<uint64_t, float> >        KeyDistanceVector;
+            typedef std::vector<std::pair<const char*, uint32_t*> > KeyNumberVector;   /* the numbers that an object must have, and where each goes */
 
             static bool                  check_keys              (const Utils::Json::JsonValue&   in_object,
                                                                   const std::vector<std::string>& in_allowed_key_vec,
+                                                                  const std::string&              in_path,
+                                                                  std::string*                    out_error_ptr);
+            static bool                  check_note              (const Utils::Json::JsonValue&   in_object,
                                                                   const std::string&              in_path,
                                                                   std::string*                    out_error_ptr);
             static const CallDescriptor* find_call_descriptor_ptr(const std::string&              in_name);
@@ -99,12 +103,27 @@ namespace Analysis
                                                  DrawSelector*                 out_selector_ptr,
                                                  std::string*                  out_error_ptr);
 
+            static bool parse_draw_target_exceptions(const Utils::Json::JsonValue&     in_array,
+                                                     const std::string&                in_path,
+                                                     const EyeDrawMode&                in_shader_draw_mode,
+                                                     std::vector<DrawTargetException>* out_exception_vec_ptr,
+                                                     std::string*                      out_error_ptr);
+            static bool parse_edited_pixel_shader   (const Utils::Json::JsonValue&     in_value,
+                                                     const std::string&                in_path,
+                                                     EditedPixelShader*                out_shader_ptr,
+                                                     std::string*                      out_error_ptr);
+
             static bool parse_edited_shader(const Utils::Json::JsonValue&                       in_value,
                                             const std::string&                                  in_path,
                                             EditedShader*                                       out_shader_ptr,
                                             Analysis::APIDumpAnalysis::ShaderPositionMatrixMap* inout_matrix_map_ptr,
                                             std::string*                                        out_error_ptr);
 
+            /* Reads "drawn" of a pixel shader or of a target. */
+            static bool parse_eye_draw_mode     (const Utils::Json::JsonValue& in_object,
+                                                 const std::string&            in_path,
+                                                 EyeDrawMode*                  out_mode_ptr,
+                                                 std::string*                  out_error_ptr);
             static bool parse_hex_key           (const Utils::Json::JsonValue& in_value,
                                                  const std::string&            in_path,
                                                  uint64_t*                     out_key_ptr,
@@ -129,6 +148,11 @@ namespace Analysis
                                                   std::map<uint64_t, bool>*     out_shift_map_ptr,
                                                   std::string*                  out_error_ptr);
 
+            static bool parse_pixel_shaders(const Utils::Json::JsonValue&   in_array,
+                                            const std::string&              in_path,
+                                            std::vector<EditedPixelShader>* out_shader_vec_ptr,
+                                            std::string*                    out_error_ptr);
+
             static bool parse_rule              (const Utils::Json::JsonValue& in_rule,
                                                  const std::string&            in_path,
                                                  MatrixRule*                   out_rule_ptr,
@@ -143,6 +167,7 @@ namespace Analysis
                                                  std::string*                  out_error_ptr);
             static bool parse_shader_binding    (const Utils::Json::JsonValue& in_value,
                                                  const std::string&            in_path,
+                                                 const ShaderBindingKind&      in_kind,
                                                  ShaderBinding*                out_binding_ptr,
                                                  std::string*                  out_error_ptr);
             static bool parse_shader_edit       (const Utils::Json::JsonValue& in_value,
@@ -152,6 +177,12 @@ namespace Analysis
             static bool parse_shader_edit_set   (const Utils::Json::JsonValue& in_value,
                                                  const std::string&            in_path,
                                                  ShaderEditSet*                out_edit_set_ptr,
+                                                 std::string*                  out_error_ptr);
+
+            /* Reads the edits of a vertex or pixel shader. */
+            static bool parse_shader_edits      (const Utils::Json::JsonValue& in_array,
+                                                 const std::string&            in_path,
+                                                 std::vector<ShaderEdit>*      out_edit_vec_ptr,
                                                  std::string*                  out_error_ptr);
 
             static bool parse_resolution        (const Utils::Json::JsonValue& in_value,
@@ -177,6 +208,10 @@ namespace Analysis
                                                  const std::string&            in_key,
                                                  uint32_t*                     out_value_ptr,
                                                  std::string*                  out_error_ptr);
+            static bool parse_required_unsigneds(const Utils::Json::JsonValue& in_object,
+                                                 const std::string&            in_path,
+                                                 const KeyNumberVector&        in_key_number_vec,
+                                                 std::string*                  out_error_ptr);
 
             static bool parse_shader_position_matrix(const Utils::Json::JsonValue&                    in_value,
                                                      const std::string&                               in_path,
@@ -186,6 +221,7 @@ namespace Analysis
             /* Reads a binding and the number of the first of its registers. The path is that of the object that has both. */
             static bool parse_shader_register   (const Utils::Json::JsonValue& in_value,
                                                  const std::string&            in_path,
+                                                 const ShaderBindingKind&      in_kind,
                                                  const uint32_t&               in_n_registers,
                                                  ShaderBinding*                out_binding_ptr,
                                                  std::string*                  out_error_ptr);

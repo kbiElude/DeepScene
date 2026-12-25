@@ -78,6 +78,13 @@ bool Stereo::D3D9::D3D9EditedShaderTable::decide_treatment(const void*     in_ve
 
     *out_treatment_ptr = DrawTreatment();
 
+    if (m_edit_set.pixel_shader_vec.empty() == false)
+    {
+        *out_error_ptr = "The recipe says with the list shader_edits.pixel_shaders which draws are made for each eye. Neither the replay nor the converter can do that.";
+
+        goto end;
+    }
+
     if (pixel_shader_iterator != m_pixel_shader_hash_map.end() )
     {
         pixel_shader_hash = pixel_shader_iterator->second;
@@ -196,7 +203,8 @@ uint32_t Stereo::D3D9::D3D9EditedShaderTable::get_shift_register() const
 
 bool Stereo::D3D9::D3D9EditedShaderTable::needs_shaders_of_draws() const
 {
-    return (m_has_shift_by_pixel_shader ||
+    return (m_edit_set.pixel_shader_vec.empty() == false ||
+            m_has_shift_by_pixel_shader                  ||
             m_has_unlisted_vertex_shader);
 }
 

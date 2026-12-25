@@ -271,6 +271,21 @@ TEST_F(D3D9EditedShaderTableTest, AVertexShaderThatTheRecipeDoesNotListIsRefused
                  std::string::npos) << m_error;
 }
 
+TEST_F(D3D9EditedShaderTableTest, ARecipeWithAListOfPixelShadersIsRefusedAtTheFirstDraw)
+{
+    Analysis::Recipe::ShaderEditSet edit_set;
+
+    edit_set.is_enabled       = true;
+    edit_set.pixel_shader_vec = {Analysis::Recipe::EditedPixelShader()};
+
+    m_table.set_edit_set(edit_set);
+
+    EXPECT_FALSE(bind(&m_always_shader,
+                      nullptr) );
+    EXPECT_NE   (m_error.find("shader_edits.pixel_shaders"),
+                 std::string::npos) << m_error;
+}
+
 TEST_F(D3D9EditedShaderTableTest, TheDeviceIsNotAskedForItsShadersWhileEveryDrawIsShifted)
 {
     set_up(false /* in_has_shader_by_pixel_shader */);

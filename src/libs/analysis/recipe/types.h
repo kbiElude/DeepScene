@@ -59,6 +59,13 @@ namespace Analysis
             RIGHT
         };
 
+        /* How often a draw is made for the two eyes. */
+        enum class EyeDrawMode
+        {
+            EACH_EYE, /* for each eye, because the eyes see different things                                    */
+            ONCE      /* for the left eye only, and both use the result: a step of a simulation or a shadow map */
+        };
+
         /* Restricts a rule to a kind of matrix. Direct3D matrices are row-major and multiply row vectors. A perspective projection has the
          * last column (0, 0, 1, 0). An orthographic projection has the last column (0, 0, 0, 1).
          */
@@ -117,7 +124,8 @@ namespace Analysis
         /* Where a shader reads a value that the replay or the converter gives it. Each shader format has its own kinds. */
         enum class ShaderBindingKind
         {
-            VS_FLOAT_CONSTANT /* D3D9_BYTECODE: a float constant register of the vertex shader (c0 and up) */
+            PS_FLOAT_CONSTANT, /* D3D9_BYTECODE: a float constant register of the pixel shader (c0 and up)  */
+            VS_FLOAT_CONSTANT  /* D3D9_BYTECODE: a float constant register of the vertex shader (c0 and up) */
         };
 
         enum class ShaderEditKind
@@ -402,7 +410,33 @@ namespace Analysis
             std::vector<uint32_t> word_vec;                         /* what is put there                                                        */
         };
 
-        /* A shader of the application, and how it is changed. Uses ShaderEdit. */
+        /* What a draw goes to, by the sizes and formats that the application gave it. */
+        struct DrawTarget
+        {
+            uint32_t depth_format = 0; /* the number that the API has for the format of the depth buffer; 0: none */
+            uint32_t format       = 0; /* the number that the API has for the format of the first render target   */
+            uint32_t height       = 0;
+            uint32_t width        = 0;
+        };
+
+        /* Draws that a pixel shader makes to a target of this kind, which differ from its other draws. Uses DrawTarget. */
+        struct DrawTargetException
+        {
+            EyeDrawMode draw_mode           = EyeDrawMode::EACH_EYE;
+            bool        is_shift_suppressed = false;                 /* the draw is not shifted, whatever the vertex shader's entry says */
+            DrawTarget  target;
+        };
+
+        /* A pixel shader of the application, how often its draws are made, and how it is changed. Uses DrawTargetException and ShaderEdit. */
+        struct EditedPixelShader
+        {
+            uint64_t                         code_hash            = 0;                     /* names the shader (see ShaderBytecodePatcher::compute_code_hash) */
+            EyeDrawMode                      draw_mode            = EyeDrawMode::EACH_EYE;
+            std::vector<ShaderEdit>          edit_vec;                                     /* as in EditedShader; can be empty                                */
+            std::vector<DrawTargetException> target_exception_vec;
+        };
+
+        /* A vertex shader of the application, and how it is changed. Uses ShaderEdit. */
         struct EditedShader
         {
             uint64_t                 code_hash            = 0;                        /* names the shader (see ShaderBytecodePatcher::compute_code_hash)                                              */
@@ -413,14 +447,18 @@ namespace Analysis
         };
 
         /* The shaders of an application that computes positions in shaders, where no matrix call can be changed. The edits make a shader add a shift to the position
-         * it computes; the shift is given to it through a binding, for each eye. The list has every shader the application draws with.
-         * Uses EditedShader and ShaderBinding.
+         * it computes; the shift is given to it through a binding, for each eye. The list has every vertex shader the application draws with.
+         *
+         * An application that draws the scene into textures, or computes with pixel shaders, has a list of its pixel shaders, too, with every one it draws with. A pixel shader that
+         * works out a position from a place on the screen is changed to undo the shift. Uses EditedPixelShader, EditedShader and ShaderBinding.
          */
         struct ShaderEditSet
         {
             ShaderBinding                                      eye_shift_binding;
             ShaderFormat                                       format              = ShaderFormat::D3D9_BYTECODE;
-            bool                                               is_enabled          = false;                       /* whether the recipe has the section */
+            bool                                               is_enabled          = false;                       /* whether the recipe has the section                                        */
+            ShaderBinding                                      pixel_eye_shift_binding;                           /* where the edited pixel shaders read the shift; only if there are any      */
+            std::vector<EditedPixelShader>                     pixel_shader_vec;                                  /* empty: only what is drawn to the picture itself is drawn for each eye     */
             Analysis::APIDumpAnalysis::ShaderPositionMatrixMap position_matrix_map;                               /* where the shaders find the matrix for the position: for measuring depth and finding the camera */
             std::vector<EditedShader>                          shader_vec;
         };
