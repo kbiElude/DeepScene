@@ -81,8 +81,11 @@ bool Stereo::Core::SceneDepthTracker::on_frame_depth(const uint64_t&   in_shape_
 
     if (result)
     {
-        const auto limits = Analysis::Recipe::RecipeApplier::get_comfort_limits(m_applier.get_comfort           (),
-                                                                                m_applier.find_scene_comfort_ptr(in_shape_key),
+        const auto* scene_comfort_ptr = m_applier.find_measured_scene_comfort_ptr(in_shape_key,
+                                                                                  in_depth_range.near_depth);
+
+        const auto limits = Analysis::Recipe::RecipeApplier::get_comfort_limits(m_applier.get_comfort(),
+                                                                                scene_comfort_ptr,
                                                                                 in_depth_range.median_depth,
                                                                                 in_depth_range.near_depth,
                                                                                 in_depth_range.far_depth,

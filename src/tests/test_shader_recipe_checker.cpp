@@ -51,6 +51,12 @@ TEST(ShaderRecipeChecker, ARecipeThatTellsScenesApartIsRefused)
         EXPECT_NE(get_refusal(*recipe_ptr).find("comfort.measure_depth"),
                   std::string::npos);
     }
+
+    /* A scene that is named by what is measured in it needs no shape. */
+    scene_recipe.comfort.scene_override_vec.at(0).nothing_nearer_than = 100.0f;
+
+    EXPECT_EQ(get_refusal(scene_recipe),
+              "");
 }
 
 TEST(ShaderRecipeChecker, ARecipeAboutCertainDrawsIsRefused)

@@ -330,13 +330,34 @@ const Analysis::Recipe::FixedDepthDraw* Analysis::Recipe::RecipeApplier::find_fi
     return result_ptr;
 }
 
+const Analysis::Recipe::SceneComfort* Analysis::Recipe::RecipeApplier::find_measured_scene_comfort_ptr(const uint64_t& in_shape_key,
+                                                                                                       const float&    in_near_depth) const
+{
+    const SceneComfort* result_ptr = find_scene_comfort_ptr(in_shape_key);
+
+    if (result_ptr == nullptr)
+    {
+        for (const auto& scene_comfort : m_recipe.comfort.scene_override_vec)
+        {
+            if (scene_comfort.nothing_nearer_than > 0.0f &&
+                scene_comfort.nothing_nearer_than < in_near_depth)
+            {
+                result_ptr = &scene_comfort;
+            }
+        }
+    }
+
+    return result_ptr;
+}
+
 const Analysis::Recipe::SceneComfort* Analysis::Recipe::RecipeApplier::find_scene_comfort_ptr(const uint64_t& in_shape_key) const
 {
     const SceneComfort* result_ptr = nullptr;
 
     for (const auto& scene_comfort : m_recipe.comfort.scene_override_vec)
     {
-        if (scene_comfort.shape_key == in_shape_key)
+        if (scene_comfort.nothing_nearer_than == 0.0f &&
+            scene_comfort.shape_key           == in_shape_key)
         {
             result_ptr = &scene_comfort;
         }

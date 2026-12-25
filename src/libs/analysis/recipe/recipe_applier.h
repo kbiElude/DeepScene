@@ -105,7 +105,12 @@ namespace Analysis
             const FixedDepthDraw* find_fixed_depth_draw_ptr(const uint64_t& in_signature_key,
                                                             const uint64_t& in_shape_key) const;
 
-            /* Returns what the recipe says about the scene (see Comfort::scene_override_vec), or nullptr if it says nothing. */
+            /* As find_scene_comfort_ptr() and, if that finds nothing, what the recipe says about a scene whose nearest measured surface is at the depth (see SceneComfort::nothing_nearer_than).
+             */
+            const SceneComfort* find_measured_scene_comfort_ptr(const uint64_t& in_shape_key,
+                                                                const float&    in_near_depth) const;
+
+            /* Returns what the recipe says about the scene with the shape key (see Comfort::scene_override_vec), or nullptr if it says nothing. */
             const SceneComfort* find_scene_comfort_ptr(const uint64_t& in_shape_key) const;
 
             /* Returns the convergence distance for the shape (see Recipe::scene_convergence_vec), or 0 if none. */

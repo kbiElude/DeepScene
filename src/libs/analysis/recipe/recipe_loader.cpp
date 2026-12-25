@@ -1623,6 +1623,18 @@ bool Analysis::Recipe::RecipeLoader::parse_comfort(const Utils::Json::JsonValue&
             out_comfort_ptr->part_parallax = static_cast<float>(part_ptr->number_value);
         }
 
+        for (const auto& scene_comfort : out_comfort_ptr->scene_override_vec)
+        {
+            if (scene_comfort.nothing_nearer_than >  0.0f &&
+                out_comfort_ptr->measures_depth   == false)
+            {
+                *out_error_ptr = in_path +
+                                 ".scene_overrides: nothing_nearer_than needs measure_depth";
+
+                goto end;
+            }
+        }
+
         if (out_comfort_ptr->detects_cuts_by_depth)
         {
             if (out_comfort_ptr->measures_depth == false)
@@ -3726,10 +3738,11 @@ bool Analysis::Recipe::RecipeLoader::parse_scene_overrides(const Utils::Json::Js
                 n_entry < in_array.item_vec.size();
               ++n_entry)
     {
-        const auto&       entry      = in_array.item_vec.at(n_entry);
-        const std::string entry_path = in_path + "[" + std::to_string(n_entry) + "]";
+        const auto&       entry       = in_array.item_vec.at(n_entry);
+        const std::string entry_path  = in_path + "[" + std::to_string(n_entry) + "]";
+        const bool        is_measured = (entry.find_ptr("nothing_nearer_than") != nullptr);
         SceneComfort      scene_comfort;
-        const auto*       shape_ptr  = entry.find_ptr("shape");
+        const auto*       shape_ptr   = entry.find_ptr("shape");
 
         if (entry.type != Utils::Json::JsonValueType::OBJECT)
         {
@@ -3739,33 +3752,52 @@ bool Analysis::Recipe::RecipeLoader::parse_scene_overrides(const Utils::Json::Js
         }
 
         if (check_keys(entry,
-                       {"convergence_distance", "max_far_parallax", "max_near_parallax", "max_separation", "shape"},
+                       {"convergence_distance", "max_far_parallax", "max_near_parallax", "max_separation", "nothing_nearer_than", "shape"},
                        entry_path,
                        out_error_ptr) == false)
         {
             goto end;
         }
 
-        if (shape_ptr == nullptr)
+        if (is_measured)
         {
-            *out_error_ptr = entry_path + ".shape is missing";
+            if (shape_ptr != nullptr)
+            {
+                *out_error_ptr = entry_path +
+                                 ": shape and nothing_nearer_than cannot be used together";
 
-            goto end;
+                goto end;
+            }
         }
-
-        if (parse_hex_key(*shape_ptr,
-                          entry_path + ".shape",
-                         &scene_comfort.shape_key,
-                          out_error_ptr) == false)
+        else
         {
-            goto end;
+            if (shape_ptr == nullptr)
+            {
+                *out_error_ptr = entry_path + ".shape is missing";
+
+                goto end;
+            }
+
+            if (parse_hex_key(*shape_ptr,
+                              entry_path + ".shape",
+                             &scene_comfort.shape_key,
+                              out_error_ptr) == false)
+            {
+                goto end;
+            }
         }
 
         for (const auto& other : *out_override_vec_ptr)
         {
-            if (other.shape_key == scene_comfort.shape_key)
+            const bool is_other_measured = (other.nothing_nearer_than > 0.0f);
+
+            if (is_other_measured == is_measured &&
+                other.shape_key   == scene_comfort.shape_key)
             {
-                *out_error_ptr = entry_path + ".shape: the scene is said twice";
+                *out_error_ptr = entry_path                                +
+                                 ((is_measured) ? ".nothing_nearer_than"
+                                                : ".shape")                +
+                                 ": the scene is said twice";
 
                 goto end;
             }
@@ -3785,7 +3817,8 @@ bool Analysis::Recipe::RecipeLoader::parse_scene_overrides(const Utils::Json::Js
                 {&scene_comfort.convergence_distance, static_cast<double>(FLT_MAX), "convergence_distance"},
                 {&scene_comfort.max_far_parallax,     1.0,                          "max_far_parallax"},
                 {&scene_comfort.max_near_parallax,    1.0,                          "max_near_parallax"},
-                {&scene_comfort.max_separation,       static_cast<double>(FLT_MAX), "max_separation"}
+                {&scene_comfort.max_separation,       static_cast<double>(FLT_MAX), "max_separation"},
+                {&scene_comfort.nothing_nearer_than,  static_cast<double>(FLT_MAX), "nothing_nearer_than"}
             };
 
             for (const auto& field : field_array)

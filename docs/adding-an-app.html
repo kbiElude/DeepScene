@@ -271,7 +271,7 @@ marked unclear, with the question that would settle it.</code></pre>
 "live_analysis": "shaders",
 "comfort": { "max_near_parallax": 0.03, "max_far_parallax": 0.02, "balance_convergence": true,
              "measure_depth": true, "detect_cuts_by_depth": true, "ease_by_time": true }</code></pre>
-    Leave out everything that names draws or scenes (<code>unaffected</code>, <code>pushed</code>, <code>scene_overrides</code> and the like); the live converter refuses it here.</li>
+    Leave out everything that names draws or scenes (<code>unaffected</code>, <code>pushed</code>, <code>scene_overrides</code> with a <code>shape</code> and the like); the live converter refuses it here.</li>
   <li><strong>Extract again, with the recipe,</strong> so that the analysis can measure depth, and then bake (step 5):
 <pre><code>tools\analysis\APIDumpAnalysisExtractor_x64 result_dump.workload -o app.passes --recipe recipe.json</code></pre>
     Do both again whenever a <code>position_matrix</code> changes.</li>

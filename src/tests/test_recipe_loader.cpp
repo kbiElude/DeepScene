@@ -1500,6 +1500,37 @@ TEST_F(RecipeLoaderTest, TheComfortOfTheRecipeHasAFarLimitTheBalanceOfTheConverg
                    "unknown field \"strength\"");
 }
 
+TEST_F(RecipeLoaderTest, ASceneCanBeNamedByWhatIsMeasuredInItInPlaceOfItsShape)
+{
+    std::string              error;
+    Analysis::Recipe::Recipe recipe;
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(get_recipe_text("\"comfort\": {\"measure_depth\": true, \"scene_overrides\": [{\"nothing_nearer_than\": 100, \"convergence_distance\": 1.5}]},",
+                                                                      ""),
+                                                     &recipe,
+                                                     &error) ) << error;
+
+    ASSERT_EQ      (recipe.comfort.scene_override_vec.size(),
+                    1u);
+    EXPECT_FLOAT_EQ(recipe.comfort.scene_override_vec.at(0).convergence_distance,
+                    1.5f);
+    EXPECT_FLOAT_EQ(recipe.comfort.scene_override_vec.at(0).nothing_nearer_than,
+                    100.0f);
+
+    expect_refused(get_recipe_text("\"comfort\": {\"scene_overrides\": [{\"nothing_nearer_than\": 100}]},",
+                                   ""),
+                   "nothing_nearer_than needs measure_depth");
+    expect_refused(get_recipe_text("\"comfort\": {\"measure_depth\": true, \"scene_overrides\": [{\"nothing_nearer_than\": 0}]},",
+                                   ""),
+                   "comfort.scene_overrides[0].nothing_nearer_than");
+    expect_refused(get_recipe_text("\"comfort\": {\"measure_depth\": true, \"scene_overrides\": [{\"nothing_nearer_than\": 100, \"shape\": \"0x0000000000000001\"}]},",
+                                   ""),
+                   "cannot be used together");
+    expect_refused(get_recipe_text("\"comfort\": {\"measure_depth\": true, \"scene_overrides\": [{\"nothing_nearer_than\": 100}, {\"nothing_nearer_than\": 200}]},",
+                                   ""),
+                   "the scene is said twice");
+}
+
 TEST_F(RecipeLoaderTest, TheComfortOfTheRecipeSaysWhatIsAttachedToTheCameraAndWhetherTheDepthIsMeasured)
 {
     std::string              error;

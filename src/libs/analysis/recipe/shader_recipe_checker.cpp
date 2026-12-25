@@ -46,14 +46,24 @@ bool Analysis::Recipe::ShaderRecipeChecker::check_draws(const Recipe& in_recipe,
 bool Analysis::Recipe::ShaderRecipeChecker::check_scenes(const Comfort& in_comfort,
                                                          std::string*   out_error_ptr)
 {
-    const bool result = (in_comfort.camera_attached_depth      == 0.0f &&
-                         in_comfort.measures_depth             == true &&
-                         in_comfort.scene_override_vec.empty() == true);
+    bool names_shapes = false;
+
+    for (const auto& scene_comfort : in_comfort.scene_override_vec)
+    {
+        if (scene_comfort.nothing_nearer_than == 0.0f)
+        {
+            names_shapes = true;
+        }
+    }
+
+    const bool result = (in_comfort.camera_attached_depth == 0.0f &&
+                         in_comfort.measures_depth        == true &&
+                         names_shapes                     == false);
 
     if (result == false)
     {
-        *out_error_ptr = "The analysis by shaders (live_analysis, or shader_edits.pixel_shaders) does not tell scenes apart: the recipe needs comfort.measure_depth, and can have neither "
-                         "settings for single scenes nor draws that are attached to the camera";
+        *out_error_ptr = "The analysis by shaders (live_analysis, or shader_edits.pixel_shaders) does not know the shapes of scenes: the recipe needs comfort.measure_depth, and can have "
+                         "neither settings for scenes that are named by a shape nor draws that are attached to the camera";
     }
 
     return result;

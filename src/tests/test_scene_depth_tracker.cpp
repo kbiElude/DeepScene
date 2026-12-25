@@ -126,6 +126,72 @@ TEST(SceneDepthTracker, AMiddleDistanceThatJumpsAloneIsNoCut)
               100.0f);
 }
 
+TEST(SceneDepthTracker, ASceneWithNothingNearMeasuredConvergesWhereTheRecipeSays)
+{
+    const auto                      backdrop_range = make_range(240.0f,
+                                                                266.0f,
+                                                                700.0f);
+    Analysis::Recipe::Recipe        recipe         = make_measured_recipe(true /* in_detects_cuts_by_depth */);
+    const auto                      scene_range    = make_range(2.0f,
+                                                                2.5f,
+                                                                20.0f);
+
+    recipe.comfort.max_far_parallax = 0.02f;
+
+    recipe.comfort.scene_override_vec.resize(1);
+
+    recipe.comfort.scene_override_vec.at(0).convergence_distance = 1.5f;
+    recipe.comfort.scene_override_vec.at(0).nothing_nearer_than  = 100.0f;
+
+    const Analysis::Recipe::RecipeApplier applier(recipe);
+    Stereo::Core::SceneDepthTracker       tracker(applier);
+
+    /* Neither scene has a shape key that is known. */
+    tracker.on_frame_depth(0,
+                           scene_range,
+                           1.0f);
+
+    EXPECT_FLOAT_EQ(tracker.get_model().get_scene_convergence_distance(),
+                    2.5f);
+
+    /* The measured depth shows the cut, so the distance is taken at once, though it is close to the one before. */
+    tracker.on_frame_depth(0,
+                           backdrop_range,
+                           1.0f);
+
+    EXPECT_FLOAT_EQ(tracker.get_model().get_scene_convergence_distance(),
+                    1.5f);
+    EXPECT_FLOAT_EQ(tracker.get_model().get_scene_max_separation(),
+                    0.04f / (1.0f / 1.5f - 1.0f / 700.0f) );
+
+    tracker.on_frame_depth(0,
+                           scene_range,
+                           1.0f);
+
+    EXPECT_FLOAT_EQ(tracker.get_model().get_scene_convergence_distance(),
+                    2.5f);
+}
+
+TEST(SceneDepthTracker, WhatIsSaidOfAShapeWinsOverWhatIsSaidOfAMeasuredScene)
+{
+    Analysis::Recipe::Recipe recipe = make_two_scene_recipe();
+
+    recipe.comfort.scene_override_vec.resize(3);
+
+    recipe.comfort.scene_override_vec.at(2).convergence_distance = 1.5f;
+    recipe.comfort.scene_override_vec.at(2).nothing_nearer_than  = 50.0f;
+
+    const Analysis::Recipe::RecipeApplier applier(recipe);
+    Stereo::Core::SceneDepthTracker       tracker(applier);
+
+    tracker.on_frame_depth(1,
+                           make_range(),
+                           1.0f);
+
+    EXPECT_FLOAT_EQ(tracker.get_model().get_scene_convergence_distance(),
+                    250.0f);
+}
+
 TEST(SceneDepthTracker, ALimitThatFallsInASceneIsFollowedFasterThanOneThatRisesIfCutsAreDetectedByDepth)
 {
     const auto  close_range = make_range(20.0f,

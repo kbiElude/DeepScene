@@ -163,14 +163,17 @@ namespace Analysis
             uint32_t value          = 0;
         };
 
-        /* Author overrides for one scene (identified by its shape key). 0 means unset. A set value wins over measured and recipe-wide values. */
+        /* Author overrides for one scene. 0 means unset. A set value wins over measured and recipe-wide values. The scene is identified by its shape key or, if nothing_nearer_than is
+         * set, by its measured depth: all that was measured is farther away than that. What such a scene shows writes no depth, as particles often do, so only its backdrop is measured.
+         */
         struct SceneComfort
         {
             float    convergence_distance = 0.0f; /* in the units of the camera of the application                                                          */
             float    max_far_parallax     = 0.0f; /* as Comfort::max_far_parallax                                                                           */
             float    max_near_parallax    = 0.0f; /* as Comfort::max_near_parallax                                                                          */
             float    max_separation       = 0.0f; /* the limit on how far apart the eyes may be, in the units of the camera; wins over the two limits above */
-            uint64_t shape_key            = 0;
+            float    nothing_nearer_than  = 0.0f; /* in the units of the camera; needs Comfort::measures_depth                                              */
+            uint64_t shape_key            = 0;    /* 0 if nothing_nearer_than is set                                                                        */
         };
 
         /* Where the eyes converge for a scene and how far apart they may be (0 means no limit). */
@@ -255,7 +258,7 @@ namespace Analysis
              */
             bool pushes_unaffected = false;
 
-            /* What the recipe says about single scenes, identified by their shape keys. */
+            /* What the recipe says about single scenes. At most one of them is identified by its measured depth. */
             std::vector<SceneComfort> scene_override_vec;
 
             /* Whether a converter jumps to the new scene distance and limit at a cut (target over 2x or under 0.5x the previous) instead
