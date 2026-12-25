@@ -912,6 +912,80 @@ TEST_F(QueryCommandsTest, ResourcesCanBeListedByTheirClass)
               static_cast<double>(m_analysis.model.resource_vec.size() ));
 }
 
+TEST_F(QueryCommandsTest, ShadersAreListedOnceForEachCode)
+{
+    constexpr uint64_t CODE_HASH = 0x0123456789ABCDEFull;
+
+    Analysis::APIDumpAnalysis::ResourceAccess unused_access;
+    Analysis::APIDumpAnalysis::ResourceAccess used_access;
+    Utils::Json::JsonValue                    value;
+
+    const auto add_shader_func = [this](const Analysis::APIDumpAnalysis::ShaderStage&    in_stage,
+                                        const bool&                                      in_has_hash,
+                                        const uint64_t&                                  in_hash,
+                                        const Analysis::APIDumpAnalysis::ResourceAccess& in_access)
+    {
+        auto resource = m_analysis.model.resource_vec.front();
+
+        resource.description                  = Analysis::APIDumpAnalysis::ResourceDescription();
+        resource.description.content_hash     = in_hash;
+        resource.description.has_content_hash = in_has_hash;
+        resource.description.kind             = Analysis::APIDumpAnalysis::ResourceKind::SHADER;
+        resource.description.shader_stage     = in_stage;
+
+        m_analysis.model.resource_access_vec.push_back(in_access);
+        m_analysis.model.resource_vec.push_back       (resource);
+    };
+
+    used_access.n_frames_read = 1;
+
+    m_analysis.model.resource_access_vec.resize(1);
+    m_analysis.model.resource_vec.resize       (1);
+
+    m_analysis.model.resource_vec.front().description.kind = Analysis::APIDumpAnalysis::ResourceKind::TEXTURE_2D;
+
+    add_shader_func(Analysis::APIDumpAnalysis::ShaderStage::VERTEX,
+                    true,  /* in_has_hash */
+                    CODE_HASH,
+                    unused_access);
+    add_shader_func(Analysis::APIDumpAnalysis::ShaderStage::FRAGMENT,
+                    true,  /* in_has_hash */
+                    CODE_HASH + 1,
+                    unused_access);
+    add_shader_func(Analysis::APIDumpAnalysis::ShaderStage::VERTEX,
+                    true,  /* in_has_hash */
+                    CODE_HASH,
+                    used_access);
+    add_shader_func(Analysis::APIDumpAnalysis::ShaderStage::VERTEX,
+                    false, /* in_has_hash */
+                    0,
+                    used_access);
+
+    ASSERT_EQ(ask("shaders",
+                 &value),
+              Analysis::APIDumpAnalysis::QueryStatus::OK) << m_error;
+
+    const auto& item_vec = value.at("shaders").at("items").item_vec;
+
+    EXPECT_EQ(value.at("n_shaders_without_code").number_value,
+              1.0);
+    ASSERT_EQ(item_vec.size(),
+              2u);
+
+    /* One entry for the code that was created twice; it is used, because one of the two is. The hash is written as recipes write it. */
+    EXPECT_EQ  (item_vec.at(0).at("hash").string_value,
+                "0x0123456789abcdef");
+    EXPECT_EQ  (item_vec.at(0).at("stage").string_value,
+                "vertex");
+    EXPECT_EQ  (item_vec.at(0).at("n_shaders").number_value,
+                2.0);
+    EXPECT_TRUE(item_vec.at(0).at("is_used").bool_value);
+
+    EXPECT_EQ   (item_vec.at(1).at("stage").string_value,
+                 "fragment");
+    EXPECT_FALSE(item_vec.at(1).at("is_used").bool_value);
+}
+
 TEST_F(QueryCommandsTest, ClassNamesAreReadBack)
 {
     Analysis::APIDumpAnalysis::ResourceAccessClass access_class = Analysis::APIDumpAnalysis::ResourceAccessClass::UNUSED;

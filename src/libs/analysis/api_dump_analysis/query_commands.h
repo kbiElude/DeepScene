@@ -14,6 +14,7 @@
  *   pass       one pass structure, with its draws (paged) and camera constants
  *   frame      one frame by index, or a representative frame of a shape
  *   resources  what the frames did with each resource, optionally for one class (paged)
+ *   shaders    the shaders by their code: the hash that names each in a recipe, its stage and whether a frame uses it (paged)
  *
  * Times are in seconds since the first call of the workload. Keys are hex strings.
  */
@@ -91,6 +92,7 @@ namespace Analysis
             static const char* get_resource_access_class_name(const ResourceAccessClass&  in_class);
             static double      get_seconds                   (const AnalysisResult&       in_analysis,
                                                               const uint64_t&             in_timestamp_qpc);
+            static const char* get_shader_stage_name         (const ShaderStage&          in_stage);
 
             static const char* get_transfer_kind_name(const TransferKind& in_kind);
 
@@ -112,6 +114,9 @@ namespace Analysis
                                              const QueryArguments&    in_arguments,
                                              Utils::Json::JsonWriter* inout_writer_ptr);
             static QueryStatus run_resources(const AnalysisResult&    in_analysis,
+                                             const QueryArguments&    in_arguments,
+                                             Utils::Json::JsonWriter* inout_writer_ptr);
+            static QueryStatus run_shaders  (const AnalysisResult&    in_analysis,
                                              const QueryArguments&    in_arguments,
                                              Utils::Json::JsonWriter* inout_writer_ptr);
             static QueryStatus run_timeline (const AnalysisResult&    in_analysis,

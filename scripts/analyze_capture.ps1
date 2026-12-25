@@ -64,7 +64,8 @@ $deps_path   = Join-Path $out_path ($name + '.deps')
 $baked_path  = Join-Path $out_path ($name + '.baked.json')
 $frames      = if ($MaxFrames -gt 0) { @('--max-frames', $MaxFrames) } else { @() }
 
-Invoke-Tool 'APIDumpAnalysisExtractor'   (@($workload_path, '-o', $passes_path, '--stats') + $frames) (Join-Path $out_path 'extract_passes.log')
+# The recipe says where the vertex shaders of a Direct3D 9 program have their camera, which the analysis needs to measure depth. Other recipes say nothing of it.
+Invoke-Tool 'APIDumpAnalysisExtractor'   (@($workload_path, '-o', $passes_path, '--recipe', $recipe_path, '--stats') + $frames) (Join-Path $out_path 'extract_passes.log')
 Invoke-Tool 'APIDumpDependencyExtractor' (@($workload_path, '-o', $deps_path,   '--stats') + $frames) (Join-Path $out_path 'extract_deps.log')
 Invoke-Tool 'RecipeBake'                 @($recipe_path, $passes_path, '--deps', $deps_path, '-o', $baked_path)                     (Join-Path $out_path 'bake.log')
 Invoke-Tool 'RecipeBake'                 @('--check', $baked_path, $passes_path)                                                   (Join-Path $out_path 'check.log')

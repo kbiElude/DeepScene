@@ -119,7 +119,7 @@ tools\analysis\APIDumpDependencyExtractor_x64 result_dump.workload -o app.deps -
 <tr><td><code>parity.log</code></td><td><code>RecipeBake --parity</code>: the draws on which the replay and the live converter decide differently; exit 7 is a finding the script accepts, and it prints the first lines.</td></tr>
 <tr><td><code>extract_passes.log</code>, <code>extract_deps.log</code>, <code>bake.log</code></td><td>What each of the other tools printed.</td></tr>
 </table>
-<p><code>-ToolsDir</code> defaults to <code>build_final\tools\analysis</code>; the script runs the <code>_x64</code> tools. It stops when a tool fails, and a finding of <code>--check</code> (exit 5 or 6) counts as a failure. It does not pass <code>--recipe</code> to the extractor, so for a program with vertex shaders type the commands yourself.</p>
+<p><code>-ToolsDir</code> defaults to <code>build_final\tools\analysis</code>; the script runs the <code>_x64</code> tools. It stops when a tool fails, and a finding of <code>--check</code> (exit 5 or 6) counts as a failure. The extractor gets the recipe too, so the script also works for a program with vertex shaders.</p>
 
 <h3>Is the capture good?</h3>
 <p>Before going on, look at <code>APIDumpAnalysisQuery app.passes info</code>. The extractor's <code>--stats</code> prints the same numbers as lines (<code>unfollowed</code>, <code>unsupported</code>, <code>Key collisions</code>).</p>
@@ -259,9 +259,10 @@ marked unclear, with the question that would settle it.</code></pre>
 <p><a href="recipes.html#format">Recipe format</a> has each of them.</p>
 
 <h3 id="draft-shaders">Direct3D 9 with vertex shaders</h3>
-<p>Here nothing in the calls says where the camera is, because only the shaders know. The recipe therefore works at the shaders: for each one that the program draws with, it says whether its draws belong to the scene, and which words of its code to change so that it moves them for each eye. A demo has perhaps a dozen or two, and an LLM can read them. Work through it like this:</p>
+<p>Here nothing in the calls says where the camera is, because only the shaders know. The recipe therefore works at the shaders: for each one that the program draws with, it says whether its draws belong to the scene, and which words of its code to change so that it moves them for each eye. That can be more than a hundred shaders, but most of them come in a few families that take the same edit, and an LLM can read them all. Work through it like this:</p>
 <ol>
   <li><strong>Get the code of the shaders.</strong> <code>APIDumpPrinter</code> prints the calls, and with <code>--dump-chunks DIR</code> it writes the data that they refer to into files, the code given to <code>CreateVertexShader</code> and <code>CreatePixelShader</code> among them.</li>
+  <li><strong>List their hashes.</strong> A recipe names a shader by the hash of its code. <code>APIDumpAnalysisQuery_x64 app.passes shaders</code> lists them all in the order in which the program creates them, with the stage of each, the size of its code, and whether a frame uses it. The order and the size lead you to its file from the first step, and what no frame uses can wait.</li>
   <li><strong>Decide what each vertex shader is for.</strong> One that multiplies a vertex by a camera matrix draws the scene: <code>"shift": "always"</code>. One that passes positions through draws full-screen effects or text: <code>"never"</code>. If the program uses the same one for both, the pixel shader has to tell them apart: <code>"by_pixel_shader"</code>.</li>
   <li><strong>Pick the constant for the shift.</strong> It must be one that no shader of the program uses. A high number such as 255 is a good first guess.</li>
   <li><strong>Work out the edits, and say where the camera is.</strong> <a href="recipes.html#format-shaders">Positions computed in shaders</a> has the format, an example, and the mistakes that cost the most time. Give each shader that has a camera matrix its <code>position_matrix</code>.</li>
@@ -274,7 +275,7 @@ marked unclear, with the question that would settle it.</code></pre>
   <li><strong>Extract again, with the recipe,</strong> so that the analysis can measure depth, and then bake (step 5):
 <pre><code>tools\analysis\APIDumpAnalysisExtractor_x64 result_dump.workload -o app.passes --recipe recipe.json</code></pre>
     Do both again whenever a <code>position_matrix</code> changes.</li>
-  <li><strong>Replay it</strong> (step 6) with the <code>_x64</code> tools and <code>--depth-strength 1</code>. The replay stops at a shader that the recipe does not list, and its message has the hash. No tool prints all the hashes at once, so expect to do this a few times, adding one shader each time.</li>
+  <li><strong>Replay it</strong> (step 6) with the <code>_x64</code> tools and <code>--depth-strength 1</code>. The replay stops at a shader that the recipe does not list, and its message has the hash.</li>
   <li><strong>Make it larger.</strong> At this point the program works at the size it asks for, which is small for a headset. The <a href="recipes.html#format-resolution"><code>resolution</code></a> section lists what may grow with the picture. If the program can run at two sizes, capture both and compare: what differs follows the picture.</li>
 </ol>
 <p>If the replay stops because a frame uses what an earlier one left in a texture, look at that frame. When it is a loading screen, or anything else that may be flat, <code>"on_carried_texture": "mono"</code> settles it.</p>
@@ -419,6 +420,7 @@ runtime\StereoLauncher_x86.exe --recipe my_demo.json --session test --log --wait
 <tr><th>In the log</th><th>Meaning</th></tr>
 <tr><td>Frames of a scene the recipe has no distance for (<code>scene_convergence</code>); the statistics line counts them</td><td>A program that is mostly in such frames is in screens that were not in the capture (step 1).</td></tr>
 <tr><td>A refusal (&ldquo;The application cannot be converted:&rdquo;)</td><td>A rule that depends on a pass or a frame shape (<code>pass_keys</code> or <code>shape_keys</code> in the <code>when</code> of a rule) cannot be followed live, since neither is known when a draw is issued, and the converter then stops the application with a message instead of drawing wrong images.</td></tr>
+<tr><td>The program is flat, and the log says that it makes a Direct3D 9 device</td><td>The recipe has no <code>shader_edits</code>, so nothing says how to convert it (<a href="#draft-shaders">step 4</a>).</td></tr>
 <tr><td>The program ends, and the message names a shader, an area of the picture or a texture (Direct3D 9)</td><td>The program uses something that the recipe does not list: add it to <code>shader_edits</code> or to <code>resolution</code>.</td></tr>
 <tr><td>The statistics line</td><td>The numbers of affected, unaffected and skipped draws, of draws of a signature the recipe does not know, of frames of a scene it has no distance for, and of matrices kept, then the twins and the unmirrored calls (Direct3D 7, OpenGL), the counts of the OpenGL draws, and what the callbacks cost per frame. A large count of unknown draws means that the program draws things in play that were not in the capture. For Direct3D 9 these counts stay 0, and the line has a part of its own: the draws made for each eye and once, and the frames whose depth was measured.</td></tr>
 </table>

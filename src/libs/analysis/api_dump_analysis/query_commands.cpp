@@ -11,6 +11,7 @@
 #include "analysis/api_dump_analysis/timeline_builder.h"
 #include "common/macros.h"
 #include <algorithm>
+#include <map>
 #include <set>
 #include <string.h>
 
@@ -25,6 +26,7 @@ const std::vector<std::string>& Analysis::APIDumpAnalysis::QueryCommands::get_co
         "pass",
         "pipelines",
         "resources",
+        "shaders",
         "timeline"
     };
 
@@ -505,6 +507,72 @@ double Analysis::APIDumpAnalysis::QueryCommands::get_seconds(const AnalysisResul
     return result;
 }
 
+const char* Analysis::APIDumpAnalysis::QueryCommands::get_shader_stage_name(const ShaderStage& in_stage)
+{
+    const char* result_ptr = "unknown";
+
+    switch (in_stage)
+    {
+        case ShaderStage::COMPUTE:
+        {
+            result_ptr = "compute";
+
+            break;
+        }
+
+        case ShaderStage::FRAGMENT:
+        {
+            result_ptr = "fragment";
+
+            break;
+        }
+
+        case ShaderStage::GEOMETRY:
+        {
+            result_ptr = "geometry";
+
+            break;
+        }
+
+        case ShaderStage::TESS_CONTROL:
+        {
+            result_ptr = "tess_control";
+
+            break;
+        }
+
+        case ShaderStage::TESS_EVALUATION:
+        {
+            result_ptr = "tess_evaluation";
+
+            break;
+        }
+
+        case ShaderStage::UNKNOWN:
+        {
+            result_ptr = "unknown";
+
+            break;
+        }
+
+        case ShaderStage::VERTEX:
+        {
+            result_ptr = "vertex";
+
+            break;
+        }
+
+        default:
+        {
+            AI_FAIL_UNSUPPORTED(in_stage);
+
+            break;
+        }
+    }
+
+    return result_ptr;
+}
+
 std::vector<uint32_t> Analysis::APIDumpAnalysis::QueryCommands::get_static_camera_pass_id_vec(const AnalysisResult& in_analysis)
 {
     const auto&           model_ref  = in_analysis.model;
@@ -681,6 +749,13 @@ Analysis::APIDumpAnalysis::QueryStatus Analysis::APIDumpAnalysis::QueryCommands:
         result = run_resources(in_analysis,
                                in_arguments,
                                inout_writer_ptr);
+    }
+    else
+    if (in_command == "shaders")
+    {
+        result = run_shaders(in_analysis,
+                             in_arguments,
+                             inout_writer_ptr);
     }
     else
     if (in_command == "timeline")
@@ -1657,6 +1732,117 @@ Analysis::APIDumpAnalysis::QueryStatus Analysis::APIDumpAnalysis::QueryCommands:
         inout_writer_ptr->write_u64 (resource.created_at_call_index);
         inout_writer_ptr->write_key ("is_destroyed");
         inout_writer_ptr->write_bool(resource.is_destroyed);
+        inout_writer_ptr->end_object();
+    }
+
+    inout_writer_ptr->end_array();
+    inout_writer_ptr->end_object();
+
+    inout_writer_ptr->end_object();
+
+    return QueryStatus::OK;
+}
+
+Analysis::APIDumpAnalysis::QueryStatus Analysis::APIDumpAnalysis::QueryCommands::run_shaders(const AnalysisResult&    in_analysis,
+                                                                                             const QueryArguments&    in_arguments,
+                                                                                             Utils::Json::JsonWriter* inout_writer_ptr)
+{
+    typedef std::pair<ShaderStage, uint64_t> ShaderKey; /* the stage and the hash of the code */
+
+    struct ShaderEntry
+    {
+        size_t   first_resource_index = 0;
+        bool     is_used              = false;
+        uint64_t n_shaders            = 0;
+    };
+
+    std::map<ShaderKey, size_t> entry_index_map;
+    std::vector<ShaderEntry>    entry_vec;
+    const auto&                 model_ref              = in_analysis.model;
+    uint64_t                    n_shaders_without_code = 0;
+
+    /* A program can create a shader again from the same code. A recipe names the code, so there is one entry for it, in the order of the first creation. */
+    for (size_t n_resource = 0;
+                n_resource < model_ref.resource_vec.size();
+              ++n_resource)
+    {
+        const auto& description = model_ref.resource_vec.at(n_resource).description;
+
+        if (description.kind != ResourceKind::SHADER)
+        {
+            continue;
+        }
+
+        if (description.has_content_hash == false)
+        {
+            ++n_shaders_without_code;
+
+            continue;
+        }
+
+        const ShaderKey key(description.shader_stage,
+                            description.content_hash);
+        const auto      emplace_result = entry_index_map.emplace(key,
+                                                                 entry_vec.size() );
+
+        if (emplace_result.second)
+        {
+            ShaderEntry new_entry;
+
+            new_entry.first_resource_index = n_resource;
+
+            entry_vec.push_back(new_entry);
+        }
+
+        auto& entry = entry_vec.at(emplace_result.first->second);
+
+        ++entry.n_shaders;
+
+        if (model_ref.resource_access_vec.at(n_resource).n_frames_read > 0)
+        {
+            entry.is_used = true;
+        }
+    }
+
+    inout_writer_ptr->begin_object();
+
+    inout_writer_ptr->write_key("n_shaders_without_code");
+    inout_writer_ptr->write_u64(n_shaders_without_code);
+
+    inout_writer_ptr->write_key("shaders");
+    inout_writer_ptr->begin_object();
+
+    write_page(entry_vec.size(),
+               in_arguments,
+               inout_writer_ptr);
+
+    inout_writer_ptr->write_key("items");
+    inout_writer_ptr->begin_array();
+
+    for (uint64_t n_entry = std::min    (in_arguments.offset,
+                                         static_cast<uint64_t>(entry_vec.size() ));
+                  n_entry < get_page_end(entry_vec.size(),
+                                         in_arguments);
+                ++n_entry)
+    {
+        const auto& entry    = entry_vec.at             (static_cast<size_t>(n_entry) );
+        const auto& resource = model_ref.resource_vec.at(entry.first_resource_index);
+
+        inout_writer_ptr->begin_object();
+        inout_writer_ptr->write_key    ("hash");
+        inout_writer_ptr->write_hex_u64(resource.description.content_hash);
+        inout_writer_ptr->write_key    ("stage");
+        inout_writer_ptr->write_string (get_shader_stage_name(resource.description.shader_stage) );
+        inout_writer_ptr->write_key    ("name");
+        inout_writer_ptr->write_string (resource.debug_name);
+        inout_writer_ptr->write_key    ("size_in_bytes");
+        inout_writer_ptr->write_u64    (resource.description.size_in_bytes);
+        inout_writer_ptr->write_key    ("is_used");
+        inout_writer_ptr->write_bool   (entry.is_used);
+        inout_writer_ptr->write_key    ("n_shaders");
+        inout_writer_ptr->write_u64    (entry.n_shaders);
+        inout_writer_ptr->write_key    ("created_at_call_index");
+        inout_writer_ptr->write_u64    (resource.created_at_call_index);
         inout_writer_ptr->end_object();
     }
 
