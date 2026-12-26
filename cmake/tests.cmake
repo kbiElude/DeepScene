@@ -22,7 +22,6 @@ if (DEMOVRPLAYER_BUILD_TESTS)
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D9/d3d9_driver_functions.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D9/d3d9_eye_renderer.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D9/d3d9_eye_renderer_base.cpp"
-                                     "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D9/d3d9_eye_texture_table.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D9/d3d9_host_memory_exporter.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D9/d3d9_readback_surface.cpp"
                                      "${DemoVRPlayer_SOURCE_DIR}/src/runtime/converter_dll/D3D9/d3d9_render_target_eye_renderer.cpp"

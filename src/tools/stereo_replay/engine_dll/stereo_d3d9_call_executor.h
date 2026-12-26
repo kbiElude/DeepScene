@@ -67,6 +67,9 @@ namespace Stereo
                 /* Whether read_depth() is going to be used. Must be set before the replay is played. */
                 void set_is_depth_measured(const bool& in_is_depth_measured);
 
+                /* How much larger the picture is drawn if makes_both_eyes(). Must be set before the replay is played. */
+                void set_resolution_policy(const Core::ResolutionPolicy& in_policy);
+
                 /* Must be set before the replay is played. */
                 void set_shader_edit_set(const Analysis::Recipe::ShaderEditSet& in_edit_set);
 

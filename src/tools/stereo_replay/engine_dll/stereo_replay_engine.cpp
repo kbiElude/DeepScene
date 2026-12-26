@@ -263,6 +263,11 @@ void Stereo::Replay::EngineDLL::StereoReplayEngine::set_frame_image_sink(IFrameI
     m_stereo_executor.set_image_sink(in_sink_ptr);
 }
 
+void Stereo::Replay::EngineDLL::StereoReplayEngine::set_picture_scale(const float& in_scale)
+{
+    m_d3d9_executor_ptr->set_resolution_policy(Core::ResolutionPolicy(in_scale) );
+}
+
 void Stereo::Replay::EngineDLL::StereoReplayEngine::set_recipe(const Analysis::Recipe::Recipe& in_recipe)
 {
     m_d3d9_executor_ptr->set_is_depth_measured(in_recipe.comfort.measures_depth);

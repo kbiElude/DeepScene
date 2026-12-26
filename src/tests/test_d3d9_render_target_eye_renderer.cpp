@@ -17,6 +17,7 @@ namespace
 {
     namespace D3D9 = Interception::Hooks::D3D9;
 
+    constexpr uint32_t LARGER_EXTENT = 384;
     constexpr uint32_t TARGET_EXTENT = 256;
 
     typedef APIInterceptor::APIFunctionArgument Argument;
@@ -36,7 +37,15 @@ namespace
     protected:
         void SetUp() override
         {
+            make_renderer(TARGET_EXTENT);
+        }
+
+        void make_renderer(const uint32_t& in_eye_extent)
+        {
             Analysis::Recipe::Recipe recipe;
+
+            m_device     = FakeDevice();
+            m_eye_extent = in_eye_extent;
 
             Tests::FakeD3D9::fill_method_tables(&m_device);
 
@@ -45,6 +54,10 @@ namespace
             m_device.state_map[D3D9::D3DRS_COLORWRITEENABLE] = 0xF;
             m_device.render_target_array.at(0)               = m_device.back_buffer_ptr;
             m_device.depth_ptr                               = m_device.create_surface(TARGET_EXTENT, D3D9::D3DFMT_D24S8, D3D9::D3DUSAGE_DEPTHSTENCIL);
+
+            recipe.picture_resolution.asked_height = TARGET_EXTENT;
+            recipe.picture_resolution.asked_width  = TARGET_EXTENT;
+            recipe.picture_resolution.is_enabled   = (in_eye_extent != TARGET_EXTENT);
 
             recipe.comfort.measures_depth                        = true;
             recipe.shader_edit_set.eye_shift_binding.index       = Tests::FakeD3D9::VERTEX_SHIFT_REGISTER;
@@ -55,9 +68,11 @@ namespace
             {
                 Analysis::Recipe::EditedPixelShader shader;
 
-                shader.code_hash = Analysis::Recipe::ShaderBytecodePatcher::compute_code_hash(*code_vec_ptr);
-                shader.draw_mode = (code_vec_ptr == &ONCE_CODE_VEC) ? Analysis::Recipe::EyeDrawMode::ONCE
-                                                                    : Analysis::Recipe::EyeDrawMode::EACH_EYE;
+                shader.code_hash       = Analysis::Recipe::ShaderBytecodePatcher::compute_code_hash(*code_vec_ptr);
+                shader.draw_mode       = (code_vec_ptr == &ONCE_CODE_VEC) ? Analysis::Recipe::EyeDrawMode::ONCE
+                                                                          : Analysis::Recipe::EyeDrawMode::EACH_EYE;
+                shader.resolution_mode = (code_vec_ptr == &ONCE_CODE_VEC) ? Analysis::Recipe::ResolutionMode::FIXED
+                                                                          : Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE;
 
                 recipe.shader_edit_set.pixel_shader_vec.push_back(shader);
             }
@@ -75,6 +90,12 @@ namespace
             m_renderer_ptr.reset(new Stereo::ConverterDLL::D3D9RenderTargetEyeRenderer(recipe,
                                                                                        fail_func,
                                                                                        log_func) );
+
+            if (recipe.picture_resolution.is_enabled)
+            {
+                m_renderer_ptr->set_target_eye_size(in_eye_extent,
+                                                    in_eye_extent);
+            }
         }
 
         /* Makes the call as the application would: the device gets it unless the renderer has made it. */
@@ -174,7 +195,8 @@ namespace
                 {
                     const bool is_left = (copy.destination_rect.left == 0);
 
-                    EXPECT_EQ(copy.destination_rect.right - copy.destination_rect.left, static_cast<LONG>(TARGET_EXTENT) );
+                    EXPECT_EQ(copy.destination_rect.right - copy.destination_rect.left, static_cast<LONG>(m_eye_extent) );
+                    EXPECT_EQ(copy.source_ptr->description.Width,                       m_source_extent);
 
                     ((is_left) ? result.first
                                : result.second) = copy.source_ptr->picture;
@@ -211,6 +233,8 @@ namespace
         }
 
         FakeDevice                                                         m_device;
+        uint32_t                                                           m_eye_extent    = TARGET_EXTENT;
+        uint32_t                                                           m_source_extent = TARGET_EXTENT; /* of the picture of an eye that is presented */
         std::unique_ptr<Stereo::ConverterDLL::D3D9RenderTargetEyeRenderer> m_renderer_ptr; /* after the device, whose objects it releases */
     };
 }
@@ -256,6 +280,76 @@ TEST_F(D3D9RenderTargetEyeRendererTest, BothEyesAreCopiedWhenTheApplicationPrese
     const auto picture_pair = present();
 
     /* Nothing is shifted without a camera, so that both have the same. */
+    EXPECT_NE(picture_pair.first, 0u);
+    EXPECT_EQ(picture_pair.first, picture_pair.second);
+}
+
+TEST_F(D3D9RenderTargetEyeRendererTest, ALargerPictureIsDrawnAtItsSizeAndShownInTheWindow)
+{
+    make_renderer(LARGER_EXTENT);
+    create_device();
+
+    FakeObject* const each_eye_ptr = create_shader(EACH_EYE_CODE_VEC);
+
+    set_shader(each_eye_ptr);
+    draw      (7); /* in_first_vertex */
+
+    m_source_extent = LARGER_EXTENT;
+
+    const auto picture_pair = present();
+
+    EXPECT_NE(picture_pair.first, 0u);
+    EXPECT_EQ(picture_pair.first, picture_pair.second);
+
+    const auto& last_copy = m_device.copy_vec.back();
+
+    EXPECT_EQ(last_copy.destination_ptr,                           m_device.back_buffer_ptr);
+    EXPECT_EQ(reinterpret_cast<const void*>(last_copy.source_ptr), reinterpret_cast<const void*>(m_renderer_ptr->get_picture_surface_ptr() ) );
+}
+
+TEST_F(D3D9RenderTargetEyeRendererTest, TheApplicationFindsItsOwnSizeAndCannotReadALargerPicture)
+{
+    make_renderer(LARGER_EXTENT);
+    create_device();
+
+    FakeObject* const each_eye_ptr = create_shader(EACH_EYE_CODE_VEC);
+    int               image        = 0;
+
+    set_shader(each_eye_ptr);
+    draw      (9); /* in_first_vertex */
+
+    EXPECT_EQ(m_device.viewport.Width, LARGER_EXTENT);
+
+    call(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETVIEWPORT,
+         {pointer(&m_device), pointer(nullptr)});
+
+    EXPECT_EQ(m_device.render_target_array.at(0), m_device.back_buffer_ptr);
+    EXPECT_EQ(m_device.viewport.Width,            TARGET_EXTENT);
+
+    const std::string failure = get_failure([&]()
+    {
+        call(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETRENDERTARGETDATA,
+             {pointer(&m_device), pointer(m_device.back_buffer_ptr), pointer(&image)});
+    });
+
+    EXPECT_NE(failure.find("larger than it asked for"), std::string::npos) << failure;
+}
+
+TEST_F(D3D9RenderTargetEyeRendererTest, APictureThatTheRecipeKeepsAtItsSizeIsStretched)
+{
+    make_renderer(LARGER_EXTENT);
+    create_device();
+
+    FakeObject* const once_ptr = create_shader(ONCE_CODE_VEC);
+
+    set_shader(once_ptr);
+    draw      (8); /* in_first_vertex */
+
+    /* No draw at the larger size was made, so that the eyes are copied from the back buffer. */
+    m_source_extent = TARGET_EXTENT;
+
+    const auto picture_pair = present();
+
     EXPECT_NE(picture_pair.first, 0u);
     EXPECT_EQ(picture_pair.first, picture_pair.second);
 }

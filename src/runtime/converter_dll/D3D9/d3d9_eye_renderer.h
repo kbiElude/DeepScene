@@ -7,9 +7,10 @@
 
 #include "camera_scale_history.h"
 #include "D3D9/d3d9_eye_renderer_base.h"
-#include "D3D9/d3d9_eye_texture_table.h"
 #include "i_live_draw_analyzer.h"
 #include "stereo/D3D9/d3d9_draw_shift_binder.h"
+#include "stereo/D3D9/d3d9_eye_target_table.h"
+#include "stereo/D3D9/d3d9_eye_texture_binder.h"
 #include <memory>
 
 namespace Stereo
@@ -47,6 +48,9 @@ namespace Stereo
             EyeFrameReport take_frame_report() override;
 
         private:
+            /* A texture that the picture was copied into. The eyes have copies of their own, larger ones if the picture is enlarged and the texture with it. */
+            typedef Stereo::D3D9::D3D9EyeTargetTable::Target EyeTexture;
+
             /* What the application has set, in the pixels of its own back buffer. */
             struct ApplicationState
             {
@@ -62,6 +66,9 @@ namespace Stereo
                 RECT                                    scissor_rect = {};
                 Interception::Hooks::D3D9::D3DVIEWPORT9 viewport     = {};
             };
+
+            /* Gives the device the textures that the application has set. */
+            void bind_application_textures();
 
             /* Gives the device the depth buffer that goes with its render target. */
             void bind_depth_buffer();
@@ -90,8 +97,8 @@ namespace Stereo
             /* What the recipe says about a part of the picture. Ends the application if it says nothing. */
             Analysis::Recipe::ResolutionMode find_area_mode(const Core::PixelRect& in_area) const;
 
-            /* How much larger the texture that the surface belongs to is made. Ends the application if the recipe does not say. */
-            Core::ResolutionPolicy find_texture_policy(Interception::Hooks::D3D9::IDirect3DSurface9* in_surface_ptr) const;
+            /* Whether the texture that the surface belongs to is made larger. Ends the application if the recipe does not say. */
+            Analysis::Recipe::ResolutionMode find_texture_mode(Interception::Hooks::D3D9::IDirect3DSurface9* in_surface_ptr) const;
 
             /* The part of the image of an eye in the surface of both eyes. */
             RECT get_eye_rect(const RECT&                  in_rect,
@@ -102,14 +109,17 @@ namespace Stereo
             /* The part of the picture that the viewport of the application is. */
             Core::PixelRect get_viewport_area() const;
 
+            /* Makes the copies for the eyes, with the content that the texture has. The surface is that of the texture. */
+            const EyeTexture* make_eye_texture(Interception::Hooks::D3D9::IDirect3DSurface9* in_surface_ptr);
+
             void on_call_made   (const APIInterceptor::APIFunction&         in_function,
                                  const APIInterceptor::APIFunctionArgument* in_arguments_ptr) override;
             void on_device_ready() override;
 
             /* A rectangle that is copied from or to, in the picture or in what the eyes have in place of a texture (nullptr: neither is enlarged). */
-            RECT place_copy_rect(const RECT&                             in_rect,
-                                 const bool&                             in_is_picture,
-                                 const D3D9EyeTextureTable::EyeSurfaces* in_eye_surfaces_ptr) const;
+            RECT place_copy_rect(const RECT&       in_rect,
+                                 const bool&       in_is_picture,
+                                 const EyeTexture* in_eye_texture_ptr) const;
 
             /* A rectangle in an area of the picture. Its edges are placed, so that rectangles which touch still do. */
             RECT place_edges(const RECT&                             in_rect,
@@ -119,9 +129,6 @@ namespace Stereo
             void read_camera(const Analysis::Recipe::DrawClass& in_draw_class);
 
             void release_device_objects();
-
-            /* Ends the application if it does something that would show that its picture is enlarged, or that does not get larger with it. */
-            void require_unaffected_by_change(const Analysis::APIDumpAnalysis::ResolutionHazard& in_hazard) const;
 
             void set_depth_stencil_surface(const APIInterceptor::APIFunctionArgument* in_arguments_ptr);
             void set_render_target        (const APIInterceptor::APIFunctionArgument* in_arguments_ptr);
@@ -136,13 +143,15 @@ namespace Stereo
                                                                                       const RECT&                                           in_placed_source_rect,
                                                                                       const RECT&                                           in_placed_destination_rect);
 
-            /* Conversions between the rectangle of the API and that of the converter. */
-            static Core::PixelRect get_pixel_rect(const RECT&            in_rect);
-            static RECT            get_rect      (const Core::PixelRect& in_rect);
+            /* The copy that the eye has. */
+            static Stereo::D3D9::TargetCopyId get_copy_id(const EyeTexture&            in_eye_texture,
+                                                          const Analysis::Recipe::Eye& in_eye);
 
             /* The rectangle that an argument holds, or the whole surface if there is none. */
             static RECT get_rect(const APIInterceptor::APIFunctionArgument&    in_argument,
                                  Interception::Hooks::D3D9::IDirect3DSurface9* in_surface_ptr);
+
+            static bool is_enlarged(const EyeTexture& in_eye_texture);
 
             std::unique_ptr<ILiveDrawAnalyzer> m_analyzer_ptr;      /* made with the device                                         */
             ApplicationState                   m_application_state;
@@ -150,9 +159,10 @@ namespace Stereo
             CameraScaleHistory                 m_camera_scale_history;
             Stereo::D3D9::D3D9DrawShiftBinder  m_draw_shift_binder;
             Core::EyeShiftArray                m_eye_shift_array;   /* of the left and of the right eye, for the frame being made   */
-            D3D9EyeTextureTable                m_eye_texture_table;
+            Stereo::D3D9::D3D9EyeTargetTable   m_eye_texture_table; /* the textures that the picture was copied into                */
             bool                               m_is_picture_bound;  /* the render target of the application is its back buffer      */
             PlacedState                        m_placed_state;
+            Stereo::D3D9::D3D9EyeTextureBinder m_texture_binder;
         };
     }
 }

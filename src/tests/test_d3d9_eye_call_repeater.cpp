@@ -29,6 +29,7 @@ namespace
     constexpr uint32_t DEPTH_FORMAT          = D3D9::D3DFMT_D24S8;
     constexpr float    EYE_SEPARATION        = 2.0f;
     constexpr uint32_t FULL_CLEAR            = 0x7; /* D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL */
+    constexpr float    LARGER_SCALE          = 1.5f;
     constexpr uint32_t SPECIAL_EXTENT        = 512; /* of the target that the recipe has an exception for */
     constexpr uint32_t TARGET_EXTENT         = 256;
     constexpr uint32_t VERTEX_SAMPLER        = 257;
@@ -38,14 +39,16 @@ namespace
     {
         bool is_edited         = false; /* reads the constant of the pixel shift */
         bool is_target_filled  = false;
+        bool is_target_fixed   = false; /* does not get larger with the picture */
     };
 
     /* The application, whose calls go through the class. */
     class D3D9EyeCallRepeaterTest : public ::testing::Test
     {
     protected:
-        D3D9EyeCallRepeaterTest()
-            :m_repeater(m_table)
+        explicit D3D9EyeCallRepeaterTest(const float& in_scale = 1.0f)
+            :m_scale   (in_scale),
+             m_repeater(m_table)
         {
             Tests::FakeD3D9::fill_method_tables(&m_device);
 
@@ -61,7 +64,10 @@ namespace
             /* The shaders and what the recipe says about them. */
             m_each_eye_filling_shader.is_target_filled = true;
             m_edited_shader.is_edited                  = true;
+            m_edited_shader.is_target_fixed            = true;
             m_once_filling_shader.is_target_filled     = true;
+            m_once_filling_shader.is_target_fixed      = true;
+            m_once_shader.is_target_fixed              = true;
 
             Analysis::Recipe::ShaderEditSet edit_set;
             Analysis::Recipe::EditedShader  vertex_shader;
@@ -88,6 +94,8 @@ namespace
                 listed_shader.draw_mode        = (is_once) ? Analysis::Recipe::EyeDrawMode::ONCE
                                                            : Analysis::Recipe::EyeDrawMode::EACH_EYE;
                 listed_shader.is_target_filled = shader_ptr->is_target_filled;
+                listed_shader.resolution_mode  = (shader_ptr->is_target_fixed) ? Analysis::Recipe::ResolutionMode::FIXED
+                                                                               : Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE;
 
                 if (shader_ptr->is_edited)
                 {
@@ -120,7 +128,8 @@ namespace
 
             m_table.add_pixel_shader(&m_unlisted_shader, {0xFFFF0300u, 99, 0x0000FFFFu});
 
-            m_repeater.set_edit_set(edit_set);
+            m_repeater.set_edit_set         (edit_set);
+            m_repeater.set_resolution_policy(Stereo::Core::ResolutionPolicy(in_scale) );
 
             EXPECT_TRUE(m_repeater.on_device_reset(get_device_ptr(), &m_error) ) << m_error;
 
@@ -155,7 +164,7 @@ namespace
 
             bind_render_target(0, m_back_buffer_ptr);
 
-            EXPECT_TRUE(m_repeater.bind_left_copies(&m_error) ) << m_error;
+            EXPECT_TRUE(m_repeater.bind_application_objects(&m_error) ) << m_error;
 
             m_device.n_copies         = 0;
             m_device.n_draws          = 0;
@@ -237,6 +246,11 @@ namespace
 
             const auto call_func = [&]()
             {
+                /* One size at a time, with the viewport for it. */
+                const uint32_t extent = m_device.render_target_array.at(0)->description.Width;
+
+                check_sizes(static_cast<float>(extent) / static_cast<float>(m_app.render_target_array.at(0)->description.Width) );
+
                 if ((in_flags & D3D9::D3DCLEAR_TARGET) != 0)
                 {
                     for (auto* target_ptr : m_device.render_target_array)
@@ -258,6 +272,33 @@ namespace
             };
 
             return m_repeater.make_clear(call_func, 0, in_flags, &m_error);
+        }
+
+        /* What the device has is that many times larger than what the application has bound. */
+        void check_sizes(const float& in_scale) const
+        {
+            const auto check_extent_func = [&](const uint32_t& in_extent, const uint32_t& in_app_extent)
+            {
+                EXPECT_EQ(static_cast<float>(in_extent), static_cast<float>(in_app_extent) * in_scale);
+            };
+
+            for (size_t n_target = 0;
+                        n_target < m_app.render_target_array.size();
+                      ++n_target)
+            {
+                if (m_app.render_target_array.at(n_target) != nullptr)
+                {
+                    check_extent_func(m_device.render_target_array.at(n_target)->description.Width, m_app.render_target_array.at(n_target)->description.Width);
+                }
+            }
+
+            if (m_app.depth_ptr != nullptr)
+            {
+                check_extent_func(m_device.depth_ptr->description.Width, m_app.depth_ptr->description.Width);
+            }
+
+            check_extent_func(m_device.viewport.Width, m_app.viewport.Width);
+            check_extent_func(m_device.viewport.X,     m_app.viewport.X);
         }
 
         bool copy(FakeObject* in_source_ptr, FakeObject* in_destination_ptr, const RECT* in_rectangle_ptr)
@@ -310,6 +351,9 @@ namespace
             {
                 std::vector<uint64_t> read_picture_vec;
 
+                check_sizes((m_shader_ptr->is_target_fixed) ? 1.0f
+                                                            : m_scale);
+
                 for (const auto& texture_pair : m_device.texture_map)
                 {
                     read_picture_vec.push_back((texture_pair.second != nullptr) ? texture_pair.second->surface_ptr->picture
@@ -324,7 +368,7 @@ namespace
                 const uint64_t picture     = get_drawn_picture(value,
                                                                m_device.vertex_shift,
                                                                (m_shader_ptr->is_edited) ? m_device.pixel_shift : 0.0f,
-                                                               m_device.viewport,
+                                                               m_app.viewport,
                                                                read_picture_vec);
                 const bool     is_replaced = is_draw_replacing();
 
@@ -429,6 +473,7 @@ namespace
         uint64_t                                           m_n_calls            = 0;
         FakeShader                                         m_once_filling_shader;
         FakeShader                                         m_once_shader;
+        const float                                        m_scale;
         const FakeShader*                                  m_shader_ptr         = nullptr;
         Stereo::Core::EyeShiftArray                        m_shift_array;
         Stereo::D3D9::D3D9EditedShaderTable                m_table;
@@ -436,10 +481,41 @@ namespace
         int                                                m_vertex_shader      = 0;
         Stereo::D3D9::D3D9EyeCallRepeater                  m_repeater;                /* after the table, which it reads */
     };
+
+    /* The picture is enlarged, or not. */
+    class D3D9EyeCallRepeaterScaleTest : public D3D9EyeCallRepeaterTest,
+                                         public ::testing::WithParamInterface<float>
+    {
+    protected:
+        D3D9EyeCallRepeaterScaleTest()
+            :D3D9EyeCallRepeaterTest(GetParam() )
+        {
+            /* Stub */
+        }
+    };
+
+    class D3D9EyeCallRepeaterLargerTest : public D3D9EyeCallRepeaterTest
+    {
+    protected:
+        D3D9EyeCallRepeaterLargerTest()
+            :D3D9EyeCallRepeaterTest(LARGER_SCALE)
+        {
+            bind_render_target(0, m_back_buffer_ptr);
+            bind_depth_buffer (m_depth_ptr);
+        }
+
+        static uint32_t get_extent(const D3D9::IDirect3DSurface9* in_surface_ptr)
+        {
+            return reinterpret_cast<const FakeObject*>(in_surface_ptr)->description.Width;
+        }
+    };
 }
 
-constexpr auto LEFT  = Analysis::Recipe::Eye::LEFT;
-constexpr auto RIGHT = Analysis::Recipe::Eye::RIGHT;
+constexpr auto     FIXED_SIZE    = Analysis::Recipe::ResolutionMode::FIXED;
+constexpr auto     LARGER_SIZE   = Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE;
+constexpr uint32_t LARGER_EXTENT = 384; /* LARGER_SCALE times TARGET_EXTENT */
+constexpr auto     LEFT          = Analysis::Recipe::Eye::LEFT;
+constexpr auto     RIGHT         = Analysis::Recipe::Eye::RIGHT;
 
 TEST_F(D3D9EyeCallRepeaterTest, AStepOfASimulationIsMadeOnceAndHasNoSecondTexture)
 {
@@ -552,6 +628,7 @@ TEST_F(D3D9EyeCallRepeaterTest, ATargetExceptionMakesTheDrawOnceWithoutAShift)
     m_repeater.on_depth_buffer_set (nullptr, &m_error);
 
     m_app.render_target_array.at(0) = texture_ptr->surface_ptr;
+    m_app.viewport                  = m_device.viewport;
 
     bind_pixel_shader(&m_each_eye_shader);
 
@@ -593,7 +670,7 @@ TEST_F(D3D9EyeCallRepeaterTest, TheApplicationGetsWhatItHasBound)
     EXPECT_NE(m_device.render_target_array.at(0),      texture_ptr->surface_ptr);
     EXPECT_NE(m_device.texture_map.at(VERTEX_SAMPLER), read_texture_ptr);
 
-    ASSERT_TRUE(m_repeater.bind_left_copies(&m_error) ) << m_error;
+    ASSERT_TRUE(m_repeater.bind_application_objects(&m_error) ) << m_error;
 
     EXPECT_EQ(m_device.render_target_array.at(0),      texture_ptr->surface_ptr);
     EXPECT_EQ(m_device.texture_map.at(VERTEX_SAMPLER), read_texture_ptr);
@@ -697,7 +774,199 @@ TEST_F(D3D9EyeCallRepeaterTest, AWriteThatIsNotRepeatedIsRefusedWhereEachEyeHasA
     EXPECT_FALSE(m_repeater.check_unrepeated_write(texture_ptr->surface_ptr, &m_error) );
 }
 
-TEST_F(D3D9EyeCallRepeaterTest, RandomCallsGiveEachEyeThePictureItWouldHaveWithTwoOfEverything)
+TEST_F(D3D9EyeCallRepeaterLargerTest, ThePictureIsDrawnLargerAndTheApplicationFindsItsOwn)
+{
+    D3D9::D3DSURFACE_DESC                     description = {};
+    FakeObject* const                         depth_ptr   = m_device.create_texture(TARGET_EXTENT, DEPTH_FORMAT, D3D9::D3DUSAGE_DEPTHSTENCIL);
+    Stereo::Core::PixelRect                   picture;
+    Analysis::APIDumpAnalysis::DrawProjection projection;
+
+    bind_depth_buffer(depth_ptr->surface_ptr);
+
+    ASSERT_TRUE(clear(FULL_CLEAR) ) << m_error;
+
+    set_app_viewport (16);
+    set_depth_tested (true);
+    bind_pixel_shader(&m_each_eye_shader);
+
+    ASSERT_TRUE(draw() ) << m_error;
+
+    EXPECT_EQ(m_device.n_draws,                                                                                2u);
+    EXPECT_EQ(m_repeater.get_picture_mode(as_surface_ptr(m_back_buffer_ptr) ),                                 LARGER_SIZE);
+    EXPECT_EQ(get_extent(m_repeater.get_eye_surface_ptr(as_surface_ptr(m_back_buffer_ptr), LEFT) ),            LARGER_EXTENT);
+    EXPECT_EQ(get_extent(m_repeater.get_eye_surface_ptr(as_surface_ptr(m_back_buffer_ptr), RIGHT) ),           LARGER_EXTENT);
+    EXPECT_NE(get_picture(m_back_buffer_ptr, LEFT),                                                            get_picture(m_back_buffer_ptr, RIGHT) );
+
+    /* What the depth is measured with has the same size. */
+    EXPECT_NE  (m_repeater.find_depth_texture_ptr(&description), nullptr);
+    EXPECT_EQ  (description.Width,                               LARGER_EXTENT);
+    ASSERT_TRUE(m_repeater.take_scene_draw(&projection, &picture) );
+    EXPECT_EQ  (picture.width,                                   LARGER_EXTENT - 24);
+    EXPECT_EQ  (picture.x,                                       24u);
+
+    ASSERT_TRUE(m_repeater.bind_application_objects(&m_error) ) << m_error;
+
+    EXPECT_EQ(m_device.depth_ptr,                 depth_ptr->surface_ptr);
+    EXPECT_EQ(m_device.render_target_array.at(0), m_back_buffer_ptr);
+    EXPECT_EQ(m_device.viewport.Width,            TARGET_EXTENT - 16);
+    EXPECT_EQ(m_device.viewport.X,                16u);
+}
+
+TEST_F(D3D9EyeCallRepeaterLargerTest, AStepOfASimulationKeepsItsSize)
+{
+    FakeObject* const texture_ptr = create_target_texture();
+    const size_t      n_objects   = m_device.object_ptr_vec.size();
+
+    bind_render_target(0, texture_ptr->surface_ptr);
+    bind_pixel_shader (&m_once_shader);
+
+    ASSERT_TRUE(draw() ) << m_error;
+
+    EXPECT_EQ(m_device.n_copies,                                                      0u);
+    EXPECT_EQ(m_device.object_ptr_vec.size(),                                         n_objects);
+    EXPECT_EQ(m_repeater.get_picture_mode(as_surface_ptr(texture_ptr->surface_ptr) ), FIXED_SIZE);
+}
+
+TEST_F(D3D9EyeCallRepeaterLargerTest, ADrawThatAddsToAPictureOfAnotherSizeFindsItForEachEye)
+{
+    FakeObject* const texture_ptr = create_target_texture();
+
+    bind_render_target(0, texture_ptr->surface_ptr);
+    bind_pixel_shader (&m_each_eye_filling_shader);
+
+    ASSERT_TRUE(draw() ) << m_error;
+
+    m_device.copy_vec.clear();
+
+    /* The same target, at the size of the application. */
+    bind_pixel_shader(&m_edited_shader);
+
+    ASSERT_TRUE(draw() ) << m_error;
+    ASSERT_EQ  (m_device.copy_vec.size(), 2u);
+
+    for (const auto& copy : m_device.copy_vec)
+    {
+        EXPECT_EQ(copy.destination_ptr->description.Width, TARGET_EXTENT);
+        EXPECT_EQ(copy.source_ptr->description.Width,      LARGER_EXTENT);
+    }
+
+    EXPECT_EQ(m_repeater.get_picture_mode(as_surface_ptr(texture_ptr->surface_ptr) ), FIXED_SIZE);
+
+    /* The next draw at that size finds everything there. */
+    ASSERT_TRUE(draw() ) << m_error;
+    EXPECT_EQ  (m_device.copy_vec.size(), 2u);
+}
+
+TEST_F(D3D9EyeCallRepeaterLargerTest, ACopyOfALargerPictureIsMadeAtThatSize)
+{
+    FakeObject* const destination_ptr = create_target_texture()->surface_ptr;
+    const RECT        rectangle       = {10, 20, 30, 40};
+    FakeObject* const source_ptr      = create_target_texture()->surface_ptr;
+
+    bind_render_target(0, source_ptr);
+    bind_pixel_shader (&m_each_eye_filling_shader);
+
+    ASSERT_TRUE(draw() ) << m_error;
+    ASSERT_TRUE(copy(source_ptr, destination_ptr, nullptr) ) << m_error;
+
+    EXPECT_EQ(m_repeater.get_picture_mode(as_surface_ptr(destination_ptr) ), LARGER_SIZE);
+    EXPECT_EQ(get_picture(destination_ptr, LEFT),                            get_picture(source_ptr, LEFT) );
+    EXPECT_EQ(get_picture(destination_ptr, RIGHT),                           get_picture(source_ptr, RIGHT) );
+
+    m_device.copy_vec.clear();
+
+    ASSERT_TRUE(copy(source_ptr, destination_ptr, &rectangle) ) << m_error;
+    ASSERT_EQ  (m_device.copy_vec.size(), 2u);
+
+    for (const auto& copy : m_device.copy_vec)
+    {
+        EXPECT_EQ(copy.destination_rect.left,   15);
+        EXPECT_EQ(copy.destination_rect.top,    30);
+        EXPECT_EQ(copy.destination_rect.right,  45);
+        EXPECT_EQ(copy.destination_rect.bottom, 60);
+    }
+}
+
+TEST_F(D3D9EyeCallRepeaterLargerTest, WhatCannotBeDoneAtALargerSizeIsRefused)
+{
+    const auto        call_func   = []() { return true; };
+    FakeObject* const texture_ptr = create_target_texture();
+
+    bind_render_target(0, texture_ptr->surface_ptr);
+
+    EXPECT_TRUE(m_repeater.check_unrepeated_read(texture_ptr, &m_error) );
+
+    bind_pixel_shader(&m_each_eye_filling_shader);
+
+    ASSERT_TRUE (draw() ) << m_error;
+    EXPECT_FALSE(m_repeater.check_unrepeated_read(texture_ptr,              &m_error) );
+    EXPECT_FALSE(m_repeater.check_unrepeated_read(texture_ptr->surface_ptr, &m_error) );
+
+    /* Rectangles belong to the call of the application. */
+    EXPECT_FALSE(m_repeater.make_clear(call_func, 1, D3D9::D3DCLEAR_TARGET, &m_error) );
+    EXPECT_NE   (m_error.find("clears rectangles"), std::string::npos) << m_error;
+
+    /* The depth of a draw at one size cannot be given to a draw at another. */
+    ASSERT_TRUE(clear(FULL_CLEAR) ) << m_error;
+
+    set_depth_tested (true);
+    bind_pixel_shader(&m_each_eye_shader);
+
+    ASSERT_TRUE(draw() ) << m_error;
+
+    bind_pixel_shader(&m_edited_shader);
+
+    EXPECT_FALSE(draw() );
+    EXPECT_NE   (m_error.find("target_size"), std::string::npos) << m_error;
+}
+
+TEST_F(D3D9EyeCallRepeaterLargerTest, ADepthBufferThatIsOnlyTestedMustHaveTheSizeOfTheDraw)
+{
+    ASSERT_TRUE(clear(FULL_CLEAR) ) << m_error;
+
+    set_depth_tested (true);
+    bind_pixel_shader(&m_each_eye_shader);
+
+    ASSERT_TRUE(draw() ) << m_error;
+
+    /* Now the depth of the larger picture is tested by a draw that does not write it. */
+    m_repeater.on_render_state_set(D3D9::D3DRS_ZWRITEENABLE, FALSE);
+
+    EXPECT_TRUE(draw() ) << m_error;
+
+    bind_pixel_shader(&m_edited_shader);
+
+    EXPECT_FALSE(draw() );
+    EXPECT_NE   (m_error.find("target_size"), std::string::npos) << m_error;
+}
+
+TEST_F(D3D9EyeCallRepeaterLargerTest, ADrawThatIsMadeOnceFindsThePictureItChangesInPlace)
+{
+    FakeObject* const texture_ptr = create_target_texture();
+
+    bind_render_target(0, texture_ptr->surface_ptr);
+    bind_pixel_shader (&m_each_eye_filling_shader);
+
+    ASSERT_TRUE(draw() ) << m_error;
+
+    const uint64_t larger_picture = get_picture(texture_ptr->surface_ptr, LEFT);
+
+    m_device.copy_vec.clear();
+
+    bind_texture     (0, texture_ptr);
+    bind_pixel_shader(&m_once_filling_shader);
+
+    ASSERT_TRUE(draw() ) << m_error;
+    ASSERT_FALSE(m_device.copy_vec.empty() );
+
+    /* The larger picture was brought to the size of the draw first. */
+    EXPECT_EQ(m_device.copy_vec.front().source_ptr->picture, larger_picture);
+    EXPECT_EQ(m_device.copy_vec.front().destination_ptr,     texture_ptr->surface_ptr);
+}
+
+INSTANTIATE_TEST_SUITE_P(Scales, D3D9EyeCallRepeaterScaleTest, ::testing::Values(1.0f, LARGER_SCALE) );
+
+TEST_P(D3D9EyeCallRepeaterScaleTest, RandomCallsGiveEachEyeThePictureItWouldHaveWithTwoOfEverything)
 {
     constexpr uint32_t N_CALLS    = 60000;
     constexpr uint32_t N_TEXTURES = 6;
@@ -860,7 +1129,7 @@ TEST_F(D3D9EyeCallRepeaterTest, RandomCallsGiveEachEyeThePictureItWouldHaveWithT
 
             case 9:
             {
-                ASSERT_TRUE(m_repeater.bind_left_copies(&m_error) ) << m_error;
+                ASSERT_TRUE(m_repeater.bind_application_objects(&m_error) ) << m_error;
 
                 EXPECT_EQ(m_device.depth_ptr,           m_app.depth_ptr);
                 EXPECT_EQ(m_device.render_target_array, m_app.render_target_array);
@@ -880,8 +1149,12 @@ TEST_F(D3D9EyeCallRepeaterTest, RandomCallsGiveEachEyeThePictureItWouldHaveWithT
                 const bool is_once = (m_shader_ptr == &m_once_filling_shader ||
                                       m_shader_ptr == &m_once_shader);
 
-                /* The depth of draws that are made once cannot be copied. */
-                set_depth_tested(is_once        == false &&
+                /* The depth of draws that are made once cannot be copied, and none can be converted to another size. */
+                const bool is_depth_possible = (is_once                       == false &&
+                                                (m_shader_ptr->is_target_fixed == false ||
+                                                 m_scale                       == 1.0f) );
+
+                set_depth_tested(is_depth_possible &&
                                  random_func(2) == 0);
 
                 ASSERT_TRUE(draw() ) << m_error;

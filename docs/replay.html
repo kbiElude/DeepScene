@@ -265,7 +265,7 @@
 <p>That leaves one question. A draw for the right eye needs the right picture in the textures it reads, and a place of its own to draw to. Which textures have two pictures is not fixed: programs reuse their textures, and the one that held a simulation at the start of a frame can hold the scene at its end. <code>EyeContentTracker</code> keeps track of it, and <code>D3D9EyeCallRepeater</code> makes the calls, which <code>D3D9EyeCallDispatcher</code> hands to it:</p>
 <table>
 <tr><th>Call</th><th>What happens</th></tr>
-<tr><td>A draw for each eye</td><td>Made twice. The object of the program is the picture of the left eye. The right eye has a copy of it (<code>D3D9RightCopyTable</code>), made the first time that it is needed, and reads the right copies of the textures that have one.</td></tr>
+<tr><td>A draw for each eye</td><td>Made twice. The object of the program is the picture of the left eye. The right eye has a copy of it (<code>D3D9EyeTargetTable</code>), made the first time that it is needed, and reads the right copies of the textures that have one.</td></tr>
 <tr><td>A draw made once</td><td>Made for the object of the program, and both eyes read that. What it reads is the left picture.</td></tr>
 <tr><td>A draw made once that adds to a target with two pictures</td><td>Made for both, since each eye must keep what it has. Only a draw that <a href="recipes.html#format-pixel-shaders">replaces the whole target</a> turns two pictures back into one.</td></tr>
 <tr><td>A draw for each eye that adds to a target with one picture, or that reads the target it draws to, as an effect that changes a picture in place does</td><td>The picture is copied for the right eye first.</td></tr>
@@ -274,6 +274,8 @@
 </table>
 <p>The eye whose targets are bound goes first, so two draws in a row switch between the eyes twice and not four times.</p>
 <p>A depth buffer gets its right copy as soon as it is bound, and every clear goes to both. The reason is that Direct3D 9 has no dependable way to copy depth: if the copy were made later, there would be nothing to fill it with.</p>
+<p id="two-eyes-larger">An enlarged picture adds a second question to the same bookkeeping. A headset shows more pixels than most programs ask for, so the scene is better drawn larger, but the swarm in its texture has one particle for each pixel and must stay as it is. The recipe answers this for each draw as well (<a href="recipes.html#format-pixel-shaders"><code>target_size</code></a>), and a target can then have up to four versions: one for each eye at the size that the program asked for, and one for each eye at the larger size. <code>TargetSizeTracker</code> remembers which size has the latest picture. A draw at the other size that needs what is there gets it stretched first, and viewports, scissor rectangles and copied areas are converted with the target.</p>
+<p>Depth is the exception once more: it cannot be stretched, so all the draws that share a depth buffer between two clears must have the same size. The replay stops at one that does not and names <code>target_size</code>.</p>
 <p>With one execution there is no reason to keep the calls of a frame, either. The replay makes each call as it reads it. That matters most where nobody looks: a loading screen is a single frame, and some fill their textures with millions of locks in it.</p>
 <p>The frame analysis does not run for such a recipe, as in live conversion by shaders. The list says how each draw is made whatever frame it is in, so the shape of a frame does not matter. But an eye cannot be shifted without knowing the camera and how far away the scene is, and both are found as the calls go by:</p>
 <table>
@@ -290,7 +292,8 @@
   <li>a draw uses a pixel shader that is not in the list, or none;</li>
   <li>a draw for each eye uses a depth buffer that draws made once have written to since it was cleared;</li>
   <li>the target of such a draw is the face of a cube map or a texture with several levels;</li>
-  <li>the program writes to a target with two pictures by a call that is not repeated (<code>ColorFill</code>, <code>UpdateSurface</code>, <code>UpdateTexture</code>), or uses state blocks.</li>
+  <li>the program writes to a target with two pictures by a call that is not repeated (<code>ColorFill</code>, <code>UpdateSurface</code>, <code>UpdateTexture</code>), or uses state blocks;</li>
+  <li>the picture is enlarged, and the program reads the pixels of a target whose latest picture is the larger one, or clears single rectangles of it.</li>
 </ul>
 
 <h3 id="two-eyes-other">Pushed draws and vertices in pixels</h3>
@@ -585,6 +588,7 @@
 <tr><td><code>--recipe FILE</code></td><td>Loads the recipe. The check then replays the frames twice with it, the first execution for the left eye and the second for the right. A recipe that cannot be read is exit code 1.</td></tr>
 <tr><td><code>--eye-separation D</code></td><td>The distance between the eyes for the recipe, in the units of the camera of the application (0 by default).</td></tr>
 <tr><td><code>--depth-strength S</code></td><td>Instead of a distance: the eyes follow the scenes <a href="#replay-depth">as in live playback</a>. The screenshots then replay every frame before the one asked for.</td></tr>
+<tr><td><code>--picture-scale S</code></td><td>Draws the picture S times <a href="#two-eyes-larger">larger</a> than the workload asks for, from 1 to 4. Needs a recipe that lists the <a href="recipes.html#format-pixel-shaders">pixel shaders</a>.</td></tr>
 <tr><td><code>--eye left|right|both|anaglyph|anaglyph-gray|blend|difference</code></td><td>The view that a screenshot or a contact sheet shows (<code>both</code> by default). The last four put the two eyes on top of each other, as <a href="#programs-player-views">the views of the player</a> do. Needs <code>--recipe</code>.</td></tr>
 <tr><td><code>--out FILE.png</code></td><td>The PNG of a screenshot or a contact sheet. They need it, and only they take it.</td></tr>
 <tr><td><code>--deps FILE</code></td><td>The dependencies of the workload. Every way goes to the last frame as a seek does, leaving out what nothing after it reads. Take two screenshots, with and without, to check a seek.</td></tr>

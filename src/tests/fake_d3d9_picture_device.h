@@ -153,6 +153,13 @@ namespace Tests
             return 0;
         }
 
+        inline HRESULT __stdcall color_fill(FakeDevice*, FakeObject* in_surface_ptr, const RECT*, D3D9::D3DCOLOR in_color)
+        {
+            in_surface_ptr->picture = in_color;
+
+            return 0;
+        }
+
         inline HRESULT __stdcall create_depth_buffer(FakeDevice* self, UINT in_width, UINT, D3D9::D3DFORMAT in_format, D3D9::D3DMULTISAMPLE_TYPE, DWORD, BOOL, FakeObject** out_surface_ptr_ptr, HANDLE*)
         {
             *out_surface_ptr_ptr = self->create_surface(in_width, in_format, D3D9::D3DUSAGE_DEPTHSTENCIL);
@@ -248,6 +255,16 @@ namespace Tests
         inline HRESULT __stdcall get_description(FakeObject* self, D3D9::D3DSURFACE_DESC* out_description_ptr)
         {
             *out_description_ptr = self->description;
+
+            return 0;
+        }
+
+        inline HRESULT __stdcall get_device_capabilities(FakeDevice*, D3D9::D3DCAPS9* out_capabilities_ptr)
+        {
+            constexpr DWORD MAX_EXTENT = 16384;
+
+            out_capabilities_ptr->MaxTextureHeight = MAX_EXTENT;
+            out_capabilities_ptr->MaxTextureWidth  = MAX_EXTENT;
 
             return 0;
         }
@@ -368,6 +385,7 @@ namespace Tests
             };
 
             set_device_method_func(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_CLEAR,                     reinterpret_cast<void*>(&clear) );
+            set_device_method_func(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_COLORFILL,                 reinterpret_cast<void*>(&color_fill) );
             set_device_method_func(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_CREATEDEPTHSTENCILSURFACE, reinterpret_cast<void*>(&create_depth_buffer) );
             set_device_method_func(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_CREATEPIXELSHADER,         reinterpret_cast<void*>(&create_shader) );
             set_device_method_func(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_CREATERENDERTARGET,        reinterpret_cast<void*>(&create_render_target) );
@@ -376,6 +394,7 @@ namespace Tests
             set_device_method_func(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_DRAWPRIMITIVE,             reinterpret_cast<void*>(&draw_primitive) );
             set_device_method_func(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETBACKBUFFER,             reinterpret_cast<void*>(&get_back_buffer) );
             set_device_method_func(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETDEPTHSTENCILSURFACE,    reinterpret_cast<void*>(&get_depth_buffer) );
+            set_device_method_func(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETDEVICECAPS,             reinterpret_cast<void*>(&get_device_capabilities) );
             set_device_method_func(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETRENDERSTATE,            reinterpret_cast<void*>(&get_render_state) );
             set_device_method_func(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETRENDERTARGET,           reinterpret_cast<void*>(&get_render_target) );
             set_device_method_func(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_SETDEPTHSTENCILSURFACE,    reinterpret_cast<void*>(&set_depth_buffer) );

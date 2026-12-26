@@ -632,6 +632,11 @@ void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::set_is_depth_measured(co
     m_is_depth_measured = in_is_depth_measured;
 }
 
+void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::set_resolution_policy(const Core::ResolutionPolicy& in_policy)
+{
+    m_eye_call_repeater.set_resolution_policy(in_policy);
+}
+
 void Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::set_shader_edit_set(const Analysis::Recipe::ShaderEditSet& in_edit_set)
 {
     m_has_shader_edits = in_edit_set.is_enabled;

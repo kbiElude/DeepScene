@@ -38,6 +38,11 @@ namespace Stereo
                 virtual void set_frame_execution (const FrameExecutionOptions& in_options)  = 0;
                 virtual void set_frame_image_sink(IFrameImageSink*             in_sink_ptr) = 0;
 
+                /* Draws the picture that many times larger than the application asked for: only for a recipe that lists the pixel shaders, which says for each whether its targets
+                 * follow the picture. Must be set before the replay is played.
+                 */
+                virtual void set_picture_scale(const float& in_scale) = 0;
+
                 /* Rewrites the matrices of the calls of the buffered frames (see FrameExecutionOptions) as the recipe says. Every call is
                  * analyzed as it is played, so playing is slower. Must be set before the replay is played.
                  */

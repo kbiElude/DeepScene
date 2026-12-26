@@ -82,6 +82,32 @@ TEST(InspectorCommandLineTest, TheDepthStrengthNeedsARecipeAndTakesThePlaceOfThe
                                                                &error) );
 }
 
+TEST(InspectorCommandLineTest, ThePictureScaleNeedsARecipeAndHasLimits)
+{
+    std::string                        error;
+    Stereo::Replay::Inspector::Options options;
+
+    ASSERT_TRUE(Stereo::Replay::Inspector::CommandLine::parse({"a.workload", "--recipe", "r.json", "--picture-scale", "1.5"},
+                                                              &options,
+                                                              &error) ) << error;
+
+    EXPECT_FLOAT_EQ(options.picture_scale,
+                    1.5f);
+
+    options = {};
+
+    EXPECT_FALSE(Stereo::Replay::Inspector::CommandLine::parse({"a.workload", "--picture-scale", "1.5"},
+                                                               &options,
+                                                               &error) );
+
+    for (const char* scale_ptr : {"0.5", "5", "large"})
+    {
+        EXPECT_FALSE(Stereo::Replay::Inspector::CommandLine::parse({"a.workload", "--recipe", "r.json", "--picture-scale", scale_ptr},
+                                                                   &options,
+                                                                   &error) ) << scale_ptr;
+    }
+}
+
 TEST(InspectorCommandLineTest, TheWaysAreListedAndTheListsAreAdded)
 {
     std::string                                 error;

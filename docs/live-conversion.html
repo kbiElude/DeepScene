@@ -90,7 +90,7 @@
 <tr><th>API</th><th>Folder</th><th>Classes</th></tr>
 <tr><td>Direct3D 8</td><td><code>runtime/converter_dll/D3D8</code></td><td><code>D3D8EyeRenderer</code>, <code>D3D8ResolutionScaler</code>, <code>D3D8WindowedMode</code>, <code>D3D8HostMemoryExporter</code></td></tr>
 <tr><td>Direct3D 7</td><td><code>runtime/converter_dll/D3D7</code></td><td><code>D3D7EyeRenderer</code>, <code>D3D7SurfaceTwins</code>, <code>D3D7WindowedMode</code>, <code>D3D7HostMemoryExporter</code></td></tr>
-<tr><td>Direct3D 9</td><td><code>runtime/converter_dll/D3D9</code></td><td><code>D3D9EyeRenderer</code>, <code>D3D9RenderTargetEyeRenderer</code>, <code>D3D9EyeRendererBase</code>, <code>D3D9SideBySideTarget</code>, <code>D3D9EyeTextureTable</code>, <code>D3D9SceneDepthReader</code>, <code>D3D9ShaderDrawAnalyzer</code>, <code>D3D9DriverFunctions</code>, <code>D3D9ReadbackSurface</code>, <code>D3D9HostMemoryExporter</code>, <code>D3D9WindowHider</code></td></tr>
+<tr><td>Direct3D 9</td><td><code>runtime/converter_dll/D3D9</code></td><td><code>D3D9EyeRenderer</code>, <code>D3D9RenderTargetEyeRenderer</code>, <code>D3D9EyeRendererBase</code>, <code>D3D9SideBySideTarget</code>, <code>D3D9SceneDepthReader</code>, <code>D3D9ShaderDrawAnalyzer</code>, <code>D3D9DriverFunctions</code>, <code>D3D9ReadbackSurface</code>, <code>D3D9HostMemoryExporter</code>, <code>D3D9WindowHider</code></td></tr>
 <tr><td>OpenGL</td><td><code>runtime/converter_dll/OpenGL</code></td><td><code>GLEyeRenderer</code>, <code>GLEyeTargets</code>, <code>GLFrameReader</code>, <code>GLResolutionScaler</code>, <code>GLFrameExporter</code>, <code>GLSharedImageWriter</code>, <code>GLDriverFunctions</code>, <code>GLExtensionFunctions</code>; for the textures <code>GLTextureTwinTable</code>, <code>GLTextureSelectionBinder</code>, <code>GLTextureStateStack</code>, <code>GLListTextureTracker</code>; for recorded blocks <code>GLBlockRecorder</code>, <code>GLRunRecorder</code>, <code>GLRunCallClassifier</code></td></tr>
 </table>
 <p><a href="components.html#converter">Components</a> says what each of them does. What the replay needs as well is not here but in <code>libs/stereo/D3D9</code> and <code>libs/stereo/OpenGL</code>: the edited shaders and how a draw gets its shift, for example, are the same code in both.</p>
@@ -432,7 +432,7 @@
 <tr><td>Draws to the back buffer</td><td>Makes the draw twice, in the viewport of each eye and with the shift of that eye. The next draw starts with the eye that the last one ended with, so the viewport changes once for a draw.</td></tr>
 <tr><td>Draws to another target</td><td>Makes the draw once, without a shift, and with the textures of the left eye. An effect that is computed there from a copy of the picture is therefore that of the left eye in both.</td></tr>
 <tr><td>Clears or fills the picture</td><td>Does it in both halves.</td></tr>
-<tr><td>Copies the picture to a texture</td><td>Copies the picture of each eye. The right eye's goes to a texture of its own (<code>D3D9EyeTextureTable</code>), which the right eye samples from in place of it. If the texture is enlarged with the picture, the left eye has one of its own too.</td></tr>
+<tr><td>Copies the picture to a texture</td><td>Copies the picture of each eye. The right eye's goes to a texture of its own (<code>D3D9EyeTargetTable</code>, which the replay uses, too), which the right eye samples from in place of it. If the texture is enlarged with the picture, the left eye has one of its own too.</td></tr>
 <tr><td>Presents</td><td>Copies the left eye to the back buffer, for the window of the program. Places the eyes for the next frame, and passes the images on to the frame channel (<code>D3D9HostMemoryExporter</code>). After the present it waits for the headset to want the next frame.</td></tr>
 </table>
 
@@ -444,12 +444,12 @@
 <tr><td>Draws, clears, copies from target to target</td><td>Makes the call itself, once or for each eye. A draw that the device refuses is counted; a clear or a copy that it refuses ends the program.</td></tr>
 <tr><td>Sets a render target, a depth buffer, a viewport or a scissor rectangle</td><td>Makes the call itself, and takes note of it only if the device accepts it. Otherwise the converter would draw to a place that the program does not have.</td></tr>
 <tr><td>Sets constants, textures, shaders or render states</td><td>Takes note, and lets the call through. This renderer has to see the constants, since the camera of a draw is in them.</td></tr>
-<tr><td>Asks for the target, the depth buffer or a texture that is bound</td><td>Binds those of the left eye first, which are the program's own.</td></tr>
+<tr><td>Asks for the target, the depth buffer, a texture or the viewport that is set</td><td>Binds the program's own objects first.</td></tr>
 <tr><td>Locks a surface that has a picture for each eye, to write to it</td><td>Ends the program: only the left eye would get what is written.</td></tr>
-<tr><td>Presents</td><td>Copies the two finished pictures side by side into the surface that is passed on. The back buffer has the left one already.</td></tr>
+<tr><td>Presents</td><td>Copies the two finished pictures side by side into the surface that is passed on. The back buffer has the left one already, unless the picture is enlarged; then it gets it here, for the window of the program.</td></tr>
 </table>
 <p>Such a program can also have several cameras in one frame. Each draw is therefore shifted by the scale of its own camera, and how far apart the eyes may be is worked out with the camera that the measured depth was drawn with.</p>
-<p>The picture has the size that the program asks for: this renderer does not enlarge it, and ends a program for which that is asked.</p>
+<p>This renderer can enlarge the picture as well, but the next section holds for it only in part. An area or the size of a texture says nothing here: the same texture has a simulation in it and then the scene. So the size is decided by the pixel shader of each draw (<a href="replay.html#two-eyes-larger">Replay</a>), and the lists of the <code>resolution</code> section stay empty.</p>
 
 <h3 id="d3d9-size">The size of the images</h3>
 <p>The picture is made as large as the image of an eye holds. A program with shaders also draws parts of its picture in a fixed size, a glow that it blurs in a corner, say, and those must not get larger. The calls do not tell the two apart, so the <a href="recipes.html#format-resolution">recipe</a> has a list of the areas of the picture and of the textures, with a mode for each. <code>ResolutionModeFinder</code> looks them up. Without the list the program is shown at the size it asks for, and the log says so.</p>

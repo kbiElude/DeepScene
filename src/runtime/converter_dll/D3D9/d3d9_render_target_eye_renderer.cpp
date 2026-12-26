@@ -33,12 +33,24 @@ void Stereo::ConverterDLL::D3D9RenderTargetEyeRenderer::end_frame()
                                                                             Analysis::Recipe::Eye::LEFT);
     auto* const right_surface_ptr = m_eye_call_repeater.get_eye_surface_ptr(back_buffer_ptr,
                                                                             Analysis::Recipe::Eye::RIGHT);
+    const auto  picture_mode      = m_eye_call_repeater.get_picture_mode(back_buffer_ptr);
+    const bool  is_larger         = (picture_mode == Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE);
+    const bool  is_stretched      = (is_larger                              == false &&
+                                     m_placement.get_policy().is_identity() == false);
     const bool  are_eyes_copied   = m_side_by_side_target.copy_eyes(left_surface_ptr,
                                                                     right_surface_ptr,
+                                                                    m_placement.get_picture(),
+                                                                    is_stretched,
                                                                    &error);
 
     require(are_eyes_copied,
             error);
+
+    /* The window of the application shows its own back buffer, which has not got the picture then. */
+    if (is_larger)
+    {
+        m_side_by_side_target.copy_to_back_buffer(m_placement.get_picture() );
+    }
 
     ++m_n_frame;
 }
@@ -93,6 +105,7 @@ bool Stereo::ConverterDLL::D3D9RenderTargetEyeRenderer::is_followed(const APIInt
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_CREATEVERTEXSHADER:
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_PRESENT:
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_RESET:
+        case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETFVF:
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DSWAPCHAIN9_PRESENT:
         {
             result = true;
@@ -141,8 +154,7 @@ void Stereo::ConverterDLL::D3D9RenderTargetEyeRenderer::on_device_ready()
 {
     std::string error;
 
-    require(m_placement.is_changed() == false,
-            "The converter does not enlarge the picture of an application whose recipe has the list shader_edits.pixel_shaders");
+    m_eye_call_repeater.set_resolution_policy(m_placement.get_policy() );
 
     const bool is_followed = m_eye_call_repeater.on_device_reset(m_device_ptr,
                                                                 &error);
@@ -207,6 +219,14 @@ bool Stereo::ConverterDLL::D3D9RenderTargetEyeRenderer::on_pre(const APIIntercep
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_RESET:
         {
             release_device_objects();
+
+            break;
+        }
+
+        case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETFVF:
+        {
+            check_vertex_format(in_n_arguments,
+                                in_arguments_ptr);
 
             break;
         }

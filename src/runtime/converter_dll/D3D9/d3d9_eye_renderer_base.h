@@ -53,6 +53,10 @@ namespace Stereo
             /* The application is about to make a device. Ends it if that is the second one, or if the recipe is not one for shaders. */
             void check_new_device() const;
 
+            /* The application calls SetFVF(). Ends it if its vertices are in pixels while the picture is enlarged. */
+            void check_vertex_format(const uint32_t&                            in_n_arguments,
+                                     const APIInterceptor::APIFunctionArgument* in_arguments_ptr) const;
+
             /* Counts a draw of the application. */
             void count_draw(const bool& in_is_made_for_each_eye);
 
@@ -89,6 +93,9 @@ namespace Stereo
             /* Ends the application if the condition is not met. */
             void require(const bool&        in_is_ok,
                          const std::string& in_error) const;
+
+            /* Ends the application if it does something that would show that its picture is enlarged, or that does not get larger with it. */
+            void require_unaffected_by_change(const Analysis::APIDumpAnalysis::ResolutionHazard& in_hazard) const;
 
             /* The object that an argument holds. */
             template<typename Object>

@@ -287,7 +287,10 @@ Stereo::D3D9::EyeCallKind Stereo::D3D9::D3D9EyeCallDispatcher::get_kind(const AP
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_CREATESTATEBLOCK:
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETDEPTHSTENCILSURFACE:
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETRENDERTARGET:
+        case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETRENDERTARGETDATA:
+        case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETSCISSORRECT:
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETTEXTURE:
+        case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETVIEWPORT:
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_UPDATESURFACE:
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_UPDATETEXTURE:
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DSTATEBLOCK9_APPLY:
@@ -404,22 +407,43 @@ bool Stereo::D3D9::D3D9EyeCallDispatcher::prepare_call(const APIInterceptor::API
                                             &surface_ptr,
                                              out_error_ptr);
 
-            if (result                &&
-                is_only_read == false)
+            if (result)
             {
-                result = m_repeater_ptr->check_unrepeated_write(surface_ptr,
-                                                                out_error_ptr);
+                result = (is_only_read) ? m_repeater_ptr->check_unrepeated_read (surface_ptr,
+                                                                                 out_error_ptr)
+                                        : m_repeater_ptr->check_unrepeated_write(surface_ptr,
+                                                                                 out_error_ptr);
             }
 
             break;
         }
 
-        /* The application gets what is bound. */
+        /* GetRenderTargetData(self, pRenderTarget, pDestSurface) */
+        case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETRENDERTARGETDATA:
+        {
+            void* read_ptr = nullptr;
+
+            result = in_arguments.get_object(1, /* in_n_argument */
+                                            &read_ptr,
+                                             out_error_ptr);
+
+            if (result)
+            {
+                result = m_repeater_ptr->check_unrepeated_read(read_ptr,
+                                                               out_error_ptr);
+            }
+
+            break;
+        }
+
+        /* The application gets what is bound or set. */
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETDEPTHSTENCILSURFACE:
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETRENDERTARGET:
+        case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETSCISSORRECT:
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETTEXTURE:
+        case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETVIEWPORT:
         {
-            result = m_repeater_ptr->bind_left_copies(out_error_ptr);
+            result = m_repeater_ptr->bind_application_objects(out_error_ptr);
 
             break;
         }

@@ -59,6 +59,7 @@ namespace Stereo
                 bool                     is_redundant_state_count                = false;      /* the frames are replayed once, and what the dead frames of the seek do to the state is reported */
                 uint32_t                 last_frame                     = 999;
                 uint32_t                 n_jobs                         = 1;          /* the number of processes that share an overlay report   */
+                float                    picture_scale                  = 1.0f;       /* the picture is drawn that many times larger than the workload asks for */
                 Analysis::Recipe::Recipe recipe;
                 std::string              recipe_filename;
                 std::string              same_frames_workload_filename;               /* the frames are also replayed from this workload and compared (a slice of the workload, for example) */

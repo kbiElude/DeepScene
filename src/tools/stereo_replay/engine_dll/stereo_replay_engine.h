@@ -54,6 +54,7 @@ namespace Stereo
                 void                 set_eye_separation         (const float&                    in_eye_separation)           override;
                 void                 set_frame_execution        (const FrameExecutionOptions&    in_options)                  override;
                 void                 set_frame_image_sink       (IFrameImageSink*                in_sink_ptr)                 override;
+                void                 set_picture_scale          (const float&                    in_scale)                    override;
                 void                 set_recipe                 (const Analysis::Recipe::Recipe& in_recipe)                   override;
                 void                 set_speed                  (const double&                   in_speed)                    override;
                 void                 set_windows_visible        (const bool&                     in_are_visible)              override;

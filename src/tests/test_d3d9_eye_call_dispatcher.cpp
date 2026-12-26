@@ -118,6 +118,14 @@ TEST_F(D3D9EyeCallDispatcherTest, EachFunctionHasItsKind)
     EXPECT_EQ(get_kind_func(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_CREATETEXTURE),    Kind::CREATION);
     EXPECT_EQ(get_kind_func(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETRENDERTARGET),  Kind::PREPARED);
     EXPECT_EQ(get_kind_func(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DSURFACE9_LOCKRECT),        Kind::PREPARED);
+
+    for (const auto& function : {APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETRENDERTARGETDATA,
+                                 APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETSCISSORRECT,
+                                 APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETVIEWPORT})
+    {
+        EXPECT_EQ(get_kind_func(function), Kind::PREPARED);
+    }
+
     EXPECT_EQ(get_kind_func(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_CLEAR),            Kind::REPEATED);
     EXPECT_EQ(get_kind_func(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_DRAWPRIMITIVE),    Kind::REPEATED);
     EXPECT_EQ(get_kind_func(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_STRETCHRECT),      Kind::REPEATED);

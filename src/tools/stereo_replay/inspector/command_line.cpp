@@ -3,6 +3,7 @@
  * This code is licensed under MIT license (see LICENSE.txt for details)
  */
 #include "command_line.h"
+#include "stereo/core/resolution_policy.h"
 #include "utils/command_line/number_parser.h"
 #include <algorithm>
 #include <set>
@@ -67,6 +68,8 @@ const char* Stereo::Replay::Inspector::CommandLine::get_usage_ptr()
            "                   natural). The screenshots then replay every frame before the one asked for. Needs --recipe.\n"
            "  --dump-dir DIR   Write the images of the first frame in which an execution differs, as PNG files\n"
            "  --eye-separation D  The distance between the eyes for the recipe (0 by default)\n"
+           "  --picture-scale S  Draw the picture S times larger than the workload asks for (1 to 4), as the converter does in live playback. Needs a recipe that lists\n"
+           "                   the pixel shaders, which says for each whether its targets grow with the picture.\n"
            "  --recipe FILE    Replay the frames twice with the recipe instead of the last two ways: the first execution is for\n"
            "                   the left eye, the second for the right one. A recipe that changes nothing gives the frames as they are.\n"
            "  --ways LIST      Only these ways, besides the frames as they are (which are always replayed, to compare with): again (as\n"
@@ -237,6 +240,7 @@ bool Stereo::Replay::Inspector::CommandLine::parse(const std::vector<std::string
                                       argument   == "--dump-frame"     ||
                                       argument   == "--eye"            ||
                                       argument   == "--eye-separation" ||
+                                      argument   == "--picture-scale"  ||
                                       argument   == "--screenshot"     ||
                                       argument   == "--ways");
 
@@ -362,6 +366,26 @@ bool Stereo::Replay::Inspector::CommandLine::parse(const std::vector<std::string
             out_options_ptr->eye_separation = static_cast<float>(separation);
         }
         else
+        if (argument == "--picture-scale")
+        {
+            const float        max_scale  = Core::ResolutionPolicy::get_max_scale();
+            const float        min_scale  = Core::ResolutionPolicy::get_min_scale();
+            double             scale      = 0.0;
+            const std::string& value_text = in_argument_vec.at(++n_argument);
+
+            if (Utils::CommandLine::NumberParser::parse_double(value_text,
+                                                              &scale) == false ||
+                scale                                                 <  min_scale ||
+                scale                                                 >  max_scale)
+            {
+                *out_error_ptr = "--picture-scale needs a number from 1 to 4";
+
+                goto end;
+            }
+
+            out_options_ptr->picture_scale = static_cast<float>(scale);
+        }
+        else
         if (argument == "--overlay-report-shard")
         {
             const std::string& count_text = in_argument_vec.at(n_argument + 2);
@@ -440,6 +464,14 @@ bool Stereo::Replay::Inspector::CommandLine::parse(const std::vector<std::string
          out_options_ptr->eye_separation  != 0.0f) )
     {
         *out_error_ptr = "--depth-strength needs --recipe, and takes the place of --eye-separation";
+
+        goto end;
+    }
+
+    if (out_options_ptr->picture_scale != 1.0f   &&
+        out_options_ptr->recipe_filename.empty() )
+    {
+        *out_error_ptr = "--picture-scale needs --recipe";
 
         goto end;
     }

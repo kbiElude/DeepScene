@@ -67,6 +67,18 @@ int main(int   in_argc,
 
             goto end;
         }
+
+        /* Without the list, nothing would say which targets grow, and the picture would silently keep its size. */
+        if (options.picture_scale != 1.0f                            &&
+            options.recipe.shader_edit_set.pixel_shader_vec.empty() )
+        {
+            fprintf(stdout,
+                    "--picture-scale needs a recipe that lists the pixel shaders\n");
+
+            exit_code = Stereo::Replay::Inspector::ExitCode::BAD_ARGUMENTS;
+
+            goto end;
+        }
     }
 
     if (options.is_making_index)

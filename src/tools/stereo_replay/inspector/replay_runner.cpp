@@ -187,6 +187,7 @@ bool Stereo::Replay::Inspector::run_variant(const Stereo::Replay::Inspector::Opt
 
         if (in_replay_way.uses_recipe)
         {
+            engine_ptr->set_picture_scale                                (in_options.picture_scale);
             engine_ptr->set_recipe                                       (in_options.recipe);
             engine_ptr->get_playback_controller_ptr()->set_depth_strength(in_options.depth_strength);
             engine_ptr->get_playback_controller_ptr()->set_eye_separation(in_options.eye_separation);

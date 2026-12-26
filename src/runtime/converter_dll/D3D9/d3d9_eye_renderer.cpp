@@ -4,13 +4,12 @@
  */
 #include "D3D9/d3d9_eye_renderer.h"
 
-#include "analysis/api_dump_analysis/frontends/D3D9/d3d9_resolution_hazards.h"
 #include "common/callbacks.h"
 #include "common/vtable.h"
 #include "D3D9/d3d9_shader_draw_analyzer.h"
 #include "interception/core/D3D9Utils/methods.h"
-#include "resolution_hazard_gate.h"
 #include "stereo/core/eye_shift_planner.h"
+#include "stereo/D3D9/d3d9_rect_converter.h"
 #include <algorithm>
 #include <string.h>
 
@@ -40,6 +39,17 @@ Stereo::ConverterDLL::D3D9EyeRenderer::D3D9EyeRenderer(const Analysis::Recipe::R
         m_analyzer_ptr.reset(new D3D9ShaderDrawAnalyzer(m_shader_table,
                                                         read_constants_func) );
     }
+}
+
+void Stereo::ConverterDLL::D3D9EyeRenderer::bind_application_textures()
+{
+    std::string error;
+    const bool  is_bound = m_texture_binder.bind_application_textures(m_functions.set_texture_func_ptr,
+                                                                      m_device_ptr,
+                                                                     &error);
+
+    require(is_bound,
+            error);
 }
 
 void Stereo::ConverterDLL::D3D9EyeRenderer::bind_depth_buffer()
@@ -82,9 +92,21 @@ void Stereo::ConverterDLL::D3D9EyeRenderer::bind_eye(const Analysis::Recipe::Eye
         m_bound_eye = in_eye;
     }
 
-    m_eye_texture_table.bind_eye(m_functions,
-                                 m_device_ptr,
-                                 in_eye);
+    std::string error;
+
+    const auto find_copy_func = [&](const EyeTexture& in_eye_texture)
+    {
+        return get_copy_id(in_eye_texture,
+                           in_eye);
+    };
+
+    const bool is_bound = m_texture_binder.bind(m_functions.set_texture_func_ptr,
+                                                m_device_ptr,
+                                                find_copy_func,
+                                               &error);
+
+    require(is_bound,
+            error);
 }
 
 void Stereo::ConverterDLL::D3D9EyeRenderer::bind_picture()
@@ -151,10 +173,10 @@ Interception::Hooks::D3D9::D3DTEXTUREFILTERTYPE Stereo::ConverterDLL::D3D9EyeRen
                                                                                                                const RECT&                                           in_placed_source_rect,
                                                                                                                const RECT&                                           in_placed_destination_rect)
 {
-    const Core::PixelRect destination        = get_pixel_rect(in_destination_rect);
-    const Core::PixelRect placed_destination = get_pixel_rect(in_placed_destination_rect);
-    const Core::PixelRect placed_source      = get_pixel_rect(in_placed_source_rect);
-    const Core::PixelRect source             = get_pixel_rect(in_source_rect);
+    const Core::PixelRect destination        = Stereo::D3D9::D3D9RectConverter::get_pixel_rect(in_destination_rect);
+    const Core::PixelRect placed_destination = Stereo::D3D9::D3D9RectConverter::get_pixel_rect(in_placed_destination_rect);
+    const Core::PixelRect placed_source      = Stereo::D3D9::D3D9RectConverter::get_pixel_rect(in_placed_source_rect);
+    const Core::PixelRect source             = Stereo::D3D9::D3D9RectConverter::get_pixel_rect(in_source_rect);
     const bool            is_stretched       = (destination.height        != source.height ||
                                                 destination.width         != source.width);
     const bool            is_placed_smoothly = (placed_destination.height == placed_source.height &&
@@ -253,9 +275,9 @@ void Stereo::ConverterDLL::D3D9EyeRenderer::color_fill(const APIInterceptor::API
     }
     else
     {
-        const auto* const eye_surfaces_ptr = m_eye_texture_table.find_surfaces_ptr(surface_ptr);
+        const EyeTexture* const eye_texture_ptr = m_eye_texture_table.find_target_ptr(surface_ptr);
 
-        if (eye_surfaces_ptr == nullptr)
+        if (eye_texture_ptr == nullptr)
         {
             m_functions.color_fill_func_ptr(m_device_ptr,
                                             surface_ptr,
@@ -264,17 +286,20 @@ void Stereo::ConverterDLL::D3D9EyeRenderer::color_fill(const APIInterceptor::API
         }
         else
         {
-            const auto& policy      = eye_surfaces_ptr->policy;
-            const RECT  scaled_rect = {static_cast<LONG>(policy.scale_extent(rect.left) ),
-                                       static_cast<LONG>(policy.scale_extent(rect.top) ),
-                                       static_cast<LONG>(policy.scale_extent(rect.right) ),
-                                       static_cast<LONG>(policy.scale_extent(rect.bottom) )};
+            const auto& policy      = m_eye_texture_table.get_resolution_policy();
+            const bool  is_larger   = is_enlarged(*eye_texture_ptr);
+            const RECT  filled_rect = (is_larger) ? Stereo::D3D9::D3D9RectConverter::scale_edges(rect,
+                                                                                                 policy)
+                                                  : rect;
 
-            for (auto* const eye_surface_ptr : eye_surfaces_ptr->surface_ptr_array)
+            for (const auto& eye : {Analysis::Recipe::Eye::LEFT, Analysis::Recipe::Eye::RIGHT})
             {
+                const auto copy_id = get_copy_id(*eye_texture_ptr,
+                                                 eye);
+
                 m_functions.color_fill_func_ptr(m_device_ptr,
-                                                eye_surface_ptr,
-                                               &scaled_rect,
+                                                eye_texture_ptr->get_objects(copy_id).surface_ptr,
+                                               &filled_rect,
                                                 color);
             }
         }
@@ -398,15 +423,14 @@ Analysis::Recipe::ResolutionMode Stereo::ConverterDLL::D3D9EyeRenderer::find_are
     return result;
 }
 
-Stereo::Core::ResolutionPolicy Stereo::ConverterDLL::D3D9EyeRenderer::find_texture_policy(Interception::Hooks::D3D9::IDirect3DSurface9* in_surface_ptr) const
+Analysis::Recipe::ResolutionMode Stereo::ConverterDLL::D3D9EyeRenderer::find_texture_mode(Interception::Hooks::D3D9::IDirect3DSurface9* in_surface_ptr) const
 {
-    Core::ResolutionPolicy result = Core::ResolutionPolicy(Core::ResolutionPolicy::get_min_scale() );
+    Analysis::Recipe::ResolutionMode result = Analysis::Recipe::ResolutionMode::FIXED;
 
     if (m_placement.is_changed() )
     {
         Interception::Hooks::D3D9::D3DSURFACE_DESC description = {};
         std::string                                error;
-        Analysis::Recipe::ResolutionMode           mode        = Analysis::Recipe::ResolutionMode::FIXED;
 
         APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DSURFACE9_GETDESC>(in_surface_ptr,
                                                                                                  Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DSURFACE9_GETDESC)(in_surface_ptr,
@@ -416,17 +440,30 @@ Stereo::Core::ResolutionPolicy Stereo::ConverterDLL::D3D9EyeRenderer::find_textu
         const bool     is_found = m_mode_finder.find_texture_mode(format,
                                                                   description.Width,
                                                                   description.Height,
-                                                                 &mode,
+                                                                 &result,
                                                                  &error);
 
         require(is_found,
                 error);
 
-        if (mode == Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE)
+        /* The picture can have bars around it and be of the size that the application asks for. */
+        if (m_placement.get_policy().is_identity() )
         {
-            result = m_placement.get_policy();
+            result = Analysis::Recipe::ResolutionMode::FIXED;
         }
     }
+
+    return result;
+}
+
+Stereo::D3D9::TargetCopyId Stereo::ConverterDLL::D3D9EyeRenderer::get_copy_id(const EyeTexture&            in_eye_texture,
+                                                                              const Analysis::Recipe::Eye& in_eye)
+{
+    Stereo::D3D9::TargetCopyId result;
+
+    result.eye             = in_eye;
+    result.resolution_mode = (is_enlarged(in_eye_texture) ) ? Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE
+                                                            : Analysis::Recipe::ResolutionMode::FIXED;
 
     return result;
 }
@@ -445,26 +482,6 @@ RECT Stereo::ConverterDLL::D3D9EyeRenderer::get_eye_rect(const RECT&            
     }
 
     return result;
-}
-
-Stereo::Core::PixelRect Stereo::ConverterDLL::D3D9EyeRenderer::get_pixel_rect(const RECT& in_rect)
-{
-    Core::PixelRect result;
-
-    result.height = static_cast<uint32_t>(in_rect.bottom - in_rect.top);
-    result.width  = static_cast<uint32_t>(in_rect.right  - in_rect.left);
-    result.x      = static_cast<uint32_t>(in_rect.left);
-    result.y      = static_cast<uint32_t>(in_rect.top);
-
-    return result;
-}
-
-RECT Stereo::ConverterDLL::D3D9EyeRenderer::get_rect(const Core::PixelRect& in_rect)
-{
-    return {static_cast<LONG>(in_rect.x),
-            static_cast<LONG>(in_rect.y),
-            static_cast<LONG>(in_rect.x + in_rect.width),
-            static_cast<LONG>(in_rect.y + in_rect.height)};
 }
 
 RECT Stereo::ConverterDLL::D3D9EyeRenderer::get_rect(const APIInterceptor::APIFunctionArgument&    in_argument,
@@ -512,7 +529,7 @@ Stereo::ConverterDLL::EyeRendererStatistics Stereo::ConverterDLL::D3D9EyeRendere
 {
     EyeRendererStatistics result = m_statistics;
 
-    result.n_eye_textures = m_eye_texture_table.get_n_textures();
+    result.n_eye_textures = m_eye_texture_table.get_n_right_copies();
 
     return result;
 }
@@ -527,6 +544,15 @@ Stereo::Core::PixelRect Stereo::ConverterDLL::D3D9EyeRenderer::get_viewport_area
     result.y      = m_application_state.viewport.Y;
 
     return result;
+}
+
+bool Stereo::ConverterDLL::D3D9EyeRenderer::is_enlarged(const EyeTexture& in_eye_texture)
+{
+    Stereo::D3D9::TargetCopyId larger_id;
+
+    larger_id.resolution_mode = Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE;
+
+    return in_eye_texture.has_copy(larger_id);
 }
 
 bool Stereo::ConverterDLL::D3D9EyeRenderer::is_followed(const APIInterceptor::APIFunction& in_function) const
@@ -598,6 +624,54 @@ bool Stereo::ConverterDLL::D3D9EyeRenderer::is_followed_after_the_call(const API
             in_function == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETVIEWPORT);
 }
 
+const Stereo::ConverterDLL::D3D9EyeRenderer::EyeTexture* Stereo::ConverterDLL::D3D9EyeRenderer::make_eye_texture(Interception::Hooks::D3D9::IDirect3DSurface9* in_surface_ptr)
+{
+    const Analysis::Recipe::ResolutionMode mode       = find_texture_mode(in_surface_ptr);
+    std::string                            error;
+    EyeTexture* const                      result_ptr = m_eye_texture_table.get_target_ptr(in_surface_ptr);
+
+    require(result_ptr->get_objects(Stereo::D3D9::TargetCopyId() ).texture_ptr != nullptr,
+            "The application copies its picture to a surface that is not that of a texture");
+    require(result_ptr->is_copyable,
+            "The application copies its picture to a texture that has more than one level");
+
+    /* The renderer does not follow what the application creates. */
+    Stereo::D3D9::D3D9EyeTargetTable::keep_application_object(result_ptr);
+
+    for (const auto& eye : {Analysis::Recipe::Eye::LEFT, Analysis::Recipe::Eye::RIGHT})
+    {
+        Stereo::D3D9::TargetCopyId copy_id;
+
+        copy_id.eye             = eye;
+        copy_id.resolution_mode = mode;
+
+        if (copy_id.is_of_application() == false)
+        {
+            const bool is_created = m_eye_texture_table.create_copy(m_device_ptr,
+                                                                    copy_id,
+                                                                    result_ptr,
+                                                                   &error);
+
+            require(is_created,
+                    error);
+
+            /* The application may replace only a part of what the texture has. */
+            const bool is_copied = Stereo::D3D9::D3D9EyeTargetTable::copy_picture(m_device_ptr,
+                                                                                  *result_ptr,
+                                                                                  Stereo::D3D9::TargetCopyId(),
+                                                                                  copy_id,
+                                                                                 &error);
+
+            require(is_copied,
+                    error);
+        }
+    }
+
+    m_texture_binder.on_target_found(result_ptr);
+
+    return result_ptr;
+}
+
 void Stereo::ConverterDLL::D3D9EyeRenderer::on_call_made(const APIInterceptor::APIFunction&         in_function,
                                                          const APIInterceptor::APIFunctionArgument* in_arguments_ptr)
 {
@@ -635,6 +709,8 @@ void Stereo::ConverterDLL::D3D9EyeRenderer::on_device_ready()
     }
 
     m_draw_shift_binder.on_state_replaced();
+
+    m_eye_texture_table.set_resolution_policy(m_placement.get_policy() );
 
     bind_picture     ();
     bind_depth_buffer();
@@ -724,9 +800,9 @@ bool Stereo::ConverterDLL::D3D9EyeRenderer::on_pre(const APIInterceptor::APIFunc
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DSURFACE9_LOCKRECT:
         {
             /* The application can read its back buffer, but what it writes there would be lost: only the first of the calls is known to read. */
-            const bool        is_read     = (in_function == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETRENDERTARGETDATA);
-            const void* const surface_ptr = in_arguments_ptr[(is_read) ? 1 : 0].get_ptr();
-            const auto* const eye_surfaces_ptr = m_eye_texture_table.find_surfaces_ptr(surface_ptr);
+            const bool              is_read         = (in_function == APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETRENDERTARGETDATA);
+            const void* const       surface_ptr     = in_arguments_ptr[(is_read) ? 1 : 0].get_ptr();
+            const EyeTexture* const eye_texture_ptr = m_eye_texture_table.find_target_ptr(surface_ptr);
 
             if (m_side_by_side_target.is_back_buffer(surface_ptr) )
             {
@@ -736,10 +812,12 @@ bool Stereo::ConverterDLL::D3D9EyeRenderer::on_pre(const APIInterceptor::APIFunc
                 m_side_by_side_target.copy_to_back_buffer(m_placement.get_picture() );
             }
 
-            if (eye_surfaces_ptr != nullptr)
+            if (eye_texture_ptr != nullptr)
             {
+                const bool is_larger = is_enlarged(*eye_texture_ptr);
+
                 /* The texture of the application is not kept up to date if the eyes have larger ones. */
-                if (eye_surfaces_ptr->policy.is_identity() == false)
+                if (is_larger)
                 {
                     require_unaffected_by_change(Analysis::APIDumpAnalysis::ResolutionHazard::PIXEL_READBACKS);
                 }
@@ -805,8 +883,7 @@ bool Stereo::ConverterDLL::D3D9EyeRenderer::on_pre(const APIInterceptor::APIFunc
 
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_GETTEXTURE:
         {
-            m_eye_texture_table.bind_application_textures(m_functions,
-                                                          m_device_ptr);
+            bind_application_textures();
 
             break;
         }
@@ -828,16 +905,8 @@ bool Stereo::ConverterDLL::D3D9EyeRenderer::on_pre(const APIInterceptor::APIFunc
 
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETFVF:
         {
-            Analysis::APIDumpAnalysis::ResolutionHazard hazard    = Analysis::APIDumpAnalysis::ResolutionHazard::SCREEN_SPACE_VERTICES;
-            const bool                                  is_hazard = Analysis::APIDumpAnalysis::Frontends::D3D9ResolutionHazards::classify(in_function,
-                                                                                                                                          in_n_arguments,
-                                                                                                                                          in_arguments_ptr,
-                                                                                                                                         &hazard);
-
-            if (is_hazard)
-            {
-                require_unaffected_by_change(hazard);
-            }
+            check_vertex_format(in_n_arguments,
+                                in_arguments_ptr);
 
             break;
         }
@@ -845,11 +914,13 @@ bool Stereo::ConverterDLL::D3D9EyeRenderer::on_pre(const APIInterceptor::APIFunc
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETTEXTURE:
         {
             /* SetTexture(self, Stage, pTexture) */
-            const bool is_supported = m_eye_texture_table.on_texture_set(in_arguments_ptr[1].get_u32(),
-                                                                         const_cast<void*>(in_arguments_ptr[2].get_ptr() ) );
+            const uint32_t    sampler         = in_arguments_ptr[1].get_u32();
+            void* const       texture_ptr     = const_cast<void*>(in_arguments_ptr[2].get_ptr() );
+            EyeTexture* const eye_texture_ptr = m_eye_texture_table.find_texture_target_ptr(texture_ptr);
 
-            require(is_supported,
-                    "The application gives a copy of its picture to a vertex shader");
+            m_texture_binder.on_texture_set(sampler,
+                                            texture_ptr,
+                                            eye_texture_ptr);
 
             break;
         }
@@ -864,12 +935,12 @@ bool Stereo::ConverterDLL::D3D9EyeRenderer::on_pre(const APIInterceptor::APIFunc
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_UPDATESURFACE:
         {
             /* UpdateSurface(self, pSourceSurface, pSourceRect, pDestinationSurface, pDestPoint) */
-            const void* const destination_ptr  = in_arguments_ptr[3].get_ptr();
-            const auto* const eye_surfaces_ptr = m_eye_texture_table.find_surfaces_ptr(destination_ptr);
-            const bool        is_back_buffer   = m_side_by_side_target.is_back_buffer(destination_ptr);
+            const void* const       destination_ptr = in_arguments_ptr[3].get_ptr();
+            const EyeTexture* const eye_texture_ptr = m_eye_texture_table.find_target_ptr (destination_ptr);
+            const bool              is_back_buffer  = m_side_by_side_target.is_back_buffer(destination_ptr);
 
-            require(eye_surfaces_ptr == nullptr &&
-                    is_back_buffer   == false,
+            require(eye_texture_ptr == nullptr &&
+                    is_back_buffer  == false,
                     "The application writes from memory to its picture, or to a copy of it");
 
             break;
@@ -878,9 +949,9 @@ bool Stereo::ConverterDLL::D3D9EyeRenderer::on_pre(const APIInterceptor::APIFunc
         case APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_UPDATETEXTURE:
         {
             /* UpdateTexture(self, pSourceTexture, pDestinationTexture) */
-            const bool has_eye_textures = m_eye_texture_table.has_eye_textures(in_arguments_ptr[2].get_ptr() );
+            const EyeTexture* const eye_texture_ptr = m_eye_texture_table.find_texture_target_ptr(in_arguments_ptr[2].get_ptr() );
 
-            require(has_eye_textures == false,
+            require(eye_texture_ptr == nullptr,
                     "The application writes from memory to a copy of its picture");
 
             break;
@@ -912,28 +983,34 @@ bool Stereo::ConverterDLL::D3D9EyeRenderer::on_pre(const APIInterceptor::APIFunc
     return (is_call_made == false);
 }
 
-RECT Stereo::ConverterDLL::D3D9EyeRenderer::place_copy_rect(const RECT&                             in_rect,
-                                                            const bool&                             in_is_picture,
-                                                            const D3D9EyeTextureTable::EyeSurfaces* in_eye_surfaces_ptr) const
+RECT Stereo::ConverterDLL::D3D9EyeRenderer::place_copy_rect(const RECT&       in_rect,
+                                                            const bool&       in_is_picture,
+                                                            const EyeTexture* in_eye_texture_ptr) const
 {
-    const Core::PixelRect rect   = get_pixel_rect(in_rect);
-    RECT                  result = in_rect;
+    RECT result = in_rect;
 
     if (in_is_picture            &&
         m_placement.is_changed() )
     {
-        const auto            mode        = find_area_mode        (rect);
+        const Core::PixelRect rect        = Stereo::D3D9::D3D9RectConverter::get_pixel_rect(in_rect);
+        const auto            mode        = find_area_mode                                 (rect);
         const Core::PixelRect placed_rect = m_placement.place_area(rect,
                                                                    mode);
 
-        result = get_rect(placed_rect);
+        result = Stereo::D3D9::D3D9RectConverter::get_rect(placed_rect);
     }
 
-    if (in_eye_surfaces_ptr != nullptr)
+    if (in_eye_texture_ptr != nullptr)
     {
-        const Core::PixelRect scaled_rect = in_eye_surfaces_ptr->policy.scale_rect(rect);
+        const bool is_larger = is_enlarged(*in_eye_texture_ptr);
 
-        result = get_rect(scaled_rect);
+        if (is_larger)
+        {
+            const auto& policy = m_eye_texture_table.get_resolution_policy();
+
+            result = Stereo::D3D9::D3D9RectConverter::scale_rect(in_rect,
+                                                                 policy);
+        }
     }
 
     return result;
@@ -953,11 +1030,11 @@ RECT Stereo::ConverterDLL::D3D9EyeRenderer::place_edges(const RECT&             
     }
     else
     {
-        const Core::PixelRect rect        = get_pixel_rect        (in_rect);
+        const Core::PixelRect rect        = Stereo::D3D9::D3D9RectConverter::get_pixel_rect(in_rect);
         const Core::PixelRect placed_rect = m_placement.place_area(rect,
                                                                    in_mode);
 
-        result = get_rect(placed_rect);
+        result = Stereo::D3D9::D3D9RectConverter::get_rect(placed_rect);
     }
 
     return result;
@@ -994,8 +1071,7 @@ void Stereo::ConverterDLL::D3D9EyeRenderer::release_device_objects()
     Interception::Hooks::D3D9::IDirect3DSurface9* back_buffer_ptr = nullptr;
 
     /* The device must not have them any more, or the reset fails. */
-    m_eye_texture_table.bind_application_textures(m_functions,
-                                                  m_device_ptr);
+    bind_application_textures();
 
     m_functions.get_back_buffer_func_ptr          (m_device_ptr,
                                                    0, /* iSwapChain  */
@@ -1019,16 +1095,7 @@ void Stereo::ConverterDLL::D3D9EyeRenderer::release_device_objects()
     m_eye_texture_table.release  ();
     m_scene_depth_reader.release ();
     m_side_by_side_target.release();
-}
-
-void Stereo::ConverterDLL::D3D9EyeRenderer::require_unaffected_by_change(const Analysis::APIDumpAnalysis::ResolutionHazard& in_hazard) const
-{
-    const bool is_changed = m_placement.is_changed();
-
-    if (is_changed)
-    {
-        m_fail_func(ResolutionHazardGate::describe_refusal(in_hazard) );
-    }
+    m_texture_binder.reset       ();
 }
 
 void Stereo::ConverterDLL::D3D9EyeRenderer::set_depth_stencil_surface(const APIInterceptor::APIFunctionArgument* in_arguments_ptr)
@@ -1066,11 +1133,11 @@ void Stereo::ConverterDLL::D3D9EyeRenderer::set_render_target(const APIIntercept
         }
         else
         {
-            const auto* const eye_surfaces_ptr = m_eye_texture_table.find_surfaces_ptr(surface_ptr);
-            const bool        is_fixed         = find_texture_policy(surface_ptr).is_identity();
+            const EyeTexture* const eye_texture_ptr = m_eye_texture_table.find_target_ptr(surface_ptr);
+            const auto              mode            = find_texture_mode                  (surface_ptr);
 
-            require(eye_surfaces_ptr == nullptr &&
-                    is_fixed,
+            require(eye_texture_ptr == nullptr                                 &&
+                    mode            == Analysis::Recipe::ResolutionMode::FIXED,
                     "The application draws into a copy of its picture, or into a texture that is enlarged with the picture");
 
             bind_eye(Analysis::Recipe::Eye::LEFT);
@@ -1102,24 +1169,23 @@ void Stereo::ConverterDLL::D3D9EyeRenderer::set_render_target(const APIIntercept
 bool Stereo::ConverterDLL::D3D9EyeRenderer::stretch_rect(const APIInterceptor::APIFunctionArgument* in_arguments_ptr)
 {
     /* StretchRect(self, pSourceSurface, pSourceRect, pDestSurface, pDestRect, Filter) */
-    auto* const destination_ptr          = get_object_ptr<Interception::Hooks::D3D9::IDirect3DSurface9>(in_arguments_ptr[3]);
-    const RECT  destination_rect         = get_rect(in_arguments_ptr[4],
-                                                    destination_ptr);
-    const auto* destination_surfaces_ptr = m_eye_texture_table.find_surfaces_ptr(destination_ptr);
-    std::string error;
-    const auto  filter                   = static_cast<Interception::Hooks::D3D9::D3DTEXTUREFILTERTYPE>(in_arguments_ptr[5].get_u32() );
-    const bool  is_destination_picture   = m_side_by_side_target.is_back_buffer(destination_ptr);
-    auto* const source_ptr               = get_object_ptr<Interception::Hooks::D3D9::IDirect3DSurface9>(in_arguments_ptr[1]);
-    const RECT  source_rect              = get_rect(in_arguments_ptr[2],
-                                                    source_ptr);
-    const auto* source_surfaces_ptr      = m_eye_texture_table.find_surfaces_ptr(source_ptr);
-    const bool  is_source_picture        = m_side_by_side_target.is_back_buffer(source_ptr);
+    auto* const             destination_ptr         = get_object_ptr<Interception::Hooks::D3D9::IDirect3DSurface9>(in_arguments_ptr[3]);
+    const RECT              destination_rect        = get_rect(in_arguments_ptr[4],
+                                                               destination_ptr);
+    const EyeTexture*       destination_texture_ptr = m_eye_texture_table.find_target_ptr(destination_ptr);
+    const auto              filter                  = static_cast<Interception::Hooks::D3D9::D3DTEXTUREFILTERTYPE>(in_arguments_ptr[5].get_u32() );
+    const bool              is_destination_picture  = m_side_by_side_target.is_back_buffer(destination_ptr);
+    auto* const             source_ptr              = get_object_ptr<Interception::Hooks::D3D9::IDirect3DSurface9>(in_arguments_ptr[1]);
+    const RECT              source_rect             = get_rect(in_arguments_ptr[2],
+                                                               source_ptr);
+    const EyeTexture* const source_texture_ptr      = m_eye_texture_table.find_target_ptr(source_ptr);
+    const bool              is_source_picture       = m_side_by_side_target.is_back_buffer(source_ptr);
 
     /* Whether the eyes have different content in what is read or in what is written. */
-    const bool is_result = (destination_surfaces_ptr != nullptr ||
-                            is_destination_picture              ||
-                            is_source_picture                   ||
-                            source_surfaces_ptr      != nullptr);
+    const bool is_result = (destination_texture_ptr != nullptr ||
+                            is_destination_picture             ||
+                            is_source_picture                  ||
+                            source_texture_ptr      != nullptr);
 
     if (is_result)
     {
@@ -1127,27 +1193,18 @@ bool Stereo::ConverterDLL::D3D9EyeRenderer::stretch_rect(const APIInterceptor::A
                 is_source_picture      == false,
                 "The application copies a part of its picture to another part of it");
 
-        if (is_destination_picture   == false   &&
-            destination_surfaces_ptr == nullptr)
+        if (is_destination_picture  == false   &&
+            destination_texture_ptr == nullptr)
         {
-            const Core::ResolutionPolicy policy = find_texture_policy(destination_ptr);
-
-            destination_surfaces_ptr = m_eye_texture_table.create_surfaces_ptr(m_functions,
-                                                                               m_device_ptr,
-                                                                               destination_ptr,
-                                                                               policy,
-                                                                              &error);
-
-            require(destination_surfaces_ptr != nullptr,
-                    error);
+            destination_texture_ptr = make_eye_texture(destination_ptr);
         }
 
         const RECT placed_destination_rect = place_copy_rect(destination_rect,
                                                              is_destination_picture,
-                                                             destination_surfaces_ptr);
+                                                             destination_texture_ptr);
         const RECT placed_source_rect      = place_copy_rect(source_rect,
                                                              is_source_picture,
-                                                             source_surfaces_ptr);
+                                                             source_texture_ptr);
         const auto placed_filter           = choose_copy_filter(filter,
                                                                 source_rect,
                                                                 destination_rect,
@@ -1156,16 +1213,17 @@ bool Stereo::ConverterDLL::D3D9EyeRenderer::stretch_rect(const APIInterceptor::A
 
         for (const auto& eye : {Analysis::Recipe::Eye::LEFT, Analysis::Recipe::Eye::RIGHT})
         {
-            auto*        eye_destination_ptr  = destination_ptr;
-            RECT         eye_destination_rect = placed_destination_rect;
-            auto*        eye_source_ptr       = source_ptr;
-            RECT         eye_source_rect      = placed_source_rect;
-            const size_t n_eye                = (eye == Analysis::Recipe::Eye::LEFT) ? 0
-                                                                                     : 1;
+            auto* eye_destination_ptr  = destination_ptr;
+            RECT  eye_destination_rect = placed_destination_rect;
+            auto* eye_source_ptr       = source_ptr;
+            RECT  eye_source_rect      = placed_source_rect;
 
-            if (destination_surfaces_ptr != nullptr)
+            if (destination_texture_ptr != nullptr)
             {
-                eye_destination_ptr = destination_surfaces_ptr->surface_ptr_array[n_eye];
+                const auto copy_id = get_copy_id(*destination_texture_ptr,
+                                                 eye);
+
+                eye_destination_ptr = destination_texture_ptr->get_objects(copy_id).surface_ptr;
             }
 
             if (is_destination_picture)
@@ -1182,9 +1240,12 @@ bool Stereo::ConverterDLL::D3D9EyeRenderer::stretch_rect(const APIInterceptor::A
                                                eye);
             }
 
-            if (source_surfaces_ptr != nullptr)
+            if (source_texture_ptr != nullptr)
             {
-                eye_source_ptr = source_surfaces_ptr->surface_ptr_array[n_eye];
+                const auto copy_id = get_copy_id(*source_texture_ptr,
+                                                 eye);
+
+                eye_source_ptr = source_texture_ptr->get_objects(copy_id).surface_ptr;
             }
 
             const HRESULT hresult = m_functions.stretch_rect_func_ptr(m_device_ptr,

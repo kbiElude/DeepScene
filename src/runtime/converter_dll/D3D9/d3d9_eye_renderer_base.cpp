@@ -4,10 +4,12 @@
  */
 #include "D3D9/d3d9_eye_renderer_base.h"
 
+#include "analysis/api_dump_analysis/frontends/D3D9/d3d9_resolution_hazards.h"
 #include "analysis/recipe/shader_recipe_checker.h"
 #include "common/callbacks.h"
 #include "common/vtable.h"
 #include "D3D9/live_d3d9_call_arguments.h"
+#include "resolution_hazard_gate.h"
 #include <algorithm>
 #include <string.h>
 
@@ -40,6 +42,21 @@ void Stereo::ConverterDLL::D3D9EyeRendererBase::check_new_device() const
 
     require(is_recipe_ok,
             error);
+}
+
+void Stereo::ConverterDLL::D3D9EyeRendererBase::check_vertex_format(const uint32_t&                            in_n_arguments,
+                                                                    const APIInterceptor::APIFunctionArgument* in_arguments_ptr) const
+{
+    Analysis::APIDumpAnalysis::ResolutionHazard hazard    = Analysis::APIDumpAnalysis::ResolutionHazard::SCREEN_SPACE_VERTICES;
+    const bool                                  is_hazard = Analysis::APIDumpAnalysis::Frontends::D3D9ResolutionHazards::classify(APIInterceptor::APIFUNCTION_D3D9_IDIRECT3DDEVICE9_SETFVF,
+                                                                                                                                  in_n_arguments,
+                                                                                                                                  in_arguments_ptr,
+                                                                                                                                 &hazard);
+
+    if (is_hazard)
+    {
+        require_unaffected_by_change(hazard);
+    }
 }
 
 void Stereo::ConverterDLL::D3D9EyeRendererBase::count_draw(const bool& in_is_made_for_each_eye)
@@ -439,6 +456,16 @@ void Stereo::ConverterDLL::D3D9EyeRendererBase::require(const bool&        in_is
     if (in_is_ok == false)
     {
         m_fail_func(in_error);
+    }
+}
+
+void Stereo::ConverterDLL::D3D9EyeRendererBase::require_unaffected_by_change(const Analysis::APIDumpAnalysis::ResolutionHazard& in_hazard) const
+{
+    const bool is_changed = m_placement.is_changed();
+
+    if (is_changed)
+    {
+        m_fail_func(ResolutionHazardGate::describe_refusal(in_hazard) );
     }
 }
 
