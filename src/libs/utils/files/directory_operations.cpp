@@ -57,6 +57,15 @@ end:
     return result;
 }
 
+std::string Utils::Files::DirectoryOperations::get_parent_directory(const std::string& in_path)
+{
+    const size_t n_separator = in_path.find_last_of("\\/");
+
+    return (n_separator != std::string::npos) ? in_path.substr(0,
+                                                               n_separator)
+                                              : std::string();
+}
+
 bool Utils::Files::DirectoryOperations::is_directory(const std::string& in_path)
 {
     const DWORD file_attributes = ::GetFileAttributesW(Utils::Files::WindowsPathEncoding::to_wide(in_path).c_str() );

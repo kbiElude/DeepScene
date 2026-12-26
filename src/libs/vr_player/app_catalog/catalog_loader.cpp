@@ -67,15 +67,6 @@ void VRPlayer::AppCatalog::CatalogLoader::check_availability(AppEntry*          
     }
 }
 
-std::string VRPlayer::AppCatalog::CatalogLoader::get_directory(const std::string& in_path)
-{
-    const size_t n_separator = in_path.find_last_of("\\/");
-
-    return (n_separator != std::string::npos) ? in_path.substr(0,
-                                                               n_separator)
-                                              : std::string();
-}
-
 bool VRPlayer::AppCatalog::CatalogLoader::is_absolute_path(const std::string& in_path)
 {
     /* Absolute means a drive path (C:...) or a network share (\\server...). A path that starts with a single separator is relative to the current drive. */
@@ -113,7 +104,7 @@ bool VRPlayer::AppCatalog::CatalogLoader::load(const std::string& in_filename,
     {
         const std::string resolved_filename = resolve_path(std::string(),
                                                            in_filename);
-        const std::string directory         = get_directory(resolved_filename);
+        const std::string directory         = Utils::Files::DirectoryOperations::get_parent_directory(resolved_filename);
 
         result = parse(text,
                        directory,
@@ -276,6 +267,7 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_app(const Utils::Json::JsonValue
                                                                           "id",
                                                                           "launch_button",
                                                                           "recipe",
+                                                                          "required_files",
                                                                           "terminate_when_stalled",
                                                                           "thumbnail",
                                                                           "title",
@@ -441,6 +433,21 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_app(const Utils::Json::JsonValue
     }
 
     {
+        const auto* required_files_ptr = in_app.find_ptr("required_files");
+
+        if (required_files_ptr != nullptr)
+        {
+            if (parse_required_files(*required_files_ptr,
+                                     in_path + ".required_files",
+                                    &out_app_ptr->required_files,
+                                     out_error_ptr) == false)
+            {
+                goto end;
+            }
+        }
+    }
+
+    {
         const auto* termination_ptr = in_app.find_ptr("terminate_when_stalled");
 
         if (termination_ptr != nullptr)
@@ -536,7 +543,7 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_app(const Utils::Json::JsonValue
 
     out_app_ptr->recipe_path       = resolve_path(in_base_directory,
                                                   recipe);
-    out_app_ptr->working_directory = (working_directory.empty() ) ? get_directory(out_app_ptr->executable_path)
+    out_app_ptr->working_directory = (working_directory.empty() ) ? Utils::Files::DirectoryOperations::get_parent_directory(out_app_ptr->executable_path)
                                                                   : resolve_path (in_base_directory,
                                                                                   working_directory);
 
@@ -786,6 +793,111 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_number(const Utils::Json::JsonVa
 
     *out_number_ptr = static_cast<uint64_t>(value_ptr->number_value);
     result          = true;
+
+end:
+    return result;
+}
+
+bool VRPlayer::AppCatalog::CatalogLoader::parse_required_files(const Utils::Json::JsonValue& in_required_files,
+                                                               const std::string&            in_path,
+                                                               RequiredFiles*                out_required_files_ptr,
+                                                               std::string*                  out_error_ptr)
+{
+    std::vector<std::string> instruction_vec;
+    int                      scheme_difference = 0;
+    bool                     result            = false;
+    const std::string* const unknown_key_ptr   = in_required_files.find_unknown_key_ptr({"files",
+                                                                                         "instructions",
+                                                                                         "page"});
+
+    if (unknown_key_ptr != nullptr)
+    {
+        *out_error_ptr = in_path            +
+                         ": unknown field \"" +
+                         *unknown_key_ptr   +
+                         "\"";
+
+        goto end;
+    }
+
+    if (parse_string_list(in_required_files,
+                          "files",
+                          in_path,
+                         &out_required_files_ptr->file_name_vec,
+                          out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (parse_string_list(in_required_files,
+                          "instructions",
+                          in_path,
+                         &instruction_vec,
+                          out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (parse_string(in_required_files,
+                     "page",
+                     false, /* in_is_required */
+                     in_path,
+                    &out_required_files_ptr->page_url,
+                     out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (out_required_files_ptr->file_name_vec.empty() ||
+        instruction_vec.empty                      () )
+    {
+        *out_error_ptr = in_path                                            +
+                         ": \"files\" and \"instructions\" are both needed";
+
+        goto end;
+    }
+
+    for (const auto& file_name : out_required_files_ptr->file_name_vec)
+    {
+        const size_t n_directory_character = file_name.find_first_of("\\/:");
+
+        if (n_directory_character != std::string::npos)
+        {
+            *out_error_ptr = in_path                                           +
+                             ".files: expected names without a directory, not \"" +
+                             file_name                                         +
+                             "\"";
+
+            goto end;
+        }
+    }
+
+    if (out_required_files_ptr->page_url.empty() == false)
+    {
+        scheme_difference = out_required_files_ptr->page_url.compare(0,
+                                                                     8,
+                                                                     "https://");
+    }
+
+    if (scheme_difference != 0)
+    {
+        *out_error_ptr = in_path                                +
+                         ".page: expected an address of https";
+
+        goto end;
+    }
+
+    for (const auto& instruction : instruction_vec)
+    {
+        if (out_required_files_ptr->instructions.empty() == false)
+        {
+            out_required_files_ptr->instructions += "\n";
+        }
+
+        out_required_files_ptr->instructions += instruction;
+    }
+
+    result = true;
 
 end:
     return result;

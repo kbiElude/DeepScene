@@ -47,24 +47,35 @@ namespace VRPlayer
         void draw_launch_area  ();
         void draw_progress_bar (const float&       in_fraction,
                                 const std::string& in_text);
+        /* The window that says which files the application needs that DeepScene cannot give it, and how to get them (see AppCatalog::RequiredFiles). */
+        void draw_required_files();
         void draw_thumbnail_credit();
         void draw_vr_settings  ();
         void draw_window_buttons();
         void fit_width_to_titles();
         bool is_launch_possible() const;
         void launch            ();
+        /* Starts an application that is on the disk, or says which files it still needs. */
+        void launch_installed_app(const size_t& in_n_app);
         void select_defaults   ();
         void set_up_style      ();
         void start_app         (const size_t& in_n_app);
         void start_install     ();
         void update_install    ();
+        /* Looks for the required files of every application, once a second at most, so the window notices when the person has put them in place. */
+        void update_missing_files();
         void update_session    ();
         void update_thumbnails ();
         void update_transitions();
 
         static ImVec2                   get_badge_size    (const std::string& in_text);
+        /* The names with commas between them. */
+        static std::string              get_name_list_text(const std::vector<std::string>& in_name_vec);
         static std::string              get_size_text     (const uint64_t& in_n_bytes);
         static Utils::UI::WindowOptions get_window_options();
+
+        /* Opens a folder or a page the way the person has set Windows up to do. */
+        static void                     open_in_shell     (const std::string& in_path_or_url);
 
         std::vector<float>                   m_card_highlight_vec; /* per card, 0 to 1: how far its bar and wash have grown toward the state it is in (selected, hovered, none) */
         WindowContent                        m_content;
@@ -81,6 +92,8 @@ namespace VRPlayer
         bool                                 m_is_status_error;
         bool                                 m_is_styled;
         bool                                 m_pace_to_headset;  /* no control in the window: always on */
+        std::vector<std::vector<std::string> > m_missing_file_name_vec_vec; /* per application, the required files that are not there */
+        double                               m_missing_files_n_seconds_next; /* when to look for them again, in the time of the window  */
         int                                  m_overlay_app;      /* the application m_push_overlay was set for; -1 if none */
         bool                                 m_push_overlay;     /* the draws that the recipe leaves alone are pushed toward the viewer */
         bool                                 m_write_log;        /* no control in the window: off unless the program was started with --log */
@@ -88,9 +101,11 @@ namespace VRPlayer
         int                                  m_resolution_custom_width;
         int                                  m_resolution_index; /* index into the resolution choices; the first ones are fractions of the headset size */
         std::string                          m_running_app_name;
+        int                                  m_required_files_app; /* index into the catalog: whose required files the window is about  */
         int                                  m_selected_app;    /* index into the catalog; -1 if the catalog is empty    */
         AppSession                           m_session;
         bool                                 m_should_open_install_error;
+        bool                                 m_should_open_required_files;
         std::string                          m_status;
         Utils::Files::HttpDownloader         m_thumbnail_downloader; /* the fetcher's own: a downloader is not shared between threads */
         std::vector<float>                   m_thumbnail_fade_vec;   /* per card, 0 to 1: how far its picture has faded in           */

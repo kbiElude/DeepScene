@@ -5,11 +5,15 @@
 #include "vr_player_window.h"
 #include "stereo/core/resolution_policy.h"
 #include "utils/files/directory_operations.h"
+#include "utils/files/windows_path_encoding.h"
+#include "vr_player/app_catalog/required_file_finder.h"
 #include "imgui.h"
 #include <algorithm>
 #include <cmath>
 #include <float.h>
 #include <stdio.h>
+#include <Windows.h>
+#include <shellapi.h>
 
 /* The look of the window: one accent color on dark panels. */
 static const ImVec4 ACCENT_COLOR          (0.33f,
@@ -164,37 +168,43 @@ static constexpr float PAGE_TITLE_SCALE    = 2.0f;
 static const char* const INTENSE_MOTION_TEXT    = "Intense motion";
 static const char* const INTENSE_MOTION_TOOLTIP = "This demo features very rapid camera movements, which could make some users feel sick.";
 
+static const char* const MISSING_FILES_TEXT = "Needs extra files";
+
 VRPlayer::VrPlayerWindow::VrPlayerWindow(const WindowContent& in_content)
-    :ImGuiPlayerWindowBase      (get_window_options() ),
-     m_card_highlight_vec       (in_content.catalog.app_vec.size(),
-                                 0.0f),
-     m_content                  (in_content),
-     m_depth_index              (DEFAULT_DEPTH_INDEX),
-     m_depth_strength           (DEPTH_STRENGTH_ARRAY[DEFAULT_DEPTH_INDEX]),
-     m_details_fade             (0.0f),
-     m_details_fade_app         (-1),
-     m_device_index             (-1),
-     m_downloader               (false), /* in_is_http_allowed */
-     m_installer                (&m_downloader),
-     m_installing_app           (-1),
-     m_is_sized                 (false),
-     m_is_status_error          (false),
-     m_is_styled                (false),
-     m_pace_to_headset          (true),
-     m_overlay_app              (-1),
-     m_push_overlay             (false),
-     m_write_log                (in_content.is_logging),
-     m_resolution_custom_height (DEFAULT_CUSTOM_HEIGHT),
-     m_resolution_custom_width  (DEFAULT_CUSTOM_WIDTH),
-     m_resolution_index         (0),
-     m_selected_app             (-1),
-     m_should_open_install_error(false),
-     m_thumbnail_downloader     (false), /* in_is_http_allowed */
-     m_thumbnail_fade_vec       (in_content.catalog.app_vec.size(),
-                                 0.0f),
-     m_thumbnail_fetcher        (&m_thumbnail_downloader),
-     m_thumbnail_n_seen         (~0ull),
-     m_thumbnail_textures       (in_content.catalog.app_vec.size() )
+    :ImGuiPlayerWindowBase         (get_window_options() ),
+     m_card_highlight_vec          (in_content.catalog.app_vec.size(),
+                                    0.0f),
+     m_content                     (in_content),
+     m_depth_index                 (DEFAULT_DEPTH_INDEX),
+     m_depth_strength              (DEPTH_STRENGTH_ARRAY[DEFAULT_DEPTH_INDEX]),
+     m_details_fade                (0.0f),
+     m_details_fade_app            (-1),
+     m_device_index                (-1),
+     m_downloader                  (false), /* in_is_http_allowed */
+     m_installer                   (&m_downloader),
+     m_installing_app              (-1),
+     m_is_sized                    (false),
+     m_is_status_error             (false),
+     m_is_styled                   (false),
+     m_pace_to_headset             (true),
+     m_missing_file_name_vec_vec   (in_content.catalog.app_vec.size() ),
+     m_missing_files_n_seconds_next(0.0),
+     m_overlay_app                 (-1),
+     m_push_overlay                (false),
+     m_write_log                   (in_content.is_logging),
+     m_resolution_custom_height    (DEFAULT_CUSTOM_HEIGHT),
+     m_resolution_custom_width     (DEFAULT_CUSTOM_WIDTH),
+     m_resolution_index            (0),
+     m_required_files_app          (-1),
+     m_selected_app                (-1),
+     m_should_open_install_error   (false),
+     m_should_open_required_files  (false),
+     m_thumbnail_downloader        (false), /* in_is_http_allowed */
+     m_thumbnail_fade_vec          (in_content.catalog.app_vec.size(),
+                                    0.0f),
+     m_thumbnail_fetcher           (&m_thumbnail_downloader),
+     m_thumbnail_n_seen            (~0ull),
+     m_thumbnail_textures          (in_content.catalog.app_vec.size() )
 {
     std::vector<VRPlayer::AppThumbnails::ThumbnailJob> job_vec;
 
@@ -220,7 +230,9 @@ bool VRPlayer::VrPlayerWindow::draw_app_card(const size_t& in_n_app)
     const VRPlayer::AppCatalog::AppEntry& app              = m_content.catalog.app_vec.at(in_n_app);
     const ImGuiStyle&                     style            = ImGui::GetStyle();
     const float                           pad              = style.FramePadding.x * 1.6f;
+    const std::vector<std::string>&       missing_name_vec = m_missing_file_name_vec_vec.at(in_n_app);
     const bool                            is_available     = app.unavailable_reason.empty();
+    const bool                            is_missing_files = (missing_name_vec.empty() == false);
     const bool                            is_selected      = (static_cast<int>(in_n_app) == m_selected_app);
     const float                           width            = ImGui::GetContentRegionAvail().x;
     const bool                            has_thumbnail    = (app.thumbnail_path.empty() == false);
@@ -252,6 +264,11 @@ bool VRPlayer::VrPlayerWindow::draw_app_card(const size_t& in_n_app)
     if (app.has_intense_motion)
     {
         height += style.ItemSpacing.y + get_badge_size(INTENSE_MOTION_TEXT).y;
+    }
+
+    if (is_missing_files)
+    {
+        height += style.ItemSpacing.y + get_badge_size(MISSING_FILES_TEXT).y;
     }
 
     if (app.description.empty() == false)
@@ -448,6 +465,21 @@ bool VRPlayer::VrPlayerWindow::draw_app_card(const size_t& in_n_app)
                        WARNING_COLOR);
         }
 
+        if (is_missing_files)
+        {
+            const std::string name_list_text = get_name_list_text(missing_name_vec);
+            const std::string tooltip        = "You have to get these files yourself: " +
+                                               name_list_text                           +
+                                               ".\nPress Launch to see how.";
+
+            ImGui::SetCursorScreenPos(ImVec2(min.x + pad + text_indent,
+                                             ImGui::GetCursorScreenPos().y) );
+
+            draw_badge(MISSING_FILES_TEXT,
+                       tooltip,
+                       WARNING_COLOR);
+        }
+
         ImGui::SetCursorScreenPos(ImVec2(min.x + pad + text_indent,
                                          ImGui::GetCursorScreenPos().y) );
         ImGui::PushTextWrapPos   (ImGui::GetCursorPosX() + wrap_width);
@@ -617,6 +649,7 @@ void VRPlayer::VrPlayerWindow::draw_contents(Utils::UI::ContentExtent* inout_ext
     (void) inout_extent_ptr;
 
     update_install();
+    update_missing_files();
     update_session();
     update_thumbnails();
     update_transitions();
@@ -669,6 +702,7 @@ void VRPlayer::VrPlayerWindow::draw_contents(Utils::UI::ContentExtent* inout_ext
     }
 
     draw_install_error();
+    draw_required_files();
 }
 
 void VRPlayer::VrPlayerWindow::draw_details()
@@ -1153,6 +1187,98 @@ void VRPlayer::VrPlayerWindow::draw_progress_bar(const float&       in_fraction,
 
     ImGui::Dummy(ImVec2(width,
                         height) );
+}
+
+void VRPlayer::VrPlayerWindow::draw_required_files()
+{
+    constexpr float BUTTON_WIDTH = 150.0f;
+    constexpr float WIDTH        = 620.0f;
+
+    const ImGuiStyle& style       = ImGui::GetStyle();
+    const ImVec2      button_size = ImVec2(BUTTON_WIDTH * style.FontScaleDpi,
+                                           0.0f);
+
+    if (m_should_open_required_files)
+    {
+        ImGui::OpenPopup("This application needs more files");
+
+        m_should_open_required_files = false;
+    }
+
+    if (ImGui::BeginPopupModal("This application needs more files",
+                               nullptr,
+                               ImGuiWindowFlags_AlwaysAutoResize) )
+    {
+        const size_t                          n_app            = static_cast<size_t>(m_required_files_app);
+        const VRPlayer::AppCatalog::AppEntry& app              = m_content.catalog.app_vec.at      (n_app);
+        const std::vector<std::string>&       missing_name_vec = m_missing_file_name_vec_vec.at    (n_app);
+        const bool                            is_complete      = missing_name_vec.empty            ();
+        const std::string                     directory        = Utils::Files::DirectoryOperations::get_parent_directory(app.executable_path);
+        const std::string                     name_list_text   = get_name_list_text(missing_name_vec);
+        const std::string                     state_text       = (is_complete) ? std::string("All the files are there.")
+                                                                               : "Still missing: " +
+                                                                                 name_list_text;
+
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + WIDTH * style.FontScaleDpi);
+        ImGui::TextUnformatted(app.required_files.instructions.c_str() );
+        ImGui::Spacing        ();
+        ImGui::TextUnformatted("The folder of the application:");
+        ImGui::TextUnformatted(directory.c_str() );
+        ImGui::Spacing        ();
+        ImGui::PushStyleColor (ImGuiCol_Text,
+                               (is_complete) ? TEXT_COLOR
+                                             : WARNING_COLOR);
+        ImGui::TextUnformatted(state_text.c_str() );
+        ImGui::PopStyleColor  ();
+        ImGui::PopTextWrapPos ();
+
+        ImGui::Spacing();
+
+        if (app.required_files.page_url.empty() == false)
+        {
+            if (ImGui::Button("Get the files",
+                              button_size) )
+            {
+                open_in_shell(app.required_files.page_url);
+            }
+
+            if (ImGui::IsItemHovered() )
+            {
+                ImGui::SetTooltip("%s",
+                                  app.required_files.page_url.c_str() );
+            }
+
+            ImGui::SameLine();
+        }
+
+        if (ImGui::Button("Open the folder",
+                          button_size) )
+        {
+            open_in_shell(directory);
+        }
+
+        ImGui::SameLine     ();
+        ImGui::BeginDisabled(is_complete == false);
+
+        if (ImGui::Button("Launch",
+                          button_size) )
+        {
+            ImGui::CloseCurrentPopup();
+
+            start_app(n_app);
+        }
+
+        ImGui::EndDisabled();
+        ImGui::SameLine   ();
+
+        if (ImGui::Button("Close",
+                          button_size) )
+        {
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::EndPopup();
+    }
 }
 
 void VRPlayer::VrPlayerWindow::draw_thumbnail_credit()
@@ -1640,6 +1766,23 @@ ImVec2 VRPlayer::VrPlayerWindow::get_badge_size(const std::string& in_text)
                   text_size.y + 2.0f * BADGE_PADDING_Y * dpi_scale);
 }
 
+std::string VRPlayer::VrPlayerWindow::get_name_list_text(const std::vector<std::string>& in_name_vec)
+{
+    std::string result;
+
+    for (const auto& name : in_name_vec)
+    {
+        if (result.empty() == false)
+        {
+            result += ", ";
+        }
+
+        result += name;
+    }
+
+    return result;
+}
+
 std::string VRPlayer::VrPlayerWindow::get_size_text(const uint64_t& in_n_bytes)
 {
     constexpr double N_BYTES_PER_KB = 1024.0;
@@ -1712,8 +1855,38 @@ void VRPlayer::VrPlayerWindow::launch()
     }
     else
     {
-        start_app(static_cast<size_t>(m_selected_app) );
+        launch_installed_app(static_cast<size_t>(m_selected_app) );
     }
+}
+
+void VRPlayer::VrPlayerWindow::launch_installed_app(const size_t& in_n_app)
+{
+    /* The last look may be from before the application was unpacked. */
+    m_missing_files_n_seconds_next = 0.0;
+
+    update_missing_files();
+
+    if (m_missing_file_name_vec_vec.at(in_n_app).empty() )
+    {
+        start_app(in_n_app);
+    }
+    else
+    {
+        m_required_files_app         = static_cast<int>(in_n_app);
+        m_should_open_required_files = true;
+    }
+}
+
+void VRPlayer::VrPlayerWindow::open_in_shell(const std::string& in_path_or_url)
+{
+    const std::wstring wide_path_or_url = Utils::Files::WindowsPathEncoding::to_wide_text(in_path_or_url);
+
+    ::ShellExecuteW(nullptr, /* hwnd         */
+                    L"open",
+                    wide_path_or_url.c_str(),
+                    nullptr, /* lpParameters */
+                    nullptr, /* lpDirectory  */
+                    SW_SHOWNORMAL);
 }
 
 void VRPlayer::VrPlayerWindow::select_defaults()
@@ -1882,7 +2055,7 @@ void VRPlayer::VrPlayerWindow::update_install()
                 {
                     m_content.catalog.app_vec.at(n_app).is_download_needed = false;
 
-                    start_app(n_app);
+                    launch_installed_app(n_app);
                 }
                 else
                 {
@@ -1925,6 +2098,25 @@ void VRPlayer::VrPlayerWindow::update_install()
                 break;
             }
         }
+    }
+}
+
+void VRPlayer::VrPlayerWindow::update_missing_files()
+{
+    constexpr double N_SECONDS_BETWEEN_LOOKS = 1.0;
+
+    const double n_seconds_now = ImGui::GetTime();
+
+    if (n_seconds_now >= m_missing_files_n_seconds_next)
+    {
+        for (size_t n_app = 0;
+                    n_app < m_content.catalog.app_vec.size();
+                  ++n_app)
+        {
+            m_missing_file_name_vec_vec.at(n_app) = VRPlayer::AppCatalog::RequiredFileFinder::find_missing(m_content.catalog.app_vec.at(n_app) );
+        }
+
+        m_missing_files_n_seconds_next = n_seconds_now + N_SECONDS_BETWEEN_LOOKS;
     }
 }
 

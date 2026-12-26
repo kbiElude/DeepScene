@@ -489,6 +489,7 @@ runtime\StereoLauncher_x86.exe --recipe my_demo.json --session test --log --wait
 <tr><td><code>eye_aspect</code></td><td>no</td><td>The shape of the picture of the program, <code>{ "width": 4, "height": 3 }</code> (whole numbers, 1 to 100). The VR player then renders each eye at the largest size of that shape that is within the size chosen as <em>Resolution per eye</em>, so that the picture fills the image. A program whose vertices are in pixels (Direct3D 7) needs it: black bars around its picture would move it, and the converter stops such a program (<a href="live-conversion.html">Live conversion</a>).</td></tr>
 <tr><td><code>has_intense_motion</code></td><td>no</td><td><code>true</code> for a program whose camera moves so abruptly that it can cause nausea in a headset. Its card then has the badge <em>Intense motion</em>, with a tooltip that explains it.</td></tr>
 <tr><td><code>terminate_when_stalled</code></td><td>no</td><td>Only for a program that hangs at its end: <code>{ "after_seconds": 300, "no_frames_seconds": 5 }</code>. It is ended when <code>after_seconds</code> have passed since its first frame and no new frame has come for <code>no_frames_seconds</code> (both whole, 1 to 86400). Take <code>after_seconds</code> a little shorter than a full run (see <a href="vr-player.html#launch">VR player</a>).</td></tr>
+<tr><td><code>required_files</code></td><td>no</td><td>Files that the person has to get, because neither the zip file nor DeepScene may have them (below).</td></tr>
 <tr><td><code>unavailable_reason</code></td><td>no</td><td>Why the player cannot start the program although the recipe is there. The entry is listed with this reason.</td></tr>
 <tr><td><code>download</code></td><td>no</td><td>Where the program comes from when it is not there (below).</td></tr>
 </table>
@@ -504,6 +505,15 @@ runtime\StereoLauncher_x86.exe --recipe my_demo.json --session test --log --wait
 </table>
 <p>The contents of the zip file are unpacked into <code>apps/&lt;id&gt;/</code>, so <code>executable</code> is <code>&lt;id&gt;/</code> followed by the path of the program inside the zip file. Get its <code>sha256</code> from a copy you trust (<code>certutil -hashfile my_demo.zip SHA256</code>), and check that the program may be downloaded by whoever uses the catalog. The recipe's <code>target.description</code>, when there is one, is shown under the title.</p>
 
+<h3>When a file is missing that you may not give</h3>
+<p>An old program can need a DLL that Windows no longer has, and whose license does not let you put it into the zip file or into DeepScene. Without help, all that the person sees is a program that does not start. <code>required_files</code> tells them what to do instead:</p>
+<pre><code>"required_files": {
+  "files": ["example.dll"],
+  "instructions": ["1. Get the package with the button below.", "2. Copy example.dll out of it into the folder of the program."],
+  "page": "https://example.org/package"
+}</code></pre>
+<p>As long as one of the <code>files</code> is neither next to the program nor in the folder of Windows for 32-bit DLLs, the card has the badge <em>Needs extra files</em>, and Launch opens a window with the <code>instructions</code> (one text for each line), a button for the address in <code>page</code> (optional, <code>https</code>) and one for the folder. The window notices when the files are there. Write only steps that you have followed yourself, and name a source that the maker of the file stands behind, not a site that collects DLLs.</p>
+
 <h3>What makes an entry or the catalog unusable</h3>
 <table>
 <tr><th>Fault</th><th>Result</th></tr>
@@ -511,7 +521,7 @@ runtime\StereoLauncher_x86.exe --recipe my_demo.json --session test --log --wait
 <tr><td>The executable cannot be found and the entry has no <code>download</code></td><td>The entry is listed as unavailable, with the reason.</td></tr>
 <tr><td>A field the loader does not know, a missing <code>id</code>, <code>recipe</code> or <code>executable</code>, an <code>id</code> with other characters or one that another entry has, a <code>catalog_version</code> that is not 0</td><td>The whole catalog is unreadable (the window says why).</td></tr>
 <tr><td>A <code>download</code> without <code>urls</code>, <code>sha256</code>, <code>size</code> or <code>unpacked_size</code>, an address (also that of a <code>thumbnail</code>) that is not <code>https</code>, a hash that is not 64 hex digits, a size out of range</td><td>The whole catalog is unreadable.</td></tr>
-<tr><td>A <code>has_intense_motion</code> that is not <code>true</code> or <code>false</code>, an <code>eye_aspect</code> or <code>terminate_when_stalled</code> with a missing number or one out of range, an empty <code>untick_checkboxes</code></td><td>The whole catalog is unreadable.</td></tr>
+<tr><td>A <code>has_intense_motion</code> that is not <code>true</code> or <code>false</code>, an <code>eye_aspect</code> or <code>terminate_when_stalled</code> with a missing number or one out of range, an empty <code>untick_checkboxes</code>, a <code>required_files</code> without <code>files</code> or <code>instructions</code></td><td>The whole catalog is unreadable.</td></tr>
 <tr><td>An <code>executable</code> outside <code>apps/&lt;id&gt;/</code> in an entry with a <code>download</code></td><td>The whole catalog is unreadable.</td></tr>
 </table>
 

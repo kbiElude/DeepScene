@@ -435,7 +435,7 @@
 <p><em>Library</em> (the target is <code>VRPlayerBackend</code>, since <code>VRPlayer</code> is the program). What the VR player is made of, besides the headset and the window: the part of the player which does not draw. The namespace is <code>VRPlayer</code>, the same as the program's. See <a href="vr-player.html">VR player</a>.</p>
 <table>
 <tr><th>Part</th><th>What it is for</th><th>Classes</th></tr>
-<tr><td>AppCatalog</td><td>The list of applications that can be launched, read from the catalog file, which is strict: an unknown field is refused and an error says where it is. Also makes the size of an eye fit the shape that an entry asks for (<code>eye_aspect</code>).</td><td><code>CatalogLoader</code>, <code>EyeSizeFitter</code></td></tr>
+<tr><td>AppCatalog</td><td>The list of applications that can be launched, read from the catalog file, which is strict: an unknown field is refused and an error says where it is. Also makes the size of an eye fit the shape that an entry asks for (<code>eye_aspect</code>), and looks for the files that the person has to get (<code>RequiredFileFinder</code>).</td><td><code>CatalogLoader</code>, <code>EyeSizeFitter</code></td></tr>
 <tr><td>AppInstaller</td><td>Puts an application where it is played: downloads the zip file over https, checks it against the hash of the catalog, unpacks it and makes the change to the program that a recipe can ask for (with what <code>Utils::Files</code> has for the four), on a thread of its own, and reports the progress.</td><td><code>AppInstaller</code></td></tr>
 <tr><td>AppThumbnails</td><td>Downloads the pictures of the applications on the cards, once, and keeps them.</td><td><code>ThumbnailFetcher</code></td></tr>
 </table>

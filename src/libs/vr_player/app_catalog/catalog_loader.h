@@ -22,6 +22,11 @@
  *           "after_seconds": 300,                    this long has passed since its first frame
  *           "no_frames_seconds": 5                   and no new frame has come for this long
  *         },
+ *         "required_files": {                        (optional) files that the person has to get, because neither the download nor DeepScene has them:
+ *           "files": ["example.dll"],                names without a directory
+ *           "instructions": ["Get it ..."],          what to do, one text for each line
+ *           "page": "https://..."                    (optional) where they can be got
+ *         },
  *         "download": {                              (optional) source if the executable is missing:
  *           "urls": ["https://..."],                 https only; tried in order until one works
  *           "sha256": "...",                         hex SHA-256 of the zip archive; a different hash is refused
@@ -66,7 +71,6 @@ namespace VRPlayer
         private:
             static void        check_availability(AppEntry*                            inout_app_ptr,
                                                   const std::string&                   in_title);
-            static std::string get_directory     (const std::string&                   in_path);
             static bool        is_absolute_path  (const std::string&                   in_path);
             static bool        parse_app         (const Utils::Json::JsonValue&        in_app,
                                                   const std::string&                   in_path,
@@ -88,6 +92,10 @@ namespace VRPlayer
                                                   const std::string&                   in_path,
                                                   uint64_t*                            out_number_ptr,
                                                   std::string*                         out_error_ptr);
+            static bool        parse_required_files(const Utils::Json::JsonValue&      in_required_files,
+                                                    const std::string&                 in_path,
+                                                    RequiredFiles*                     out_required_files_ptr,
+                                                    std::string*                       out_error_ptr);
             static bool        parse_stall_termination(const Utils::Json::JsonValue&   in_termination,
                                                        const std::string&              in_path,
                                                        StallTermination*               out_termination_ptr,

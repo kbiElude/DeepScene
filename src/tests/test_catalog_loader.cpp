@@ -309,8 +309,8 @@ TEST_F(CatalogLoaderTest, TheCatalogWhichComesWithTheRepositoryListsTheAppsOfThe
     ASSERT_EQ  (m_catalog.app_vec.size(),
                 9u);
 
-    /* Ceasefire (Direct3D 9): Fullscreen and VSync unticked, Run pressed, an archive to download and one change to the
-     * program. The catalog is sorted by name, so it comes first.
+    /* Ceasefire (Direct3D 9): Fullscreen and VSync unticked, Run pressed, an archive to download, one change to the program and two files that the
+     * person has to get. The catalog is sorted by name, so it comes first.
      */
     EXPECT_EQ(m_catalog.app_vec.at(0).id,
               "ceasefire");
@@ -325,6 +325,11 @@ TEST_F(CatalogLoaderTest, TheCatalogWhichComesWithTheRepositoryListsTheAppsOfThe
               1u);
     EXPECT_EQ(m_catalog.app_vec.at(0).install_spec.executable_path,
               m_catalog.app_vec.at(0).executable_path);
+    EXPECT_EQ(m_catalog.app_vec.at(0).required_files.file_name_vec,
+              (std::vector<std::string>{"MSVCP71.dll", "MSVCR71.dll"}) );
+    EXPECT_NE(m_catalog.app_vec.at(0).required_files.instructions.find("7-Zip"),
+              std::string::npos);
+    EXPECT_FALSE(m_catalog.app_vec.at(0).required_files.page_url.empty() );
     EXPECT_GE(m_catalog.app_vec.at(0).install_spec.url_vec.size(),
               2u);
     EXPECT_EQ(m_catalog.app_vec.at(0).install_spec.sha256_hex.size(),
@@ -728,4 +733,24 @@ TEST_F(CatalogLoaderTest, ATerminationThatLacksATimeOrHasAWrongOneIsRefused)
         EXPECT_NE   (m_error.find("terminate_when_stalled"),
                      std::string::npos) << m_error;
     }
+}
+
+TEST_F(CatalogLoaderTest, TheInstructionsForRequiredFilesAreOneTextWithALineForEach)
+{
+    ASSERT_TRUE(parse(get_text(", \"required_files\": {\"files\": [\"a.dll\"], \"instructions\": [\"one\", \"two\"]}") ) ) << m_error;
+
+    EXPECT_EQ(m_catalog.app_vec.at(0).required_files.file_name_vec,
+              std::vector<std::string>{"a.dll"});
+    EXPECT_EQ(m_catalog.app_vec.at(0).required_files.instructions,
+              "one\ntwo");
+
+    EXPECT_FALSE(parse(get_text(", \"required_files\": {\"files\": [\"a.dll\"]}") ) );
+    EXPECT_NE   (m_error.find("both needed"),
+                 std::string::npos) << m_error;
+    EXPECT_FALSE(parse(get_text(", \"required_files\": {\"files\": [\"x\\\\a.dll\"], \"instructions\": [\"one\"]}") ) );
+    EXPECT_NE   (m_error.find("without a directory"),
+                 std::string::npos) << m_error;
+    EXPECT_FALSE(parse(get_text(", \"required_files\": {\"files\": [\"a.dll\"], \"instructions\": [\"one\"], \"page\": \"http://a.b\"}") ) );
+    EXPECT_NE   (m_error.find("https"),
+                 std::string::npos) << m_error;
 }

@@ -19,6 +19,9 @@ namespace Utils
             static bool create_directories(const std::string& in_path,
                                            std::string*       out_error_ptr);
 
+            /* Returns the directory that the file is in, without a separator at its end; nothing if the path has no directory. */
+            static std::string get_parent_directory(const std::string& in_path);
+
             static bool is_directory(const std::string& in_path);
 
             /* True if the directory has nothing in it. */

@@ -162,6 +162,9 @@
 <tr><td>The program is gone after the unpacking</td><td>That a virus scanner may have taken it, and to look in its quarantine. Small demos are packed in ways that scanners do not like.</td></tr>
 </table>
 
+<h3>When a file has to come from somewhere else</h3>
+<p>A few old programs need a DLL that Windows no longer has and that DeepScene may not include. The card then has the badge <em>Needs extra files</em>, and Launch does not start a program that could only fail. It opens a window that names the missing files, says step by step where to find them, and has buttons for the source and for the folder they belong in. The player looks for the files once a second (<code>RequiredFileFinder</code>), so the Launch button of that window works as soon as they are there.</p>
+
 <h2 id="launch">Pressing Launch</h2>
 <p>The program is on the computer and the choices are made. Now three processes have to come up and find each other, and the program must not get a chance to draw a frame before the converter is inside it. <code>AppSession::start()</code> sees to that, and most of it is about doing things in the right order:</p>
 <figure>

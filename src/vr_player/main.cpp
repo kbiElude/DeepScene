@@ -6,6 +6,7 @@
  * program. The playback itself is done by other programs that this one starts.
  */
 #include "vr_player/app_catalog/catalog_loader.h"
+#include "utils/files/directory_operations.h"
 #include "utils/ui/imgui_player_window_base.h"
 #include "headset/xr/openxr_vr_device_provider.h"
 #include "command_line.h"
@@ -20,7 +21,6 @@ namespace VRPlayer
 {
     std::string find_catalog          ();
     std::string find_runtime_directory();
-    std::string get_directory         (const std::string& in_path);
     std::string get_program_path      ();
     bool        is_file               (const std::string& in_path);
     void        show_error            (const std::string& in_message);
@@ -28,7 +28,7 @@ namespace VRPlayer
 
 std::string VRPlayer::find_catalog()
 {
-    const std::string directory      = get_directory(get_program_path() );
+    const std::string directory      = Utils::Files::DirectoryOperations::get_parent_directory(get_program_path() );
     const std::string candidate_array[] =
     {
         directory + "\\apps.json",
@@ -56,7 +56,7 @@ std::string VRPlayer::find_catalog()
 std::string VRPlayer::find_runtime_directory()
 {
     /* The programs that VRPlayer starts are in runtime\ in a release, and next to the executable in a build folder. */
-    const std::string directory      = get_directory(get_program_path() );
+    const std::string directory      = Utils::Files::DirectoryOperations::get_parent_directory(get_program_path() );
     const std::string candidate_array[] =
     {
         directory + "\\runtime",
@@ -79,15 +79,6 @@ std::string VRPlayer::find_runtime_directory()
     }
 
     return result;
-}
-
-std::string VRPlayer::get_directory(const std::string& in_path)
-{
-    const size_t n_separator = in_path.find_last_of("\\/");
-
-    return (n_separator != std::string::npos) ? in_path.substr(0,
-                                                               n_separator)
-                                              : std::string();
 }
 
 std::string VRPlayer::get_program_path()

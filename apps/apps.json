@@ -177,6 +177,17 @@
       "recipe": "recipes/ceasefire.json",
       "thumbnail": "https://content.pouet.net/files/screenshots/00055/00055558.jpg",
       "executable": "ceasefire/ceasefire.exe",
+      "required_files": {
+        "files": ["MSVCP71.dll", "MSVCR71.dll"],
+        "instructions": [
+          "This demo needs two files of Microsoft Visual C++ .NET 2003 that come neither with it nor with Windows. DeepScene is not allowed to include them, so you have to get them once:",
+          "1. Press \"Get the files\". Your browser downloads setup.exe (111 MB), Microsoft's .NET Framework 1.1 SDK. It comes from the Internet Archive.",
+          "2. Do not run it. Open it with 7-Zip (7-zip.org), and then open netfxsd1.cab inside it.",
+          "3. Take out the two files whose names start with FL_msvcp71_dll and FL_msvcr71_dll.",
+          "4. Rename them to MSVCP71.dll and MSVCR71.dll, and put them into the folder of the demo."
+        ],
+        "page": "https://web.archive.org/web/20210725001550id_/http://download.microsoft.com/download/5/2/0/5202f918-306e-426d-9637-d7ee26fbe507/setup.exe"
+      },
       "download": {
         "urls": [
           "https://mirror.netcologne.de/scene.org/parties/2010/assembly10/demo/ceasefire_all_fall_down_by_cncd_vs_fairlight.zip",
