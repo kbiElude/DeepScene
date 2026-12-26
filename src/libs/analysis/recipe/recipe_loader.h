@@ -106,6 +106,7 @@ namespace Analysis
             static bool parse_draw_target_exceptions(const Utils::Json::JsonValue&     in_array,
                                                      const std::string&                in_path,
                                                      const EyeDrawMode&                in_shader_draw_mode,
+                                                     const ResolutionMode&             in_shader_resolution_mode,
                                                      std::vector<DrawTargetException>* out_exception_vec_ptr,
                                                      std::string*                      out_error_ptr);
             static bool parse_edited_pixel_shader   (const Utils::Json::JsonValue&     in_value,
@@ -213,6 +214,7 @@ namespace Analysis
                                                  std::string*                  out_error_ptr);
             static bool parse_resolution_mode   (const Utils::Json::JsonValue& in_object,
                                                  const std::string&            in_path,
+                                                 const std::string&            in_key,
                                                  ResolutionMode*               out_mode_ptr,
                                                  std::string*                  out_error_ptr);
             static bool parse_resolution_textures(const Utils::Json::JsonValue& in_array,
@@ -254,6 +256,13 @@ namespace Analysis
                                                  const std::string&            in_path,
                                                  const CallDescriptor&         in_call,
                                                  uint32_t*                     out_state_ptr,
+                                                 std::string*                  out_error_ptr);
+
+            /* Reads "target_size" of a pixel shader or of a target. Without it, "drawn" decides: what is made once is a step of a simulation, which has its own size. */
+            static bool parse_target_size       (const Utils::Json::JsonValue& in_object,
+                                                 const std::string&            in_path,
+                                                 const EyeDrawMode&            in_draw_mode,
+                                                 ResolutionMode*               out_mode_ptr,
                                                  std::string*                  out_error_ptr);
             static bool parse_unsigned          (const Utils::Json::JsonValue& in_value,
                                                  const std::string&            in_path,

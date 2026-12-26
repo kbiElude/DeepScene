@@ -452,20 +452,22 @@ namespace Analysis
         /* Draws that a pixel shader makes to a target of this kind, which differ from its other draws. Uses DrawTarget. */
         struct DrawTargetException
         {
-            EyeDrawMode draw_mode           = EyeDrawMode::EACH_EYE;
-            bool        is_shift_suppressed = false;                 /* the draw is not shifted, whatever the vertex shader's entry says */
-            DrawTarget  target;
+            EyeDrawMode    draw_mode           = EyeDrawMode::EACH_EYE;
+            bool           is_shift_suppressed = false;                           /* the draw is not shifted, whatever the vertex shader's entry says */
+            ResolutionMode resolution_mode     = ResolutionMode::FOLLOWS_PICTURE; /* as in EditedPixelShader                                          */
+            DrawTarget     target;
         };
 
         /* A pixel shader of the application, how often its draws are made, and how it is changed. Uses DrawTargetException, FlatDepth, SamePictureCondition and ShaderEdit. */
         struct EditedPixelShader
         {
-            uint64_t                          code_hash            = 0;                     /* names the shader (see ShaderBytecodePatcher::compute_code_hash) */
-            EyeDrawMode                       draw_mode            = EyeDrawMode::EACH_EYE;
-            std::vector<ShaderEdit>           edit_vec;                                     /* as in EditedShader; can be empty                                */
-            FlatDepth                         flat_depth;                                   /* if enabled, the pixel shift is that of a picture at this depth  */
-            bool                              is_target_filled     = false;                 /* the draws cover the whole target; the calls do not show that    */
-            std::vector<SamePictureCondition> same_picture_condition_vec;                   /* one that holds is enough                                        */
+            uint64_t                          code_hash        = 0;                               /* names the shader (see ShaderBytecodePatcher::compute_code_hash) */
+            EyeDrawMode                       draw_mode        = EyeDrawMode::EACH_EYE;
+            std::vector<ShaderEdit>           edit_vec;                                           /* as in EditedShader; can be empty                                */
+            FlatDepth                         flat_depth;                                         /* if enabled, the pixel shift is that of a picture at this depth  */
+            bool                              is_target_filled = false;                           /* the draws cover the whole target; the calls do not show that    */
+            ResolutionMode                    resolution_mode  = ResolutionMode::FOLLOWS_PICTURE; /* of what the draws go to; matters only for a larger picture      */
+            std::vector<SamePictureCondition> same_picture_condition_vec;                         /* one that holds is enough                                        */
             std::vector<DrawTargetException>  target_exception_vec;
         };
 

@@ -77,6 +77,38 @@ TEST(DrawEyeDecider, AnExceptionIsOnlyForItsTarget)
     }
 }
 
+TEST(DrawEyeDecider, TheSizeOfTheTargetsIsAnotherQuestionThanTheEyes)
+{
+    Analysis::Recipe::SamePictureCondition      condition;
+    const Analysis::Recipe::ShaderConstantTable constant_table;
+    auto                                        other_target     = get_target();
+    Analysis::Recipe::EditedPixelShader         pixel_shader;
+    const auto                                  target           = get_target();
+    Analysis::Recipe::DrawTargetException       target_exception;
+
+    condition.limit                  = 1.0f; /* holds: no constant is set, so all are 0 */
+    other_target.width               = 640;
+    target_exception.resolution_mode = Analysis::Recipe::ResolutionMode::FIXED;
+    target_exception.target          = other_target;
+
+    pixel_shader.same_picture_condition_vec = {condition};
+    pixel_shader.target_exception_vec       = {target_exception};
+
+    const auto decision       = Analysis::Recipe::DrawEyeDecider::decide(pixel_shader,
+                                                                         target,
+                                                                         constant_table);
+    const auto other_decision = Analysis::Recipe::DrawEyeDecider::decide(pixel_shader,
+                                                                         other_target,
+                                                                         constant_table);
+
+    EXPECT_EQ(decision.draw_mode,
+              Analysis::Recipe::EyeDrawMode::ONCE);
+    EXPECT_EQ(decision.resolution_mode,
+              Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE);
+    EXPECT_EQ(other_decision.resolution_mode,
+              Analysis::Recipe::ResolutionMode::FIXED);
+}
+
 TEST(DrawEyeDecider, WhileAConditionHoldsBothEyesHaveOnePicture)
 {
     constexpr uint32_t COMPONENT = 1;

@@ -57,8 +57,9 @@ bool Stereo::Core::EyeDrawPlanner::plan(const Draw&  in_draw,
                                                         &flat_depth,
                                                          out_error_ptr);
 
-    *out_plan_ptr           = EyeDrawPlan();
-    out_plan_ptr->draw_mode = decision.draw_mode;
+    *out_plan_ptr                 = EyeDrawPlan();
+    out_plan_ptr->draw_mode       = decision.draw_mode;
+    out_plan_ptr->resolution_mode = decision.resolution_mode;
 
     if (is_of_scene)
     {

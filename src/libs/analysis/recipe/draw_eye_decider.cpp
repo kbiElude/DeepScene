@@ -10,7 +10,8 @@ Analysis::Recipe::DrawEyeDecider::Decision Analysis::Recipe::DrawEyeDecider::dec
 {
     Decision result;
 
-    result.draw_mode = in_pixel_shader.draw_mode;
+    result.draw_mode       = in_pixel_shader.draw_mode;
+    result.resolution_mode = in_pixel_shader.resolution_mode;
 
     for (const auto& target_exception : in_pixel_shader.target_exception_vec)
     {
@@ -19,11 +20,13 @@ Analysis::Recipe::DrawEyeDecider::Decision Analysis::Recipe::DrawEyeDecider::dec
         {
             result.draw_mode           = target_exception.draw_mode;
             result.is_shift_suppressed = target_exception.is_shift_suppressed;
+            result.resolution_mode     = target_exception.resolution_mode;
 
             break;
         }
     }
 
+    /* One picture for both eyes is still a part of the picture, so its size stays as it is. */
     if (is_picture_shared(in_pixel_shader,
                           in_constant_table) )
     {

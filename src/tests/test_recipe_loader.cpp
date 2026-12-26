@@ -2474,6 +2474,8 @@ TEST_F(RecipeLoaderTest, ThePixelShadersAreRead)
     const std::string        text = get_recipe_text("\"shader_edits\": {\"format\": \"d3d9_bytecode\", \"eye_shift\": {\"binding\": \"vs_float_constant\", \"register\": 255},"
                                                     "\"pixel_eye_shift\": {\"binding\": \"ps_float_constant\", \"register\": 223}, \"pixel_shaders\": ["
                                                     "{\"hash\": \"0x00000000000000a1\", \"drawn\": \"once\", \"fills_target\": true, \"note\": \"a step of the simulation\"},"
+                                                    "{\"hash\": \"0x00000000000000a3\", \"drawn\": \"each_eye\", \"target_size\": \"fixed\", \"note\": \"the glow\","
+                                                    "\"target_exceptions\": [{\"width\": 1280, \"height\": 720, \"format\": 21, \"depth_format\": 0, \"drawn\": \"once\", \"target_size\": \"follows_picture\"}]},"
                                                     "{\"hash\": \"0x00000000000000a2\", \"drawn\": \"each_eye\", \"edits\": [{\"op\": \"insert\", \"at_word\": 4, \"words\": [\"00000001\"], \"note\": \"n\"}],"
                                                     "\"target_exceptions\": [{\"width\": 512, \"height\": 256, \"format\": 21, \"depth_format\": 75, \"drawn\": \"once\", \"shift\": \"never\", \"note\": \"a card\"}]}],"
                                                     "\"shaders\": [{\"hash\": \"0x0123456789abcdef\", \"shift\": \"never\", \"edits\": []}]},",
@@ -2492,10 +2494,23 @@ TEST_F(RecipeLoaderTest, ThePixelShadersAreRead)
     EXPECT_EQ(edit_set.pixel_eye_shift_binding.kind,
               Analysis::Recipe::ShaderBindingKind::PS_FLOAT_CONSTANT);
     ASSERT_EQ(edit_set.pixel_shader_vec.size(),
-              2u);
+              3u);
 
     const auto& simulation_shader = edit_set.pixel_shader_vec.at(0);
-    const auto& edited_shader     = edit_set.pixel_shader_vec.at(1);
+    const auto& glow_shader       = edit_set.pixel_shader_vec.at(1);
+    const auto& edited_shader     = edit_set.pixel_shader_vec.at(2);
+
+    /* Without a size, what is made once keeps its own, and what is made for each eye is a part of the picture. */
+    EXPECT_EQ(simulation_shader.resolution_mode,
+              Analysis::Recipe::ResolutionMode::FIXED);
+    EXPECT_EQ(edited_shader.resolution_mode,
+              Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE);
+    EXPECT_EQ(edited_shader.target_exception_vec.at(0).resolution_mode,
+              Analysis::Recipe::ResolutionMode::FIXED);
+    EXPECT_EQ(glow_shader.resolution_mode,
+              Analysis::Recipe::ResolutionMode::FIXED);
+    EXPECT_EQ(glow_shader.target_exception_vec.at(0).resolution_mode,
+              Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE);
 
     EXPECT_EQ  (simulation_shader.code_hash,
                 0xa1u);
@@ -2578,6 +2593,10 @@ TEST_F(RecipeLoaderTest, PixelShadersThatCannotBeUsedAreRefused)
     expect_list_refused_func("\"pixel_eye_shift\": {\"binding\": \"vs_float_constant\", \"register\": 100},", "[" + once + "," + edited + "]", "pixel_eye_shift.binding: expected \"ps_float_constant\"");
     expect_list_refused_func("\"pixel_eye_shift\": {\"binding\": \"ps_float_constant\", \"register\": 224},", "[" + once + "," + edited + "]", "pixel_eye_shift.register: a pixel shader has");
 
+    expect_list_refused_func("", "[{\"hash\": \"0x00000000000000a1\", \"drawn\": \"once\", \"target_size\": \"larger\"}]", "pixel_shaders[0].target_size: expected");
+
+    expect_exceptions_refused_func("[{\"width\": 512, \"height\": 256, \"format\": 21, \"depth_format\": 75, \"drawn\": \"once\", \"target_size\": \"fixed\"}]", "nothing is different");
+    expect_exceptions_refused_func("[{\"width\": 512, \"height\": 256, \"format\": 21, \"depth_format\": 75, \"drawn\": \"once\", \"target_size\": 2}]",         "target_exceptions[0].target_size: expected");
     expect_exceptions_refused_func("{}",                                                                                                                "target_exceptions: expected an array");
     expect_exceptions_refused_func("[{\"width\": 512, \"height\": 256, \"format\": 21, \"drawn\": \"each_eye\"}]",                                      "target_exceptions[0].depth_format is missing");
     expect_exceptions_refused_func("[{\"width\": 512, \"height\": 256, \"format\": 21, \"depth_format\": 75, \"drawn\": \"once\"}]",                    "nothing is different");

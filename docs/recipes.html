@@ -396,10 +396,12 @@
 <tr><td><code>flat_depth</code></td><td>Optional: how far away the draws are, for draws that do not know it themselves (see below).</td></tr>
 <tr><td><code>same_picture_when</code></td><td>Optional: when both eyes get the picture of the left one (see below).</td></tr>
 <tr><td><code>target_exceptions</code></td><td>Optional: targets for which the draws are made in another way (see below).</td></tr>
+<tr><td><code>target_size</code></td><td>Optional: what becomes of the targets of the draws when the picture is enlarged. <code>follows_picture</code>: they get larger with it. <code>fixed</code>: they keep the size that the program gave them. If absent, <code>once</code> means <code>fixed</code> and <code>each_eye</code> means <code>follows_picture</code> (see below).</td></tr>
 <tr><td><code>note</code></td><td>Optional text for people.</td></tr>
 </table>
 <p>The edited pixel shaders read a (x) and b (y) from <code>pixel_eye_shift</code>: the float constant <code>register</code> (0 to 223) of the pixel shader, one that no shader of the program uses. The section has it exactly if a pixel shader has edits.</p>
 <p>Programs use the same texture for one thing after another. When a draw that is made once goes to a texture that has just held a picture for each eye, it matters whether anything of the old pictures is left. If so, the draw has to be added to both. If not, both eyes can share the new one, and all that reads it is made once again. The calls do not say how much of the target a draw covers, so the recipe does, with <code>fills_target</code>: set it for the shaders of full-screen effects and simulations, and not for shaders that draw objects. A draw that blends, tests depth, or has a viewport smaller than the target keeps what is there anyway, and the replay finds that out itself. Leaving the field out is always right, but costs time: draws are made twice that need not be.</p>
+<p>The shared textures raise a second question when the picture is enlarged: which of them should grow? A texture of 640 x 360 can hold the smoke of a simulation, computed in cells whose number the program counts on, and later in the frame the scene at half its size. The first must stay as it is, and the second should get larger, so the answer cannot belong to the texture. It belongs to the draw, and mostly follows from <code>drawn</code>: a step of a simulation is made once and keeps its size, and what the eyes see from two places is a part of the picture. <code>target_size</code> is for the rest, such as a glow. Each eye has its own, but it is blurred over a fixed number of pixels, and in a larger texture it would shrink to a thin rim.</p>
 <p>One pair of shaders can serve two purposes. A program can draw a cloud into a small texture with the shaders it draws particles with, and then use that texture for every cloud in the scene. What differs is where the draw goes, so an exception describes the target:</p>
 <table>
 <tr><th>Field</th><th>Meaning</th></tr>
@@ -407,6 +409,7 @@
 <tr><td><code>depth_format</code></td><td>The number for the format of the depth buffer; 0 if there is none.</td></tr>
 <tr><td><code>drawn</code></td><td>As above, for draws to this target. Required.</td></tr>
 <tr><td><code>shift</code></td><td>Optional, and only <code>never</code>: draws to this target are not shifted, whatever the entry of the vertex shader says.</td></tr>
+<tr><td><code>target_size</code></td><td>Optional, as above. If absent, the <code>drawn</code> of the exception decides, not the entry of the shader.</td></tr>
 <tr><td><code>note</code></td><td>Optional text for people.</td></tr>
 </table>
 <p>Some draws have a place in the scene that no vertex tells. Take smoke that is simulated in a few slices, one behind the other. The program lays each slice over the whole picture with a full-screen draw. Such a draw has no depth: only the simulation, some draws earlier, was told how far away its slices are. For the slices to hang in the scene and not on the screen, <code>flat_depth</code> says where that number is:</p>

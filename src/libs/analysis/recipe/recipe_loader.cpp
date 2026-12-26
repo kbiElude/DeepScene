@@ -1913,6 +1913,7 @@ end:
 bool Analysis::Recipe::RecipeLoader::parse_draw_target_exceptions(const Utils::Json::JsonValue&     in_array,
                                                                   const std::string&                in_path,
                                                                   const EyeDrawMode&                in_shader_draw_mode,
+                                                                  const ResolutionMode&             in_shader_resolution_mode,
                                                                   std::vector<DrawTargetException>* out_exception_vec_ptr,
                                                                   std::string*                      out_error_ptr)
 {
@@ -1939,7 +1940,7 @@ bool Analysis::Recipe::RecipeLoader::parse_draw_target_exceptions(const Utils::J
         const auto*         shift_ptr       = exception_value.find_ptr("shift");
 
         if (check_keys(exception_value,
-                       {"depth_format", "drawn", "format", "height", "note", "shift", "width"},
+                       {"depth_format", "drawn", "format", "height", "note", "shift", "target_size", "width"},
                        exception_path,
                        out_error_ptr) == false)
         {
@@ -1974,6 +1975,15 @@ bool Analysis::Recipe::RecipeLoader::parse_draw_target_exceptions(const Utils::J
             goto end;
         }
 
+        if (parse_target_size(exception_value,
+                              exception_path,
+                              target_exception.draw_mode,
+                             &target_exception.resolution_mode,
+                              out_error_ptr) == false)
+        {
+            goto end;
+        }
+
         if (shift_ptr != nullptr)
         {
             if (shift_ptr->string_value != "never")
@@ -1987,8 +1997,9 @@ bool Analysis::Recipe::RecipeLoader::parse_draw_target_exceptions(const Utils::J
             target_exception.is_shift_suppressed = true;
         }
 
-        if (target_exception.draw_mode           == in_shader_draw_mode &&
-            target_exception.is_shift_suppressed == false)
+        if (target_exception.draw_mode           == in_shader_draw_mode       &&
+            target_exception.is_shift_suppressed == false                     &&
+            target_exception.resolution_mode     == in_shader_resolution_mode)
         {
             *out_error_ptr = exception_path +
                              ": nothing is different from the other draws of the shader";
@@ -2051,7 +2062,7 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_pixel_shader(const Utils::Json
     }
 
     if (check_keys(in_value,
-                   {"drawn", "edits", "fills_target", "flat_depth", "hash", "note", "same_picture_when", "target_exceptions"},
+                   {"drawn", "edits", "fills_target", "flat_depth", "hash", "note", "same_picture_when", "target_exceptions", "target_size"},
                    in_path,
                    out_error_ptr) == false)
     {
@@ -2085,6 +2096,15 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_pixel_shader(const Utils::Json
                             in_path,
                            &out_shader_ptr->draw_mode,
                             out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (parse_target_size(in_value,
+                          in_path,
+                          out_shader_ptr->draw_mode,
+                         &out_shader_ptr->resolution_mode,
+                          out_error_ptr) == false)
     {
         goto end;
     }
@@ -2156,6 +2176,7 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_pixel_shader(const Utils::Json
         if (parse_draw_target_exceptions(*exceptions_ptr,
                                          exceptions_path,
                                          out_shader_ptr->draw_mode,
+                                         out_shader_ptr->resolution_mode,
                                         &out_shader_ptr->target_exception_vec,
                                          out_error_ptr) == false)
         {
@@ -3392,6 +3413,7 @@ bool Analysis::Recipe::RecipeLoader::parse_resolution_areas(const Utils::Json::J
 
         if (parse_resolution_mode(area_value,
                                   area_path,
+                                  "mode",
                                  &area.mode,
                                   out_error_ptr) == false)
         {
@@ -3423,10 +3445,11 @@ end:
 
 bool Analysis::Recipe::RecipeLoader::parse_resolution_mode(const Utils::Json::JsonValue& in_object,
                                                            const std::string&            in_path,
+                                                           const std::string&            in_key,
                                                            ResolutionMode*               out_mode_ptr,
                                                            std::string*                  out_error_ptr)
 {
-    const auto* const mode_ptr = in_object.find_ptr("mode");
+    const auto* const mode_ptr = in_object.find_ptr(in_key);
     std::string       mode_name;
     bool              result   = false;
 
@@ -3449,7 +3472,9 @@ bool Analysis::Recipe::RecipeLoader::parse_resolution_mode(const Utils::Json::Js
     else
     {
         *out_error_ptr = in_path +
-                         ".mode: expected \"fixed\" or \"follows_picture\"";
+                         "."     +
+                         in_key  +
+                         ": expected \"fixed\" or \"follows_picture\"";
     }
 
     return result;
@@ -3503,6 +3528,7 @@ bool Analysis::Recipe::RecipeLoader::parse_resolution_textures(const Utils::Json
 
         if (parse_resolution_mode(texture_value,
                                   texture_path,
+                                  "mode",
                                  &texture.mode,
                                   out_error_ptr) == false)
         {
@@ -4670,6 +4696,30 @@ bool Analysis::Recipe::RecipeLoader::parse_state(const Utils::Json::JsonValue& i
     else
     {
         *out_error_ptr = in_path + ": expected a transform state such as \"D3DTS_VIEW\", or a number";
+    }
+
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_target_size(const Utils::Json::JsonValue& in_object,
+                                                       const std::string&            in_path,
+                                                       const EyeDrawMode&            in_draw_mode,
+                                                       ResolutionMode*               out_mode_ptr,
+                                                       std::string*                  out_error_ptr)
+{
+    const std::string key    = "target_size";
+    bool              result = true;
+
+    *out_mode_ptr = (in_draw_mode == EyeDrawMode::ONCE) ? ResolutionMode::FIXED
+                                                        : ResolutionMode::FOLLOWS_PICTURE;
+
+    if (in_object.find_ptr(key) != nullptr)
+    {
+        result = parse_resolution_mode(in_object,
+                                       in_path,
+                                       key,
+                                       out_mode_ptr,
+                                       out_error_ptr);
     }
 
     return result;

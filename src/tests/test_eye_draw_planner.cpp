@@ -145,6 +145,22 @@ TEST_F(EyeDrawPlannerTest, TheFirstDrawOfTheSceneGivesTheCameraOfTheFrame)
     expect_shifts(plan(scene_draw).vertex_shift_array, get_shifts(3.0f) );
 }
 
+TEST_F(EyeDrawPlannerTest, ThePlanHasTheSizeThatTheRecipeSays)
+{
+    set_camera(1.0f);
+
+    for (const auto& mode : {Analysis::Recipe::ResolutionMode::FIXED, Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE})
+    {
+        auto pixel_shader = m_scene_shader;
+
+        pixel_shader.resolution_mode = mode;
+
+        EXPECT_EQ(plan(make_draw(pixel_shader,
+                                 true) ).resolution_mode, /* in_is_shifted */
+                  mode);
+    }
+}
+
 TEST_F(EyeDrawPlannerTest, WhatIsMadeOnceHasTheShiftOfTheLeftEye)
 {
     set_camera(1.0f);

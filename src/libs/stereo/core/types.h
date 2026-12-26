@@ -81,11 +81,12 @@ namespace Stereo
         /* What to do for a draw of an application that computes positions in shaders (see EyeDrawPlanner). */
         struct EyeDrawPlan
         {
-            Analysis::Recipe::EyeDrawMode             draw_mode      = Analysis::Recipe::EyeDrawMode::EACH_EYE;
-            bool                                      has_projection = false;                                   /* the draw is one of the scene, whose depth can be measured with it */
-            EyeShiftArray                             pixel_shift_array;                                        /* for the pixel shader, if the recipe changes it                    */
+            Analysis::Recipe::EyeDrawMode             draw_mode       = Analysis::Recipe::EyeDrawMode::EACH_EYE;
+            bool                                      has_projection  = false;                                             /* the draw is one of the scene, whose depth can be measured with it */
+            EyeShiftArray                             pixel_shift_array;                                                   /* for the pixel shader, if the recipe changes it                    */
             Analysis::APIDumpAnalysis::DrawProjection projection;
-            EyeShiftArray                             vertex_shift_array;                                       /* for the vertex shader                                             */
+            Analysis::Recipe::ResolutionMode          resolution_mode = Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE; /* of the targets (see TargetSizeTracker)                            */
+            EyeShiftArray                             vertex_shift_array;                                                  /* for the vertex shader                                             */
         };
 
         /* What to do for a call that writes to render targets or depth buffers (see EyeContentTracker). */
@@ -161,6 +162,16 @@ namespace Stereo
             NONE,       /* vertices stay as they are                                                                 */
             PER_VERTEX, /* each vertex by its depth, using the distances in the plan (the draw is part of the scene) */
             UNIFORM     /* all by the same number of pixels (the draw is pushed toward the viewer as a whole)        */
+        };
+
+        /* What to do for a call that writes to render targets or depth buffers when the picture is enlarged (see TargetSizeTracker). If both versions are written, the call is made with
+         * those of one size and then with those of the other.
+         */
+        struct SizeWritePlan
+        {
+            std::vector<const void*> converted_target_vec;               /* before the call, the picture of these is brought from the version that has it to the one that is written */
+            bool                     is_fixed_version_written  = false;
+            bool                     is_larger_version_written = false;
         };
 
         /* A render target or depth buffer that a call writes to. */

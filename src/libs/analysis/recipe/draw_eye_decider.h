@@ -2,7 +2,8 @@
  *
  * This code is licensed under MIT license (see LICENSE.txt for details)
  *
- * Decides whether a draw is made once or for each eye, as the entry of its pixel shader in the recipe says (see EyeDrawMode).
+ * Decides how a draw is made for the two eyes, as the entry of its pixel shader in the recipe says: once or for each eye (see EyeDrawMode), and to targets of which size (see
+ * ResolutionMode).
  */
 #ifndef RECIPE_DRAW_EYE_DECIDER_H
 #define RECIPE_DRAW_EYE_DECIDER_H
@@ -19,8 +20,9 @@ namespace Analysis
         public:
             struct Decision
             {
-                EyeDrawMode draw_mode           = EyeDrawMode::EACH_EYE;
-                bool        is_shift_suppressed = false;                 /* the draw is not shifted, whatever DrawShiftDecider says */
+                EyeDrawMode    draw_mode           = EyeDrawMode::EACH_EYE;
+                bool           is_shift_suppressed = false;                           /* the draw is not shifted, whatever DrawShiftDecider says */
+                ResolutionMode resolution_mode     = ResolutionMode::FOLLOWS_PICTURE;
             };
 
             /* The constants are those that the draw is made with. */
