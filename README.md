@@ -23,4 +23,4 @@ MIT; see [LICENSE.txt](LICENSE.txt).
 
 ---
 
-A spare-time project by Dominik Witczak, built with help from the Sonnet AI model.
+A spare-time project by [Dominik Witczak](https://www.dominikwitczak.com), built with help from the Sonnet AI model.
