@@ -6,6 +6,7 @@
     "name": "ceasefire"
   },
   "live_analysis": "shaders",
+  "dependencies": ["MSVCP71.dll", "MSVCR71.dll"],
   "executable_patch": {
     "sha256": "ddeb078c94c2a0e928ca72d94c412270c263013952afc8990c6f8f4b4113a1f2",
     "patched_sha256": "6ee6c159bdc2972d49d8d8ea04abdec6ae32abdc0416d35ec13c7570de62404d",

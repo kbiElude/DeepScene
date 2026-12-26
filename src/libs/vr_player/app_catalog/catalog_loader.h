@@ -22,11 +22,6 @@
  *           "after_seconds": 300,                    this long has passed since its first frame
  *           "no_frames_seconds": 5                   and no new frame has come for this long
  *         },
- *         "required_files": {                        (optional) files that the person has to get, because neither the download nor DeepScene has them:
- *           "files": ["example.dll"],                names without a directory
- *           "instructions": ["Get it ..."],          what to do, one text for each line
- *           "page": "https://..."                    (optional) where they can be got
- *         },
  *         "download": {                              (optional) source if the executable is missing:
  *           "urls": ["https://..."],                 https only; tried in order until one works
  *           "sha256": "...",                         hex SHA-256 of the zip archive; a different hash is refused
@@ -34,6 +29,20 @@
  *           "unpacked_size": 69184,                  maximum total size of the unpacked files
  *           "page": "https://..."                    (optional) page for a manual download
  *         }
+ *       }
+ *     ],
+ *     "dependency_packages": [                       (optional) where to get files that recipes list as "dependencies"; each recipe has only the names
+ *       {
+ *         "files": [                                 what can be taken out of the package
+ *           {"name": "example.dll", "in_package": "FL_example_dll", "sha256": "..."}
+ *         ],
+ *         "urls": ["https://..."],                   the package, an installer with a cabinet attached; it is never run
+ *         "sha256": "...",
+ *         "size": 66454,
+ *         "cabinet": "data1.cab",                    (optional) the cabinet with the files, if it is inside the attached one
+ *         "notice": ["This program needs ..."],      what the person is told before the download, one text for each line
+ *         "instructions": ["1. Download ..."],       how to get the files by hand if the download fails
+ *         "page": "https://..."                      (optional) where the package can be downloaded by hand
  *       }
  *     ]
  *   }
@@ -69,8 +78,13 @@ namespace VRPlayer
                               std::string*       out_error_ptr);
 
         private:
-            static void        check_availability(AppEntry*                            inout_app_ptr,
-                                                  const std::string&                   in_title);
+            /* Finds the packages with the files that the recipe lists. If one is in no package, the application is unavailable. */
+            static void        add_dependencies  (const std::vector<std::string>&                               in_dependency_vec,
+                                                  const std::vector<VRPlayer::AppInstaller::DependencyPackage>& in_package_vec,
+                                                  AppEntry*                                                     inout_app_ptr);
+            static void        check_availability(const std::string&                                            in_title,
+                                                  const std::vector<VRPlayer::AppInstaller::DependencyPackage>& in_package_vec,
+                                                  AppEntry*                                                     inout_app_ptr);
             static bool        is_absolute_path  (const std::string&                   in_path);
             static bool        parse_app         (const Utils::Json::JsonValue&        in_app,
                                                   const std::string&                   in_path,
@@ -78,24 +92,33 @@ namespace VRPlayer
                                                   AppEntry*                            out_app_ptr,
                                                   std::string*                         out_title_ptr,
                                                   std::string*                         out_error_ptr);
+            static bool        parse_dependency_package(const Utils::Json::JsonValue&              in_package,
+                                                        const std::string&                         in_path,
+                                                        VRPlayer::AppInstaller::DependencyPackage* out_package_ptr,
+                                                        std::string*                               out_error_ptr);
             static bool        parse_download    (const Utils::Json::JsonValue&        in_download,
                                                   const std::string&                   in_path,
                                                   const std::string&                   in_install_directory,
                                                   VRPlayer::AppInstaller::InstallSpec* out_spec_ptr,
                                                   std::string*                         out_error_ptr);
+            /* Reads what a download needs whatever it is: "urls", "sha256", "size" and "page". */
+            static bool        parse_download_source(const Utils::Json::JsonValue&           in_download,
+                                                     const std::string&                      in_path,
+                                                     VRPlayer::AppInstaller::DownloadSource* out_source_ptr,
+                                                     std::string*                            out_error_ptr);
             static bool        parse_eye_aspect  (const Utils::Json::JsonValue&        in_aspect,
                                                   const std::string&                   in_path,
                                                   EyeAspect*                           out_aspect_ptr,
+                                                  std::string*                         out_error_ptr);
+            static bool        parse_hash        (const Utils::Json::JsonValue&        in_object,
+                                                  const std::string&                   in_path,
+                                                  std::string*                         out_hash_hex_ptr,
                                                   std::string*                         out_error_ptr);
             static bool        parse_number      (const Utils::Json::JsonValue&        in_object,
                                                   const std::string&                   in_key,
                                                   const std::string&                   in_path,
                                                   uint64_t*                            out_number_ptr,
                                                   std::string*                         out_error_ptr);
-            static bool        parse_required_files(const Utils::Json::JsonValue&      in_required_files,
-                                                    const std::string&                 in_path,
-                                                    RequiredFiles*                     out_required_files_ptr,
-                                                    std::string*                       out_error_ptr);
             static bool        parse_stall_termination(const Utils::Json::JsonValue&   in_termination,
                                                        const std::string&              in_path,
                                                        StallTermination*               out_termination_ptr,
@@ -110,6 +133,12 @@ namespace VRPlayer
                                                   const std::string&                   in_key,
                                                   const std::string&                   in_path,
                                                   std::vector<std::string>*            out_string_vec_ptr,
+                                                  std::string*                         out_error_ptr);
+            /* Reads a list of texts as one text with a line for each. */
+            static bool        parse_text_lines  (const Utils::Json::JsonValue&        in_object,
+                                                  const std::string&                   in_key,
+                                                  const std::string&                   in_path,
+                                                  std::string*                         out_text_ptr,
                                                   std::string*                         out_error_ptr);
             static std::string resolve_path      (const std::string&                   in_base_directory,
                                                   const std::string&                   in_path);

@@ -35,17 +35,10 @@ namespace VRPlayer
             uint32_t width  = 0;
         };
 
-        /* Files that an application needs and that neither its download nor DeepScene has, so the person has to get them (see RequiredFileFinder). */
-        struct RequiredFiles
-        {
-            std::vector<std::string> file_name_vec; /* without a directory; empty: the application needs none */
-            std::string              instructions;  /* what to do, for the person; can have several lines     */
-            std::string              page_url;      /* https address where the files can be got; can be empty */
-        };
-
         struct AppEntry
         {
             std::string                         arguments;                  /* command line arguments of the application                                        */
+            std::vector<VRPlayer::AppInstaller::DependencyPackage> dependency_package_vec; /* where to get the files that the recipe lists as dependencies, with only those files in each */
             std::string                         description;                /* from the target of the recipe                                                    */
             EyeAspect                           eye_aspect;                 /* see EyeAspect                                                                    */
             std::string                         executable_path;            /* absolute                                                                         */
@@ -57,7 +50,6 @@ namespace VRPlayer
             std::string                         name;                       /* the displayed name: the title, else the name of the recipe target, else the id */
             float                               overlay_parallax   = 0.0f;  /* from the comfort section of the recipe: how far overlays may be pushed toward the viewer; 0 if the recipe gives no amount, which means the application wants none */
             std::string                         recipe_path;                /* absolute                                                                         */
-            RequiredFiles                       required_files;             /* see RequiredFiles                                                                */
             StallTermination                    stall_termination;          /* see StallTermination                                                             */
             std::string                         thumbnail_path;             /* where the picture of the application is kept once it is downloaded; empty if the catalog gives no address */
             std::string                         thumbnail_url;              /* https address of the picture; empty if there is none                             */

@@ -162,8 +162,11 @@
 <tr><td>The program is gone after the unpacking</td><td>That a virus scanner may have taken it, and to look in its quarantine. Small demos are packed in ways that scanners do not like.</td></tr>
 </table>
 
-<h3>When a file has to come from somewhere else</h3>
-<p>A few old programs need a DLL that Windows no longer has and that DeepScene may not include. The card then has the badge <em>Needs extra files</em>, and Launch does not start a program that could only fail. It opens a window that names the missing files, says step by step where to find them, and has buttons for the source and for the folder they belong in. The player looks for the files once a second (<code>RequiredFileFinder</code>), so the Launch button of that window works as soon as they are there.</p>
+<h3 id="extra-files">When a file has to come from somewhere else</h3>
+<p>A few old programs need a DLL that Windows no longer has. The recipe names it (<a href="adding-an-app.html#dependencies">Adding an application</a>), and as long as it is missing, the card has the badge <em>Needs extra files</em>. Starting the program could only fail, so Launch first says what is needed, how large the download is and whose license applies. One button, <em>Get them and launch</em>, does the rest.</p>
+<p>Nobody should download a file that is already there. The player cannot simply try to load the DLL, because it is a 64-bit program and most demos are 32-bit. <code>DependencyFinder</code> does what Windows does for the demo instead: it looks next to the program, in the folders of the system, in the working directory and along the <code>PATH</code>, and goes past a DLL of the wrong architecture.</p>
+<p>What is downloaded is the package of the file's maker, usually an installer. It is never run. Installers of that time carry their files in a cabinet that is attached to the program, and Windows can read cabinets, so the player finds the cabinet and takes out the files it wants. The same care applies as to a demo: the package has to have the right hash, and so does each file. Only when all of them are right are they put next to the program, and the package is deleted.</p>
+<p>If that does not work, the window comes back with the error and with the steps for getting the files by hand. It notices when they are there.</p>
 
 <h2 id="launch">Pressing Launch</h2>
 <p>The program is on the computer and the choices are made. Now three processes have to come up and find each other, and the program must not get a chance to draw a frame before the converter is inside it. <code>AppSession::start()</code> sees to that, and most of it is about doing things in the right order:</p>

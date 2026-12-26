@@ -2926,3 +2926,27 @@ TEST_F(RecipeLoaderTest, TheEndOfAnApplicationThatNeverClosesIsRead)
                                    ""),
                    "finished_when");
 }
+
+TEST_F(RecipeLoaderTest, TheDependenciesAreNamesOfFiles)
+{
+    Analysis::Recipe::Recipe recipe;
+    std::string              error;
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(get_recipe_text("\"dependencies\": [\"a.dll\", \"b.dll\"],",
+                                                                      ""),
+                                                     &recipe,
+                                                     &error) ) << error;
+    EXPECT_EQ  (recipe.dependency_vec,
+                (std::vector<std::string>{"a.dll", "b.dll"}) );
+
+    for (const char* dependencies : {"[]", "[\"\"]", "[1]", "\"a.dll\"", "[\"x/a.dll\"]"})
+    {
+        const std::string section = "\"dependencies\": " +
+                                    std::string(dependencies) +
+                                    ",";
+
+        expect_refused(get_recipe_text(section,
+                                       ""),
+                       "names of files");
+    }
+}

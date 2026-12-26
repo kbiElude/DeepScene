@@ -13,6 +13,13 @@ namespace Utils
 {
     namespace Files
     {
+        /* A file to take out of a cabinet (see CabinetExtractor). */
+        struct CabinetFile
+        {
+            std::string name_in_cabinet;
+            std::string output_path;
+        };
+
         /* Bytes of a file that are replaced by as many others. */
         struct FileEdit
         {

@@ -139,6 +139,10 @@ namespace Analysis
                                                  const std::string&            in_path,
                                                  Utils::Files::FileEdit*       out_edit_ptr,
                                                  std::string*                  out_error_ptr);
+            static bool parse_dependencies      (const Utils::Json::JsonValue& in_value,
+                                                 const std::string&            in_path,
+                                                 std::vector<std::string>*     out_dependency_vec_ptr,
+                                                 std::string*                  out_error_ptr);
             static bool parse_finish_condition  (const Utils::Json::JsonValue& in_value,
                                                  const std::string&            in_path,
                                                  FinishCondition*              out_condition_ptr,

@@ -310,7 +310,7 @@ TEST_F(CatalogLoaderTest, TheCatalogWhichComesWithTheRepositoryListsTheAppsOfThe
                 9u);
 
     /* Ceasefire (Direct3D 9): Fullscreen and VSync unticked, Run pressed, an archive to download, one change to the program and two files that the
-     * person has to get. The catalog is sorted by name, so it comes first.
+     * demo depends on. The catalog is sorted by name, so it comes first.
      */
     EXPECT_EQ(m_catalog.app_vec.at(0).id,
               "ceasefire");
@@ -325,11 +325,12 @@ TEST_F(CatalogLoaderTest, TheCatalogWhichComesWithTheRepositoryListsTheAppsOfThe
               1u);
     EXPECT_EQ(m_catalog.app_vec.at(0).install_spec.executable_path,
               m_catalog.app_vec.at(0).executable_path);
-    EXPECT_EQ(m_catalog.app_vec.at(0).required_files.file_name_vec,
-              (std::vector<std::string>{"MSVCP71.dll", "MSVCR71.dll"}) );
-    EXPECT_NE(m_catalog.app_vec.at(0).required_files.instructions.find("7-Zip"),
+    ASSERT_EQ(m_catalog.app_vec.at(0).dependency_package_vec.size(),
+              1u);
+    EXPECT_EQ(m_catalog.app_vec.at(0).dependency_package_vec.at(0).file_vec.size(),
+              2u);
+    EXPECT_NE(m_catalog.app_vec.at(0).dependency_package_vec.at(0).instructions.find("7-Zip"),
               std::string::npos);
-    EXPECT_FALSE(m_catalog.app_vec.at(0).required_files.page_url.empty() );
     EXPECT_GE(m_catalog.app_vec.at(0).install_spec.url_vec.size(),
               2u);
     EXPECT_EQ(m_catalog.app_vec.at(0).install_spec.sha256_hex.size(),
@@ -735,22 +736,100 @@ TEST_F(CatalogLoaderTest, ATerminationThatLacksATimeOrHasAWrongOneIsRefused)
     }
 }
 
-TEST_F(CatalogLoaderTest, TheInstructionsForRequiredFilesAreOneTextWithALineForEach)
+/* The text of a catalog of one application, with a recipe that lists the dependencies, and of the packages that are given. */
+static std::string get_dependency_text(const std::string& in_recipe_path,
+                                       const std::string& in_packages)
 {
-    ASSERT_TRUE(parse(get_text(", \"required_files\": {\"files\": [\"a.dll\"], \"instructions\": [\"one\", \"two\"]}") ) ) << m_error;
+    return "{\"catalog_version\": 0, \"dependency_packages\": "                         +
+           in_packages                                                                  +
+           ", \"apps\": [{\"id\": \"app\", \"recipe\": \""                              +
+           get_json_path(in_recipe_path)                                                +
+           "\", \"executable\": \""                                                     +
+           get_json_path(Tests::Fixtures::get_test_executable_path() )                  +
+           "\"}]}";
+}
 
-    EXPECT_EQ(m_catalog.app_vec.at(0).required_files.file_name_vec,
-              std::vector<std::string>{"a.dll"});
-    EXPECT_EQ(m_catalog.app_vec.at(0).required_files.instructions,
-              "one\ntwo");
+/* The text of a package with one.dll and two.dll, and the fields the test adds to it. */
+static std::string get_package_text(const std::string& in_extra_fields = std::string() )
+{
+    const std::string hash_hex(64,
+                               'a');
 
-    EXPECT_FALSE(parse(get_text(", \"required_files\": {\"files\": [\"a.dll\"]}") ) );
-    EXPECT_NE   (m_error.find("both needed"),
+    return "{\"files\": [{\"name\": \"one.dll\", \"in_package\": \"FL_one\", \"sha256\": \"" +
+           hash_hex                                                                          +
+           "\"}, {\"name\": \"two.dll\", \"in_package\": \"FL_two\", \"sha256\": \""         +
+           hash_hex                                                                          +
+           "\"}], \"urls\": [\"https://a.b/setup.exe\"], \"size\": 10, \"sha256\": \""       +
+           hash_hex                                                                          +
+           "\", \"notice\": [\"one\", \"two\"], \"instructions\": [\"by hand\"]"             +
+           in_extra_fields                                                                   +
+           "}";
+}
+
+TEST_F(CatalogLoaderTest, ADependencyOfTheRecipeBringsItsPackageWithOnlyTheFilesItNeeds)
+{
+    const Tests::TempDirectory temp_directory;
+    const std::string          recipe_path    = temp_directory.get_path() + "\\recipe.json";
+
+    std::ofstream(recipe_path) << "{\"recipe_version\": 0, \"key_scheme_version\": 1, \"dependencies\": [\"two.dll\"], \"rules\": []}";
+
+    ASSERT_TRUE(parse(get_dependency_text(recipe_path,
+                                          "[" + get_package_text() + "]") ) ) << m_error;
+
+    const auto& app = m_catalog.app_vec.at(0);
+
+    EXPECT_TRUE(app.unavailable_reason.empty() ) << app.unavailable_reason;
+    ASSERT_EQ  (app.dependency_package_vec.size(),
+                1u);
+    ASSERT_EQ  (app.dependency_package_vec.at(0).file_vec.size(),
+                1u);
+    EXPECT_EQ  (app.dependency_package_vec.at(0).file_vec.at(0).name_in_package,
+                "FL_two");
+    EXPECT_EQ  (app.dependency_package_vec.at(0).notice,
+                "one\ntwo");
+
+    /* No package has the file: the application cannot be started, and says why. */
+    ASSERT_TRUE(parse(get_dependency_text(recipe_path,
+                                          "[]") ) ) << m_error;
+    EXPECT_NE  (m_catalog.app_vec.at(0).unavailable_reason.find("two.dll"),
+                std::string::npos) << m_catalog.app_vec.at(0).unavailable_reason;
+}
+
+TEST_F(CatalogLoaderTest, ARecipeWithoutDependenciesHasNothingToDoWithThePackages)
+{
+    ASSERT_TRUE(parse(get_dependency_text(Tests::DataFixtures::get_recipe_example_filename(),
+                                          "[" + get_package_text() + "]") ) ) << m_error;
+
+    EXPECT_TRUE(m_catalog.app_vec.at(0).dependency_package_vec.empty() );
+    EXPECT_TRUE(m_catalog.app_vec.at(0).unavailable_reason.empty    () ) << m_catalog.app_vec.at(0).unavailable_reason;
+}
+
+TEST_F(CatalogLoaderTest, APackageThatIsNotCompleteMakesTheCatalogUnreadable)
+{
+    const std::string recipe_path = Tests::DataFixtures::get_recipe_example_filename();
+
+    EXPECT_FALSE(parse(get_dependency_text(recipe_path,
+                                           "[" + get_package_text(", \"other\": 1") + "]") ) );
+    EXPECT_NE   (m_error.find("other"),
                  std::string::npos) << m_error;
-    EXPECT_FALSE(parse(get_text(", \"required_files\": {\"files\": [\"x\\\\a.dll\"], \"instructions\": [\"one\"]}") ) );
-    EXPECT_NE   (m_error.find("without a directory"),
+    EXPECT_FALSE(parse(get_dependency_text(recipe_path,
+                                           "[" + get_package_text(", \"page\": \"http://a.b\"") + "]") ) );
+    EXPECT_NE   (m_error.find(".page"),
                  std::string::npos) << m_error;
-    EXPECT_FALSE(parse(get_text(", \"required_files\": {\"files\": [\"a.dll\"], \"instructions\": [\"one\"], \"page\": \"http://a.b\"}") ) );
-    EXPECT_NE   (m_error.find("https"),
-                 std::string::npos) << m_error;
+    EXPECT_FALSE(parse(get_dependency_text(recipe_path,
+                                           "[{\"urls\": [\"https://a.b/c\"]}]") ) );
+
+    {
+        std::string  package_text = get_package_text();
+        const size_t n_name       = package_text.find("one.dll");
+
+        package_text.replace(n_name,
+                             7,
+                             "../one.dll");
+
+        EXPECT_FALSE(parse(get_dependency_text(recipe_path,
+                                               "[" + package_text + "]") ) );
+        EXPECT_NE   (m_error.find("without a directory"),
+                     std::string::npos) << m_error;
+    }
 }

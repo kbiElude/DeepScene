@@ -4,13 +4,72 @@
  */
 #include "analysis/recipe/recipe_loader.h"
 #include "utils/files/directory_operations.h"
+#include "utils/files/sha256.h"
 #include "utils/strings/ascii_text.h"
 #include "vr_player/app_catalog/catalog_loader.h"
 #include <algorithm>
 #include <set>
 
-void VRPlayer::AppCatalog::CatalogLoader::check_availability(AppEntry*          inout_app_ptr,
-                                                             const std::string& in_title)
+void VRPlayer::AppCatalog::CatalogLoader::add_dependencies(const std::vector<std::string>&                               in_dependency_vec,
+                                                           const std::vector<VRPlayer::AppInstaller::DependencyPackage>& in_package_vec,
+                                                           AppEntry*                                                     inout_app_ptr)
+{
+    /* A dependency is only a name in the recipe. Which package has it is the same for every application, so the catalog says it once. */
+    for (const auto& dependency : in_dependency_vec)
+    {
+        bool is_found = false;
+
+        for (const auto& package : in_package_vec)
+        {
+            VRPlayer::AppInstaller::DependencyPackage needed_package = package;
+
+            needed_package.file_vec.clear();
+
+            for (const auto& file : package.file_vec)
+            {
+                if (is_found       == false      &&
+                    file.file_name == dependency)
+                {
+                    is_found = true;
+
+                    needed_package.file_vec.push_back(file);
+                }
+            }
+
+            if (needed_package.file_vec.empty() == false)
+            {
+                const auto is_same_package_func = [&needed_package](const VRPlayer::AppInstaller::DependencyPackage& in_package)
+                {
+                    return (in_package.sha256_hex == needed_package.sha256_hex);
+                };
+                auto&      app_package_vec      = inout_app_ptr->dependency_package_vec;
+                const auto app_package_iterator = std::find_if(app_package_vec.begin(),
+                                                               app_package_vec.end  (),
+                                                               is_same_package_func);
+
+                if (app_package_iterator == app_package_vec.end() )
+                {
+                    app_package_vec.push_back(needed_package);
+                }
+                else
+                {
+                    app_package_iterator->file_vec.push_back(needed_package.file_vec.at(0) );
+                }
+            }
+        }
+
+        if (is_found == false)
+        {
+            inout_app_ptr->unavailable_reason = "The recipe needs "                                 +
+                                                dependency                                          +
+                                                ", and the catalog does not say where to get it.";
+        }
+    }
+}
+
+void VRPlayer::AppCatalog::CatalogLoader::check_availability(const std::string&                                            in_title,
+                                                             const std::vector<VRPlayer::AppInstaller::DependencyPackage>& in_package_vec,
+                                                             AppEntry*                                                     inout_app_ptr)
 {
     std::string              error;
     Analysis::Recipe::Recipe recipe;
@@ -42,6 +101,10 @@ void VRPlayer::AppCatalog::CatalogLoader::check_availability(AppEntry*          
             inout_app_ptr->name = recipe.target_name;
         }
     }
+
+    add_dependencies(recipe.dependency_vec,
+                     in_package_vec,
+                     inout_app_ptr);
 
     if (inout_app_ptr->unavailable_reason.empty() )
     {
@@ -123,10 +186,12 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse(const std::string& in_text,
 {
     constexpr double SUPPORTED_CATALOG_VERSION = 0.0;
 
-    std::string            json_error;
-    std::set<std::string>  id_set;
-    Utils::Json::JsonValue root;
-    bool                   result     = false;
+    std::string                                            json_error;
+    std::set<std::string>                                  id_set;
+    std::vector<VRPlayer::AppInstaller::DependencyPackage> package_vec;
+    const Utils::Json::JsonValue*                          packages_ptr = nullptr;
+    Utils::Json::JsonValue                                 root;
+    bool                                                   result       = false;
 
     *out_catalog_ptr = Catalog();
 
@@ -150,7 +215,7 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse(const std::string& in_text,
     }
 
     {
-        const std::string* unknown_key_ptr = root.find_unknown_key_ptr({"apps", "catalog_version"});
+        const std::string* unknown_key_ptr = root.find_unknown_key_ptr({"apps", "catalog_version", "dependency_packages"});
 
         if (unknown_key_ptr != nullptr)
         {
@@ -171,6 +236,38 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse(const std::string& in_text,
             *out_error_ptr = "catalog_version: must be 0";
 
             goto end;
+        }
+    }
+
+    packages_ptr = root.find_ptr("dependency_packages");
+
+    if (packages_ptr != nullptr)
+    {
+        if (packages_ptr->type != Utils::Json::JsonValueType::ARRAY)
+        {
+            *out_error_ptr = "dependency_packages: expected a list";
+
+            goto end;
+        }
+
+        for (size_t n_package = 0;
+                    n_package < packages_ptr->item_vec.size();
+                  ++n_package)
+        {
+            VRPlayer::AppInstaller::DependencyPackage package;
+            const std::string                         path    = "dependency_packages["    +
+                                                                std::to_string(n_package) +
+                                                                "]";
+
+            if (parse_dependency_package(packages_ptr->item_vec.at(n_package),
+                                         path,
+                                        &package,
+                                         out_error_ptr) == false)
+            {
+                goto end;
+            }
+
+            package_vec.push_back(package);
         }
     }
 
@@ -209,8 +306,9 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse(const std::string& in_text,
             goto end;
         }
 
-        check_availability(&app,
-                           title);
+        check_availability(title,
+                           package_vec,
+                          &app);
 
         out_catalog_ptr->app_vec.push_back(app);
     }
@@ -267,7 +365,6 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_app(const Utils::Json::JsonValue
                                                                           "id",
                                                                           "launch_button",
                                                                           "recipe",
-                                                                          "required_files",
                                                                           "terminate_when_stalled",
                                                                           "thumbnail",
                                                                           "title",
@@ -433,21 +530,6 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_app(const Utils::Json::JsonValue
     }
 
     {
-        const auto* required_files_ptr = in_app.find_ptr("required_files");
-
-        if (required_files_ptr != nullptr)
-        {
-            if (parse_required_files(*required_files_ptr,
-                                     in_path + ".required_files",
-                                    &out_app_ptr->required_files,
-                                     out_error_ptr) == false)
-            {
-                goto end;
-            }
-        }
-    }
-
-    {
         const auto* termination_ptr = in_app.find_ptr("terminate_when_stalled");
 
         if (termination_ptr != nullptr)
@@ -553,14 +635,162 @@ end:
     return result;
 }
 
+bool VRPlayer::AppCatalog::CatalogLoader::parse_dependency_package(const Utils::Json::JsonValue&              in_package,
+                                                                   const std::string&                         in_path,
+                                                                   VRPlayer::AppInstaller::DependencyPackage* out_package_ptr,
+                                                                   std::string*                               out_error_ptr)
+{
+    const auto*              files_ptr         = in_package.find_ptr("files");
+    const bool               has_files         = (files_ptr                 != nullptr                          &&
+                                                  files_ptr->type           == Utils::Json::JsonValueType::ARRAY);
+    int                      page_difference   = 0;
+    bool                     result            = false;
+    const std::string* const unknown_key_ptr   = in_package.find_unknown_key_ptr({"cabinet",
+                                                                                  "files",
+                                                                                  "instructions",
+                                                                                  "notice",
+                                                                                  "page",
+                                                                                  "sha256",
+                                                                                  "size",
+                                                                                  "urls"});
+
+    if (unknown_key_ptr != nullptr)
+    {
+        *out_error_ptr = in_path              +
+                         ": unknown field \"" +
+                         *unknown_key_ptr     +
+                         "\"";
+
+        goto end;
+    }
+
+    if (parse_download_source(in_package,
+                              in_path,
+                              out_package_ptr,
+                              out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (parse_string(in_package,
+                     "cabinet",
+                     false, /* in_is_required */
+                     in_path,
+                    &out_package_ptr->cabinet_name,
+                     out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (parse_text_lines(in_package,
+                         "instructions",
+                         in_path,
+                        &out_package_ptr->instructions,
+                         out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (parse_text_lines(in_package,
+                         "notice",
+                         in_path,
+                        &out_package_ptr->notice,
+                         out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (has_files)
+    {
+        for (const auto& file_value : files_ptr->item_vec)
+        {
+            VRPlayer::AppInstaller::DependencyFile file;
+            size_t                                 n_directory_character = 0;
+
+            if (parse_string(file_value,
+                             "name",
+                             true, /* in_is_required */
+                             in_path + ".files",
+                            &file.file_name,
+                             out_error_ptr) == false)
+            {
+                goto end;
+            }
+
+            if (parse_string(file_value,
+                             "in_package",
+                             true, /* in_is_required */
+                             in_path + ".files",
+                            &file.name_in_package,
+                             out_error_ptr) == false)
+            {
+                goto end;
+            }
+
+            if (parse_hash(file_value,
+                           in_path + ".files",
+                          &file.sha256_hex,
+                           out_error_ptr) == false)
+            {
+                goto end;
+            }
+
+            /* The file is written under this name, next to an application. */
+            n_directory_character = file.file_name.find_first_of("\\/:");
+
+            if (n_directory_character != std::string::npos)
+            {
+                *out_error_ptr = in_path                                              +
+                                 ".files: expected names without a directory, not \"" +
+                                 file.file_name                                       +
+                                 "\"";
+
+                goto end;
+            }
+
+            out_package_ptr->file_vec.push_back(file);
+        }
+    }
+
+    if (out_package_ptr->file_vec.empty    () ||
+        out_package_ptr->instructions.empty() ||
+        out_package_ptr->notice.empty      () )
+    {
+        *out_error_ptr = in_path                                                       +
+                         ": \"files\", \"instructions\" and \"notice\" are all needed";
+
+        goto end;
+    }
+
+    /* The window opens the page in the browser. */
+    if (out_package_ptr->page_url.empty() == false)
+    {
+        page_difference = out_package_ptr->page_url.compare(0,
+                                                            8,
+                                                            "https://");
+    }
+
+    if (page_difference != 0)
+    {
+        *out_error_ptr = in_path                                +
+                         ".page: expected an address of https";
+
+        goto end;
+    }
+
+    result = true;
+
+end:
+    return result;
+}
+
 bool VRPlayer::AppCatalog::CatalogLoader::parse_download(const Utils::Json::JsonValue&        in_download,
                                                          const std::string&                   in_path,
                                                          const std::string&                   in_install_directory,
                                                          VRPlayer::AppInstaller::InstallSpec* out_spec_ptr,
                                                          std::string*                         out_error_ptr)
 {
-    bool is_parsed = false;
-    bool result    = false;
+    bool result = false;
 
     if (in_download.type != Utils::Json::JsonValueType::OBJECT)
     {
@@ -586,6 +816,36 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_download(const Utils::Json::Json
     }
 
     out_spec_ptr->install_directory = in_install_directory;
+
+    if (parse_download_source(in_download,
+                              in_path,
+                              out_spec_ptr,
+                              out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (parse_number(in_download,
+                     "unpacked_size",
+                     in_path,
+                    &out_spec_ptr->n_unpacked_bytes_max,
+                     out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    result = true;
+
+end:
+    return result;
+}
+
+bool VRPlayer::AppCatalog::CatalogLoader::parse_download_source(const Utils::Json::JsonValue&           in_download,
+                                                                const std::string&                      in_path,
+                                                                VRPlayer::AppInstaller::DownloadSource* out_source_ptr,
+                                                                std::string*                            out_error_ptr)
+{
+    bool result = false;
 
     {
         bool        are_urls_valid = false;
@@ -634,50 +894,22 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_download(const Utils::Json::Json
                 goto end;
             }
 
-            out_spec_ptr->url_vec.push_back(url_value.string_value);
+            out_source_ptr->url_vec.push_back(url_value.string_value);
         }
     }
 
-    is_parsed = parse_string(in_download,
-                             "sha256",
-                             true, /* in_is_required */
-                             in_path,
-                            &out_spec_ptr->sha256_hex,
-                             out_error_ptr);
-
-    if (is_parsed == false)
+    if (parse_hash(in_download,
+                   in_path,
+                  &out_source_ptr->sha256_hex,
+                   out_error_ptr) == false)
     {
         goto end;
-    }
-
-    out_spec_ptr->sha256_hex = Utils::Strings::AsciiText::to_lower(out_spec_ptr->sha256_hex);
-
-    {
-        const size_t first_non_hex_position = out_spec_ptr->sha256_hex.find_first_not_of("0123456789abcdef");
-        const size_t n_digits               = out_spec_ptr->sha256_hex.size();
-
-        if (n_digits               != 64                 ||
-            first_non_hex_position != std::string::npos)
-        {
-            *out_error_ptr = in_path + ".sha256: expected 64 digits of hex";
-
-            goto end;
-        }
     }
 
     if (parse_number(in_download,
                      "size",
                      in_path,
-                    &out_spec_ptr->n_archive_bytes,
-                     out_error_ptr) == false)
-    {
-        goto end;
-    }
-
-    if (parse_number(in_download,
-                     "unpacked_size",
-                     in_path,
-                    &out_spec_ptr->n_unpacked_bytes_max,
+                    &out_source_ptr->n_archive_bytes,
                      out_error_ptr) == false)
     {
         goto end;
@@ -687,7 +919,7 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_download(const Utils::Json::Json
                      "page",
                      false, /* in_is_required */
                      in_path,
-                    &out_spec_ptr->page_url,
+                    &out_source_ptr->page_url,
                      out_error_ptr) == false)
     {
         goto end;
@@ -766,6 +998,33 @@ end:
     return result;
 }
 
+bool VRPlayer::AppCatalog::CatalogLoader::parse_hash(const Utils::Json::JsonValue& in_object,
+                                                     const std::string&            in_path,
+                                                     std::string*                  out_hash_hex_ptr,
+                                                     std::string*                  out_error_ptr)
+{
+    bool result = parse_string(in_object,
+                               "sha256",
+                               true, /* in_is_required */
+                               in_path,
+                               out_hash_hex_ptr,
+                               out_error_ptr);
+
+    if (result)
+    {
+        *out_hash_hex_ptr = Utils::Strings::AsciiText::to_lower(*out_hash_hex_ptr);
+        result            = Utils::Files::Sha256::is_hash_hex  (*out_hash_hex_ptr);
+
+        if (result == false)
+        {
+            *out_error_ptr = in_path                              +
+                             ".sha256: expected 64 digits of hex";
+        }
+    }
+
+    return result;
+}
+
 bool VRPlayer::AppCatalog::CatalogLoader::parse_number(const Utils::Json::JsonValue& in_object,
                                                        const std::string&            in_key,
                                                        const std::string&            in_path,
@@ -793,111 +1052,6 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_number(const Utils::Json::JsonVa
 
     *out_number_ptr = static_cast<uint64_t>(value_ptr->number_value);
     result          = true;
-
-end:
-    return result;
-}
-
-bool VRPlayer::AppCatalog::CatalogLoader::parse_required_files(const Utils::Json::JsonValue& in_required_files,
-                                                               const std::string&            in_path,
-                                                               RequiredFiles*                out_required_files_ptr,
-                                                               std::string*                  out_error_ptr)
-{
-    std::vector<std::string> instruction_vec;
-    int                      scheme_difference = 0;
-    bool                     result            = false;
-    const std::string* const unknown_key_ptr   = in_required_files.find_unknown_key_ptr({"files",
-                                                                                         "instructions",
-                                                                                         "page"});
-
-    if (unknown_key_ptr != nullptr)
-    {
-        *out_error_ptr = in_path            +
-                         ": unknown field \"" +
-                         *unknown_key_ptr   +
-                         "\"";
-
-        goto end;
-    }
-
-    if (parse_string_list(in_required_files,
-                          "files",
-                          in_path,
-                         &out_required_files_ptr->file_name_vec,
-                          out_error_ptr) == false)
-    {
-        goto end;
-    }
-
-    if (parse_string_list(in_required_files,
-                          "instructions",
-                          in_path,
-                         &instruction_vec,
-                          out_error_ptr) == false)
-    {
-        goto end;
-    }
-
-    if (parse_string(in_required_files,
-                     "page",
-                     false, /* in_is_required */
-                     in_path,
-                    &out_required_files_ptr->page_url,
-                     out_error_ptr) == false)
-    {
-        goto end;
-    }
-
-    if (out_required_files_ptr->file_name_vec.empty() ||
-        instruction_vec.empty                      () )
-    {
-        *out_error_ptr = in_path                                            +
-                         ": \"files\" and \"instructions\" are both needed";
-
-        goto end;
-    }
-
-    for (const auto& file_name : out_required_files_ptr->file_name_vec)
-    {
-        const size_t n_directory_character = file_name.find_first_of("\\/:");
-
-        if (n_directory_character != std::string::npos)
-        {
-            *out_error_ptr = in_path                                           +
-                             ".files: expected names without a directory, not \"" +
-                             file_name                                         +
-                             "\"";
-
-            goto end;
-        }
-    }
-
-    if (out_required_files_ptr->page_url.empty() == false)
-    {
-        scheme_difference = out_required_files_ptr->page_url.compare(0,
-                                                                     8,
-                                                                     "https://");
-    }
-
-    if (scheme_difference != 0)
-    {
-        *out_error_ptr = in_path                                +
-                         ".page: expected an address of https";
-
-        goto end;
-    }
-
-    for (const auto& instruction : instruction_vec)
-    {
-        if (out_required_files_ptr->instructions.empty() == false)
-        {
-            out_required_files_ptr->instructions += "\n";
-        }
-
-        out_required_files_ptr->instructions += instruction;
-    }
-
-    result = true;
 
 end:
     return result;
@@ -1069,6 +1223,34 @@ bool VRPlayer::AppCatalog::CatalogLoader::parse_string_list(const Utils::Json::J
     result = true;
 
 end:
+    return result;
+}
+
+bool VRPlayer::AppCatalog::CatalogLoader::parse_text_lines(const Utils::Json::JsonValue& in_object,
+                                                           const std::string&            in_key,
+                                                           const std::string&            in_path,
+                                                           std::string*                  out_text_ptr,
+                                                           std::string*                  out_error_ptr)
+{
+    std::vector<std::string> line_vec;
+    const bool               result   = parse_string_list(in_object,
+                                                          in_key,
+                                                          in_path,
+                                                         &line_vec,
+                                                          out_error_ptr);
+
+    out_text_ptr->clear();
+
+    for (const auto& line : line_vec)
+    {
+        if (out_text_ptr->empty() == false)
+        {
+            *out_text_ptr += "\n";
+        }
+
+        *out_text_ptr += line;
+    }
+
     return result;
 }
 

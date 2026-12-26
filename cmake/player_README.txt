@@ -46,8 +46,8 @@ How to run it
        Resolution per eye  lower is lighter on the graphics card.
   4. Press Launch. The first time, the button says "Download & launch".
 
-A demo with the badge "Needs extra files" uses files that DeepScene may not include. Press Launch: a
-window says where to get them and where to put them.
+A demo with the badge "Needs extra files" uses old files that Windows no longer has. Press Launch:
+DeepScene says what they are and gets them for you, if you want it to.
 
 A demo is closed with its own controls (Escape in most of them), or by closing the preview window.
 

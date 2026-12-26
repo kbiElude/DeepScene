@@ -177,17 +177,6 @@
       "recipe": "recipes/ceasefire.json",
       "thumbnail": "https://content.pouet.net/files/screenshots/00055/00055558.jpg",
       "executable": "ceasefire/ceasefire.exe",
-      "required_files": {
-        "files": ["MSVCP71.dll", "MSVCR71.dll"],
-        "instructions": [
-          "This demo needs two files of Microsoft Visual C++ .NET 2003 that come neither with it nor with Windows. DeepScene is not allowed to include them, so you have to get them once:",
-          "1. Press \"Get the files\". Your browser downloads setup.exe (111 MB), Microsoft's .NET Framework 1.1 SDK. It comes from the Internet Archive.",
-          "2. Do not run it. Open it with 7-Zip (7-zip.org), and then open netfxsd1.cab inside it.",
-          "3. Take out the two files whose names start with FL_msvcp71_dll and FL_msvcr71_dll.",
-          "4. Rename them to MSVCP71.dll and MSVCR71.dll, and put them into the folder of the demo."
-        ],
-        "page": "https://web.archive.org/web/20210725001550id_/http://download.microsoft.com/download/5/2/0/5202f918-306e-426d-9637-d7ee26fbe507/setup.exe"
-      },
       "download": {
         "urls": [
           "https://mirror.netcologne.de/scene.org/parties/2010/assembly10/demo/ceasefire_all_fall_down_by_cncd_vs_fairlight.zip",
@@ -200,6 +189,34 @@
         "unpacked_size": 91927951,
         "page": "https://files.scene.org/view/parties/2010/assembly10/demo/ceasefire_all_fall_down_by_cncd_vs_fairlight.zip"
       }
+    }
+  ],
+  "dependency_packages": [
+    {
+      "files": [
+        {"name": "MSVCP71.dll", "in_package": "FL_msvcp71_dll_____X86.3643236F_FC70_11D3_A536_0090278A1BB8", "sha256": "df96156f6a548fd6fe5672918de5ae4509d3c810a57bffd2a91de45a3ed5b23b"},
+        {"name": "MSVCR71.dll", "in_package": "FL_msvcr71_dll_____X86.3643236F_FC70_11D3_A536_0090278A1BB8", "sha256": "8094af5ee310714caebccaeee7769ffb08048503ba478b879edfef5f1a24fefe"}
+      ],
+      "urls": [
+        "https://web.archive.org/web/20210725001550id_/http://download.microsoft.com/download/5/2/0/5202f918-306e-426d-9637-d7ee26fbe507/setup.exe",
+        "https://web.archive.org/web/20200901163531id_/http://download.microsoft.com/download/5/2/0/5202f918-306e-426d-9637-d7ee26fbe507/setup.exe",
+        "https://web.archive.org/web/20210214032742id_/http://download.microsoft.com/download/5/2/0/5202f918-306e-426d-9637-d7ee26fbe507/setup.exe"
+      ],
+      "sha256": "ebcc8af65b21e7d736797a03b1fbf2fc7f929955cf57f6488c3f52e902d0f7dc",
+      "size": 111366152,
+      "cabinet": "netfxsd1.cab",
+      "notice": [
+        "This demo needs two old Microsoft files that Windows does not have.",
+        "DeepScene can take them out of Microsoft's .NET Framework 1.1 SDK (a download of 106 MB from the Internet Archive). Nothing is installed. The files are covered by Microsoft's license."
+      ],
+      "instructions": [
+        "To get the files by hand:",
+        "1. Press \"Download by hand\". Your browser downloads setup.exe (106 MB).",
+        "2. Do not run it. Open it with 7-Zip (7-zip.org), and then open netfxsd1.cab inside it.",
+        "3. Take out the two files whose names start with FL_msvcp71_dll and FL_msvcr71_dll.",
+        "4. Rename them to MSVCP71.dll and MSVCR71.dll, and put them into the folder of the demo."
+      ],
+      "page": "https://web.archive.org/web/20210725001550id_/http://download.microsoft.com/download/5/2/0/5202f918-306e-426d-9637-d7ee26fbe507/setup.exe"
     }
   ]
 }

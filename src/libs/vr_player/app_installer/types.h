@@ -14,6 +14,34 @@ namespace VRPlayer
 {
     namespace AppInstaller
     {
+        /* A file which is taken out of a package. */
+        struct DependencyFile
+        {
+            std::string file_name;       /* what the application looks for, without a directory */
+            std::string name_in_package;
+            std::string sha256_hex;      /* of the file, as lower-case hex                      */
+        };
+
+        /* A file that is downloaded: from where, and what it must be. */
+        struct DownloadSource
+        {
+            uint64_t                 n_archive_bytes = 0; /* size of the download; 0 if unknown                                          */
+            std::string              page_url;            /* where it can be downloaded by hand; shown if the download fails             */
+            std::string              sha256_hex;          /* SHA-256 as lower-case hex; a download with another hash is not used         */
+            std::vector<std::string> url_vec;             /* addresses of the file, tried in order until one works                       */
+        };
+
+        /* An installer of somebody else that has files which applications need and DeepScene does not have. It is never run: the files are taken out of the
+         * cabinet that is attached to it.
+         */
+        struct DependencyPackage : DownloadSource
+        {
+            std::string                 cabinet_name; /* of the cabinet with the files, inside the attached one; empty: they are in the attached one */
+            std::vector<DependencyFile> file_vec;
+            std::string                 instructions; /* how to get the files by hand; can have several lines    */
+            std::string                 notice;       /* what the person is told before the package is downloaded */
+        };
+
         enum class InstallPhase
         {
             CANCELLED,
@@ -27,16 +55,12 @@ namespace VRPlayer
         };
 
         /* Where an application is downloaded from and what its archive must look like. */
-        struct InstallSpec
+        struct InstallSpec : DownloadSource
         {
             Utils::Files::FilePatch  executable_patch;         /* made in the unpacked program before the application is put in its directory; no edits: none */
             std::string              executable_path;          /* absolute, in install_directory; needed only for a patch                           */
             std::string              install_directory;        /* absolute: where the application files go; the installer creates it, so it must not exist beforehand */
-            uint64_t                 n_archive_bytes      = 0; /* size of the download; 0 if unknown                                                */
             uint64_t                 n_unpacked_bytes_max = 0; /* the most that the unpacked files may take together                                */
-            std::string              page_url;                 /* where the archive can be downloaded by hand; shown if the download fails          */
-            std::string              sha256_hex;               /* SHA-256 of the archive as lower-case hex; an archive with another hash is not unpacked */
-            std::vector<std::string> url_vec;                  /* addresses of the archive, tried in order until one works                          */
         };
 
         struct InstallProgress

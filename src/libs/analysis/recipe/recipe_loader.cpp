@@ -227,7 +227,7 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
     }
 
     if (check_keys(root,
-                   {"affected", "baked", "cache_pixel_reads", "comfort", "executable_patch", "finished_when", "fixed_depth_draws", "frame_pacing", "key_scheme_version", "known_shape_keys", "live_analysis", "on_carried_texture", "on_unknown_frame", "pushed", "recipe_version", "record_immediate_mode_blocks", "render_left_then_right_eye", "resolution", "rules", "screen_parallax", "shader_edits", "skipped", "target", "unaffected", "view_anchor_shift"},
+                   {"affected", "baked", "cache_pixel_reads", "comfort", "dependencies", "executable_patch", "finished_when", "fixed_depth_draws", "frame_pacing", "key_scheme_version", "known_shape_keys", "live_analysis", "on_carried_texture", "on_unknown_frame", "pushed", "recipe_version", "record_immediate_mode_blocks", "render_left_then_right_eye", "resolution", "rules", "screen_parallax", "shader_edits", "skipped", "target", "unaffected", "view_anchor_shift"},
                    "",
                    out_error_ptr) == false)
     {
@@ -239,6 +239,7 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
         const auto* baked_ptr                        = root.find_ptr("baked");
         const auto* cache_pixel_reads_ptr            = root.find_ptr("cache_pixel_reads");
         const auto* comfort_ptr                      = root.find_ptr("comfort");
+        const auto* dependencies_ptr                 = root.find_ptr("dependencies");
         const auto* executable_patch_ptr             = root.find_ptr("executable_patch");
         const auto* finished_when_ptr                = root.find_ptr("finished_when");
         const auto* fixed_depth_draws_ptr            = root.find_ptr("fixed_depth_draws");
@@ -545,6 +546,17 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
             *out_error_ptr = "affected and unaffected: a key is in both";
 
             goto end;
+        }
+
+        if (dependencies_ptr != nullptr)
+        {
+            if (parse_dependencies(*dependencies_ptr,
+                                   "dependencies",
+                                  &out_recipe_ptr->dependency_vec,
+                                   out_error_ptr) == false)
+            {
+                goto end;
+            }
         }
 
         if (executable_patch_ptr != nullptr)
@@ -2473,6 +2485,38 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::Json
     result = true;
 
 end:
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_dependencies(const Utils::Json::JsonValue& in_value,
+                                                        const std::string&            in_path,
+                                                        std::vector<std::string>*     out_dependency_vec_ptr,
+                                                        std::string*                  out_error_ptr)
+{
+    const bool is_empty = in_value.item_vec.empty();
+    bool       result   = (in_value.type == Utils::Json::JsonValueType::ARRAY &&
+                           is_empty      == false);
+
+    for (const auto& item : in_value.item_vec)
+    {
+        const bool   is_text_empty         = item.string_value.empty();
+        const size_t n_directory_character = item.string_value.find_first_of("\\/:");
+
+        result = (result                                                          &&
+                  item.type             == Utils::Json::JsonValueType::STRING     &&
+                  is_text_empty         == false                                  &&
+                  n_directory_character == std::string::npos);
+
+        out_dependency_vec_ptr->push_back(item.string_value);
+    }
+
+    if (result == false)
+    {
+        *out_error_ptr = in_path                                                              +
+                         ": expected a list of names of files, without a directory, with one "
+                         "at least";
+    }
+
     return result;
 }
 

@@ -602,6 +602,7 @@ namespace Analysis
             std::vector<DrawConvergence>  convergence_vec;                 /* from "baked"; see DrawConvergence          */
             std::vector<DrawRule>         draw_rule_vec;                   /* from "baked"; see DrawRule                 */
             std::vector<uint64_t>         eye_space_draw_key_vec;          /* from "baked": vertices in eye space (see Comfort::uses_automatic_layers) */
+            std::vector<std::string>      dependency_vec;                  /* names of files (DLLs) that the program needs and that do not come with it; what starts it has to find them */
             Utils::Files::FilePatch       executable_patch;                /* a change that the program needs before it is started; no edits: none */
             FinishCondition               finish_condition;                /* see FinishCondition */
             std::vector<FixedDepthDraw>   fixed_depth_draw_vec;            /* set by the recipe author; see FixedDepthDraw */

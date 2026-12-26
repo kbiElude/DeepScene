@@ -31,6 +31,8 @@ namespace VRPlayer
         void draw_contents(Utils::UI::ContentExtent* inout_extent_ptr) override;
 
     private:
+        typedef std::vector<VRPlayer::AppInstaller::DependencyPackage> DependencyPackages;
+
         bool draw_app_card     (const size_t& in_n_app);
         void draw_app_list     ();
         /* A label in a tinted box at the cursor, as big as get_badge_size() says. The tooltip is shown while the pointer is over it. */
@@ -45,32 +47,34 @@ namespace VRPlayer
         void draw_header       ();
         void draw_install_error();
         void draw_launch_area  ();
+        /* The window that says which files the application still needs, and gets them if the person wants it. How to get them by hand is said only if that failed. */
+        void draw_missing_files();
         void draw_progress_bar (const float&       in_fraction,
                                 const std::string& in_text);
-        /* The window that says which files the application needs that DeepScene cannot give it, and how to get them (see AppCatalog::RequiredFiles). */
-        void draw_required_files();
         void draw_thumbnail_credit();
         void draw_vr_settings  ();
         void draw_window_buttons();
         void fit_width_to_titles();
         bool is_launch_possible() const;
         void launch            ();
-        /* Starts an application that is on the disk, or says which files it still needs. */
+        /* Starts an application that is on the disk, or opens the window about the files it still needs. */
         void launch_installed_app(const size_t& in_n_app);
         void select_defaults   ();
         void set_up_style      ();
         void start_app         (const size_t& in_n_app);
+        /* Starts to get the files that the application still needs. It is launched when they are there. */
+        void start_getting_missing_files(const size_t& in_n_app);
         void start_install     ();
         void update_install    ();
-        /* Looks for the required files of every application, once a second at most, so the window notices when the person has put them in place. */
+        /* Looks for the files that every application depends on, once a second at most, so the window notices when the person has put them in place. */
         void update_missing_files();
         void update_session    ();
         void update_thumbnails ();
         void update_transitions();
 
         static ImVec2                   get_badge_size    (const std::string& in_text);
-        /* The names with commas between them. */
-        static std::string              get_name_list_text(const std::vector<std::string>& in_name_vec);
+        /* The names of the files in the packages, with commas between them. */
+        static std::string              get_name_list_text(const DependencyPackages& in_package_vec);
         static std::string              get_size_text     (const uint64_t& in_n_bytes);
         static Utils::UI::WindowOptions get_window_options();
 
@@ -88,12 +92,15 @@ namespace VRPlayer
         std::string                          m_install_error;    /* text of the install error window                       */
         VRPlayer::AppInstaller::AppInstaller m_installer;
         int                                  m_installing_app;   /* index into the catalog; -1 if none is being installed  */
+        bool                                 m_is_getting_missing_files; /* what the installer does is for the missing files */
         bool                                 m_is_sized;         /* the width of the window has been set to fit the titles */
         bool                                 m_is_status_error;
         bool                                 m_is_styled;
         bool                                 m_pace_to_headset;  /* no control in the window: always on */
-        std::vector<std::vector<std::string> > m_missing_file_name_vec_vec; /* per application, the required files that are not there */
+        int                                  m_missing_files_app; /* index into the catalog: whose missing files the window is about  */
+        std::string                          m_missing_files_error; /* why they could not be got; empty if that was not tried */
         double                               m_missing_files_n_seconds_next; /* when to look for them again, in the time of the window  */
+        std::vector<DependencyPackages>      m_missing_package_vec_vec; /* per application, what has to be got before it can start */
         int                                  m_overlay_app;      /* the application m_push_overlay was set for; -1 if none */
         bool                                 m_push_overlay;     /* the draws that the recipe leaves alone are pushed toward the viewer */
         bool                                 m_write_log;        /* no control in the window: off unless the program was started with --log */
@@ -101,11 +108,10 @@ namespace VRPlayer
         int                                  m_resolution_custom_width;
         int                                  m_resolution_index; /* index into the resolution choices; the first ones are fractions of the headset size */
         std::string                          m_running_app_name;
-        int                                  m_required_files_app; /* index into the catalog: whose required files the window is about  */
         int                                  m_selected_app;    /* index into the catalog; -1 if the catalog is empty    */
         AppSession                           m_session;
         bool                                 m_should_open_install_error;
-        bool                                 m_should_open_required_files;
+        bool                                 m_should_open_missing_files;
         std::string                          m_status;
         Utils::Files::HttpDownloader         m_thumbnail_downloader; /* the fetcher's own: a downloader is not shared between threads */
         std::vector<float>                   m_thumbnail_fade_vec;   /* per card, 0 to 1: how far its picture has faded in           */

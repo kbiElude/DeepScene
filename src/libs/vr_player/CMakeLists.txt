@@ -7,6 +7,6 @@ file(GLOB_RECURSE Sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
 add_library(VRPlayerBackend STATIC ${Sources})
 
 target_include_directories(VRPlayerBackend PUBLIC "${DemoVRPlayer_SOURCE_DIR}/src/libs")
-target_link_libraries     (VRPlayerBackend PUBLIC Analysis Utils)
+target_link_libraries     (VRPlayerBackend PUBLIC Analysis InjectionLauncher Utils)
 
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${Sources})

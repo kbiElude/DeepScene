@@ -10,6 +10,7 @@
 #include "vr_player/app_installer/app_installer.h"
 #include "utils/files/directory_operations.h"
 #include "utils/files/sha256.h"
+#include "cabinet_fixture.h"
 #include "temp_directory.h"
 #include "zip_builder.h"
 #include <Windows.h>
@@ -388,4 +389,94 @@ TEST_F(AppInstallerTest, AProgramThatCannotBeChangedLeavesNothingBehind)
 
     EXPECT_FALSE(m_installer.start(m_spec,
                                   &error) );
+}
+
+/* A package of the test, with two files in a cabinet inside the attached one. */
+static VRPlayer::AppInstaller::DependencyPackage make_dependency_package(FakeDownloader* inout_downloader_ptr)
+{
+    const std::string                         installer_bytes = Tests::CabinetFixture::get_installer_bytes();
+    VRPlayer::AppInstaller::DependencyPackage result;
+
+    result.cabinet_name    = "inner.cab";
+    result.file_vec        = {{"one.dll", "FL_one_dll", ""}, {"two.dll", "FL_two_dll", ""}};
+    result.n_archive_bytes = installer_bytes.size();
+    result.url_vec         = {"https://one.example/setup.exe"};
+
+    Utils::Files::Sha256::hash_bytes(installer_bytes.data(),
+                                     installer_bytes.size(),
+                                    &result.sha256_hex);
+    Utils::Files::Sha256::hash_bytes("first file",
+                                     10,
+                                    &result.file_vec.at(0).sha256_hex);
+    Utils::Files::Sha256::hash_bytes("second file",
+                                     11,
+                                    &result.file_vec.at(1).sha256_hex);
+
+    inout_downloader_ptr->m_bytes_map["https://one.example/setup.exe"] = installer_bytes;
+
+    return result;
+}
+
+TEST_F(AppInstallerTest, TheFilesAnApplicationDependsOnComeOutOfTheirPackage)
+{
+    const std::string directory = m_directory.get_path() + "\\apps\\app";
+    std::string       error;
+    const auto        package   = make_dependency_package(&m_downloader);
+
+    ASSERT_TRUE(Utils::Files::DirectoryOperations::create_directories(directory,
+                                                                     &error) ) << error;
+    ASSERT_TRUE(m_installer.start_dependencies({package},
+                                               directory,
+                                              &error) ) << error;
+
+    const VRPlayer::AppInstaller::InstallProgress progress = wait_for_end_of_installation();
+
+    ASSERT_EQ   (progress.phase,
+                 VRPlayer::AppInstaller::InstallPhase::DONE) << progress.message;
+    EXPECT_EQ   (get_text(directory + "\\one.dll"),
+                 "first file");
+    EXPECT_EQ   (get_text(directory + "\\two.dll"),
+                 "second file");
+    EXPECT_FALSE(Utils::Files::DirectoryOperations::is_directory(directory + ".download") );
+}
+
+TEST_F(AppInstallerTest, NoFileOfAPackageIsUsedIfOneIsWrong)
+{
+    const std::string directory = m_directory.get_path() + "\\apps\\app";
+    std::string       error;
+    auto              package   = make_dependency_package(&m_downloader);
+
+    package.file_vec.at(1).sha256_hex = std::string(64,
+                                                    'a');
+
+    ASSERT_TRUE(Utils::Files::DirectoryOperations::create_directories(directory,
+                                                                     &error) ) << error;
+    ASSERT_TRUE(m_installer.start_dependencies({package},
+                                               directory,
+                                              &error) ) << error;
+
+    const VRPlayer::AppInstaller::InstallProgress progress = wait_for_end_of_installation();
+
+    EXPECT_EQ  (progress.phase,
+                VRPlayer::AppInstaller::InstallPhase::FAILED);
+    EXPECT_NE  (progress.message.find("two.dll in the package is not the file"),
+                std::string::npos) << progress.message;
+    EXPECT_TRUE(Utils::Files::DirectoryOperations::is_directory_empty(directory) );
+}
+
+TEST_F(AppInstallerTest, APackageWithoutFilesOrAHashIsNotStarted)
+{
+    std::string error;
+    auto        package = make_dependency_package(&m_downloader);
+
+    package.sha256_hex = "";
+
+    EXPECT_FALSE(m_installer.start_dependencies({package},
+                                                m_directory.get_path(),
+                                               &error) );
+    EXPECT_FALSE(m_installer.start_dependencies({},
+                                                m_directory.get_path(),
+                                               &error) );
+    EXPECT_EQ   (m_downloader.m_n_calls,
+                 0);
 }
