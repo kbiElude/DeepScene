@@ -136,6 +136,7 @@
   <li>A run without the VR player has no size in the channel, unless the presenter was started first with <code>--eye-size</code>. The program then stays on the screen as it is, unless <code>APISTEREO_TARGET_EYE_WIDTH</code> and <code>_HEIGHT</code> are both set.</li>
   <li><code>InvisibleWindowManager</code> makes a window fully transparent and click-through. It is not hidden, because some programs pause while their window is hidden. It also tells the program that its window is always active, because some pause while it is not, and an invisible window is never the foreground one.</li>
   <li>The manager makes the window invisible again after each frame, since a program may restyle its window.</li>
+  <li>A program that is busy loading does not answer Windows. After five seconds, Windows covers such a window with a copy of its own, marked "not responding", and the copy is not transparent. The manager turns these copies off for the program.</li>
 </ul>
 
 <h2 id="frame">A frame</h2>

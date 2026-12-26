@@ -10,6 +10,9 @@ void Stereo::ConverterDLL::InvisibleWindowManager::add(const HWND& in_window)
     {
         m_window_set.insert(in_window);
 
+        /* Without this, Windows shows a visible copy of the window while the application does not handle messages for some seconds (a loading screen). */
+        ::DisableProcessWindowsGhosting();
+
         make_invisible(in_window);
         keep_active   (in_window);
     }
