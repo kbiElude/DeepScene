@@ -37,6 +37,31 @@ TEST(ResolutionPolicyTest, ExtentsAreMultipliedAndRoundedToTheNearestPixel)
                  765u);
 }
 
+TEST(ResolutionPolicyTest, TheHalfPixelOfAnAreaBecomesThatOfTheScaledArea)
+{
+    constexpr float                      TOLERANCE = 1.0e-8f;
+    Stereo::Core::PixelRect              area;
+    const Stereo::Core::ResolutionPolicy policy(1.5f);
+
+    area.height = 720;
+    area.width  = 1280;
+
+    const auto correction    = Stereo::Core::ResolutionPolicy::get_half_pixel_correction(area,
+                                                                                         policy.scale_rect(area) );
+    const auto no_correction = Stereo::Core::ResolutionPolicy::get_half_pixel_correction(area,
+                                                                                         area);
+
+    EXPECT_NEAR(correction.x,    0.5f / 1920.0f - 0.5f / 1280.0f, TOLERANCE);
+    EXPECT_NEAR(correction.y,    0.5f / 1080.0f - 0.5f / 720.0f,  TOLERANCE);
+    EXPECT_EQ  (no_correction.x, 0.0f);
+    EXPECT_EQ  (no_correction.y, 0.0f);
+
+    /* An area without pixels. */
+    EXPECT_EQ(Stereo::Core::ResolutionPolicy::get_half_pixel_correction(Stereo::Core::PixelRect(),
+                                                                        area).x,
+              0.0f);
+}
+
 TEST(ResolutionPolicyTest, APixelIsReadWhereTheCentreOfItIsInTheLargerImage)
 {
     const Stereo::Core::ResolutionPolicy identity(1.0f);

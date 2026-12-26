@@ -80,6 +80,7 @@ namespace Tests
             std::map<DWORD, FakeObject*>              texture_map;
             MethodTable                               texture_table      = {};
             ConstantMap                               vertex_constant_map;          /* without the shift */
+            std::array<float, 2>                      vertex_correction  = {};      /* the half pixel, in x and y */
             float                                     vertex_shift       = 0.0f;
             D3D9::D3DVIEWPORT9                        viewport           = {};
 
@@ -366,7 +367,8 @@ namespace Tests
 
             if (in_register == VERTEX_SHIFT_REGISTER)
             {
-                self->vertex_shift = in_data_ptr[0];
+                self->vertex_correction = {in_data_ptr[2], in_data_ptr[3]};
+                self->vertex_shift      = in_data_ptr[0];
             }
             else
             {

@@ -314,6 +314,18 @@ namespace
             }
         }
 
+        /* A shader can correct an offset of half a pixel of the picture, wherever it draws to. */
+        void check_correction(const float& in_scale) const
+        {
+            constexpr float APP_OFFSET  = 0.5f / static_cast<float>(TARGET_EXTENT);
+            const float     real_offset = APP_OFFSET / in_scale;
+
+            for (const auto& correction : m_device.vertex_correction)
+            {
+                EXPECT_NEAR(APP_OFFSET + correction, real_offset, 1.0e-7f);
+            }
+        }
+
         /* What the device has is that many times larger than what the application has bound. */
         void check_sizes(const float& in_scale) const
         {
@@ -393,9 +405,10 @@ namespace
                 const float           scale            = (m_shader_ptr->is_target_fixed) ? 1.0f
                                                                                          : m_scale;
 
-                check_constants(m_shader_ptr == &m_each_eye_shader,
-                                scale);
-                check_sizes    (scale);
+                check_constants (m_shader_ptr == &m_each_eye_shader,
+                                 scale);
+                check_correction(scale);
+                check_sizes     (scale);
 
                 for (const auto& texture_pair : m_device.texture_map)
                 {
@@ -912,15 +925,35 @@ TEST_F(D3D9EyeCallRepeaterLargerTest, AShaderIsGivenWhatTheApplicationWouldGiveI
     EXPECT_EQ(m_device.vertex_constant_map[VERTEX_INPUT_REGISTER], VERTEX_F32VEC);
 }
 
+TEST_F(D3D9EyeCallRepeaterLargerTest, TheHalfPixelIsThatOfThePictureInATargetOfAnotherSize)
+{
+    FakeObject* const texture_ptr = m_device.create_texture(TARGET_EXTENT / 2, D3D9::D3DFMT_A8R8G8B8, D3D9::D3DUSAGE_RENDERTARGET);
+
+    m_repeater.on_texture_created(reinterpret_cast<D3D9::IDirect3DTexture9*>(texture_ptr) );
+
+    bind_depth_buffer (nullptr);
+    bind_render_target(0, texture_ptr->surface_ptr);
+    bind_pixel_shader (&m_each_eye_filling_shader);
+
+    ASSERT_TRUE(draw() ) << m_error;
+
+    EXPECT_NEAR(m_device.vertex_correction.at(0), 0.5f / static_cast<float>(LARGER_EXTENT) - 0.5f / static_cast<float>(TARGET_EXTENT), 1.0e-7f);
+}
+
 TEST_F(D3D9EyeCallRepeaterLargerTest, AStepOfASimulationKeepsItsSize)
 {
     FakeObject* const texture_ptr = create_target_texture();
     const size_t      n_objects   = m_device.object_ptr_vec.size();
 
+    /* From a larger draw before it. */
+    m_device.vertex_correction.fill(1.0f);
+
     bind_render_target(0, texture_ptr->surface_ptr);
     bind_pixel_shader (&m_once_shader);
 
     ASSERT_TRUE(draw() ) << m_error;
+
+    check_correction(1.0f);
 
     EXPECT_EQ(m_device.n_copies,                                                      0u);
     EXPECT_EQ(m_device.object_ptr_vec.size(),                                         n_objects);
@@ -984,6 +1017,32 @@ TEST_F(D3D9EyeCallRepeaterLargerTest, ACopyOfALargerPictureIsMadeAtThatSize)
         EXPECT_EQ(copy.destination_rect.top,    30);
         EXPECT_EQ(copy.destination_rect.right,  45);
         EXPECT_EQ(copy.destination_rect.bottom, 60);
+    }
+}
+
+TEST_F(D3D9EyeCallRepeaterLargerTest, ACopyOfAPictureThatKeepsItsSizeKeepsItsRectangle)
+{
+    FakeObject* const destination_ptr = create_target_texture()->surface_ptr;
+    const RECT        rectangle       = {10, 20, 30, 40};
+    FakeObject* const source_ptr      = create_target_texture()->surface_ptr;
+
+    bind_render_target(0, source_ptr);
+    bind_pixel_shader (&m_edited_shader);
+
+    ASSERT_TRUE(draw() ) << m_error;
+    ASSERT_TRUE(copy(source_ptr, destination_ptr, nullptr) ) << m_error;
+
+    m_device.copy_vec.clear();
+
+    ASSERT_TRUE(copy(source_ptr, destination_ptr, &rectangle) ) << m_error;
+    ASSERT_EQ  (m_device.copy_vec.size(), 2u);
+
+    for (const auto& copy : m_device.copy_vec)
+    {
+        EXPECT_EQ(copy.destination_rect.left,   rectangle.left);
+        EXPECT_EQ(copy.destination_rect.top,    rectangle.top);
+        EXPECT_EQ(copy.destination_rect.right,  rectangle.right);
+        EXPECT_EQ(copy.destination_rect.bottom, rectangle.bottom);
     }
 }
 

@@ -58,6 +58,10 @@ namespace Stereo
                                        const uint32_t& in_width,
                                        const uint32_t& in_height);
 
+            /* Returns what a program that offsets by half a pixel of an area is off by when the area becomes the other one. */
+            static HalfPixelCorrection get_half_pixel_correction(const PixelRect& in_area,
+                                                                 const PixelRect& in_scaled_area);
+
             static float get_max_scale();
             static float get_min_scale();
 

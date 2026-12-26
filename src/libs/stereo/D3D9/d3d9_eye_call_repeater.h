@@ -251,6 +251,7 @@ namespace Stereo
             Analysis::Recipe::ResolutionMode                 m_draw_area_mode;           /* the size that the viewport of the device is for                */
             Core::EyeDrawPlanner                             m_draw_planner;
             D3D9EditedShaderTable::DrawTreatment             m_draw_treatment;
+            Core::HalfPixelCorrection                        m_half_pixel_correction;    /* for draws to larger targets, by the size of the back buffer    */
             bool                                             m_has_scene_draw;           /* for take_scene_draw()                                          */
             bool                                             m_is_treatment_known;       /* whether m_draw_treatment is about the shaders that are set now */
             D3D9EyeShiftConstantWriter                       m_pixel_constant_writer;

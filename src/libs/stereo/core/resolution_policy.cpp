@@ -42,6 +42,24 @@ float Stereo::Core::ResolutionPolicy::get_fit_scale(const uint32_t& in_target_wi
     return result;
 }
 
+Stereo::Core::HalfPixelCorrection Stereo::Core::ResolutionPolicy::get_half_pixel_correction(const PixelRect& in_area,
+                                                                                            const PixelRect& in_scaled_area)
+{
+    constexpr float     HALF_PIXEL = 0.5f;
+    HalfPixelCorrection result;
+
+    if (in_area.height        > 0 &&
+        in_area.width         > 0 &&
+        in_scaled_area.height > 0 &&
+        in_scaled_area.width  > 0)
+    {
+        result.x = HALF_PIXEL / static_cast<float>(in_scaled_area.width)  - HALF_PIXEL / static_cast<float>(in_area.width);
+        result.y = HALF_PIXEL / static_cast<float>(in_scaled_area.height) - HALF_PIXEL / static_cast<float>(in_area.height);
+    }
+
+    return result;
+}
+
 float Stereo::Core::ResolutionPolicy::get_max_scale()
 {
     return 4.0f;

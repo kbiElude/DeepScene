@@ -9,6 +9,7 @@
 #include "D3D9/d3d9_shader_draw_analyzer.h"
 #include "interception/core/D3D9Utils/methods.h"
 #include "stereo/core/eye_shift_planner.h"
+#include "stereo/core/resolution_policy.h"
 #include "stereo/D3D9/d3d9_rect_converter.h"
 #include <algorithm>
 #include <string.h>
@@ -157,8 +158,8 @@ void Stereo::ConverterDLL::D3D9EyeRenderer::bind_placed_state()
         m_placed_state.viewport.Y      = placed_area.y;
 
         /* The application has offset its vertices and texture coordinates by half a pixel of the viewport that it knows. */
-        m_placed_state.half_pixel_correction.x = 0.5f / static_cast<float>(placed_area.width)  - 0.5f / static_cast<float>(area.width);
-        m_placed_state.half_pixel_correction.y = 0.5f / static_cast<float>(placed_area.height) - 0.5f / static_cast<float>(area.height);
+        m_placed_state.half_pixel_correction = Core::ResolutionPolicy::get_half_pixel_correction(area,
+                                                                                                 placed_area);
     }
 
     m_functions.set_viewport_func_ptr    (m_device_ptr,

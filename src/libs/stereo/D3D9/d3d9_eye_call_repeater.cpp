@@ -529,12 +529,16 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::draw_for_eye(const CallFunction&      in
                                                      const TargetCopyId&      in_copy_id,
                                                      std::string*             out_error_ptr)
 {
-    const size_t   n_eye               = (in_copy_id.eye == Analysis::Recipe::Eye::RIGHT) ? 1
-                                                                                          : 0;
-    bool           result              = false;
-    const auto     set_vertex_func_ptr = APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF>(m_device_ptr,
-                                                                                                                                                  Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF);
-    const uint32_t shift_register      = m_shader_table.get_shift_register();
+    const bool                      is_corrected          = (m_draw_treatment.is_pixel_aligned                                               &&
+                                                             in_copy_id.resolution_mode == Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE);
+    const Core::HalfPixelCorrection half_pixel_correction = (is_corrected) ? m_half_pixel_correction
+                                                                           : Core::HalfPixelCorrection();
+    const size_t                    n_eye                 = (in_copy_id.eye == Analysis::Recipe::Eye::RIGHT) ? 1
+                                                                                                             : 0;
+    bool                            result                = false;
+    const auto                      set_vertex_func_ptr   = APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF>(m_device_ptr,
+                                                                                                                                                                     Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF);
+    const uint32_t                  shift_register        = m_shader_table.get_shift_register();
 
     if (bind_targets(in_copy_id,
                      out_error_ptr) == false)
@@ -553,7 +557,7 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::draw_for_eye(const CallFunction&      in
                                        m_device_ptr,
                                        shift_register,
                                        in_plan.vertex_shift_array.at(n_eye),
-                                       Core::HalfPixelCorrection(),
+                                       half_pixel_correction,
                                        out_error_ptr) == false)
     {
         goto end;
@@ -1292,8 +1296,11 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::on_device_reset(Interception::Hooks::D3D
 
     Interception::Hooks::D3D9::IDirect3DSurface9* depth_buffer_ptr  = nullptr;
     HRESULT                                       hresult           = 0;
+    Core::PixelRect                               picture;
+    const Core::ResolutionPolicy                  policy            = m_target_table.get_resolution_policy();
     Interception::Hooks::D3D9::IDirect3DSurface9* render_target_ptr = nullptr;
     bool                                          result            = false;
+    Core::PixelRect                               scaled_picture;
 
     release();
 
@@ -1326,6 +1333,13 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::on_device_reset(Interception::Hooks::D3D
     /* This sets the viewport and the scissor rectangle, too. */
     on_render_target_set(0, /* in_n_target */
                          render_target_ptr);
+
+    /* A program offsets by half a pixel of its picture, also where it draws to a target of another size. */
+    picture.height          = m_viewport.Height;
+    picture.width           = m_viewport.Width;
+    scaled_picture          = policy.scale_rect                                (picture);
+    m_half_pixel_correction = Core::ResolutionPolicy::get_half_pixel_correction(picture,
+                                                                                scaled_picture);
 
     /* Fails if the application asked for a device without a depth buffer. */
     hresult = get_depth_buffer_func_ptr(in_device_ptr,
