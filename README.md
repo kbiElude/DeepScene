@@ -23,7 +23,7 @@ Pick a demo, press **Launch**, and enjoy the show.
 | [Tesla](https://www.pouet.net/prod.php?which=33) | Sunflower | 2000 |
 | [we cell](https://www.pouet.net/prod.php?which=13028) | Kewlers | 2004 |
 
-## [⬇️ Download the latest release](https://github.com/kbiElude/DeepScene/releases/download/v1.1.0/DeepScene-v1.1.0-windows.zip)
+## [⬇️ Download the latest release](https://github.com/kbiElude/DeepScene/releases/download/v1.2.0/DeepScene-v1.2.0-windows.zip)
 
 Your VR headset needs to support OpenXR. Tested with the Meta Quest 3.
 
