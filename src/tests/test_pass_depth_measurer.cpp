@@ -6,6 +6,7 @@
  */
 #include <gtest/gtest.h>
 #include "stereo/core/pass_depth_measurer.h"
+#include <cmath>
 #include <vector>
 
 namespace
@@ -87,7 +88,8 @@ TEST(PassDepthMeasurer, ADepthReadAtOnceBelongsToTheFrameBeingMade)
     ASSERT_TRUE(measurer.end_pass() );
 
     measurer.add_result_now(depth_vec.data(),
-                            depth_vec.size() );
+                            depth_vec.size(),
+                            false); /* in_is_depth_unwritten */
     measurer.end_frame     (0);
 
     ASSERT_TRUE(measurer.take_ready(&range,
@@ -103,6 +105,52 @@ TEST(PassDepthMeasurer, ADepthReadAtOnceBelongsToTheFrameBeingMade)
                     range.median_depth);
 }
 
+TEST(PassDepthMeasurer, WhatIsBehindDrawsThatWriteNoDepthIsInfinitelyFarAway)
+{
+    const std::vector<float>        depth_vec = make_depths();
+    Stereo::Core::PassDepthMeasurer measurer(true /* in_is_measuring */,
+                                             0.01f);
+
+    for (const bool is_read_later : {false, true})
+    {
+        Stereo::Core::DepthRange       range;
+        Stereo::Core::PendingDepthRead read;
+        float                          x_scale = 0.0f;
+
+        measurer.on_affected_draw(make_perspective() );
+
+        ASSERT_TRUE(measurer.end_pass() );
+
+        if (is_read_later)
+        {
+            measurer.add_pending(0,
+                                 true); /* in_is_depth_unwritten */
+
+            ASSERT_TRUE(measurer.pop_pending(false, /* in_only_older_frames */
+                                            &read) );
+
+            measurer.add_result(read,
+                                depth_vec.data(),
+                                depth_vec.size() );
+        }
+        else
+        {
+            measurer.add_result_now(depth_vec.data(),
+                                    depth_vec.size(),
+                                    true); /* in_is_depth_unwritten */
+        }
+
+        measurer.end_frame(0);
+
+        ASSERT_TRUE(measurer.take_ready(&range,
+                                        &x_scale) );
+
+        EXPECT_TRUE(range.is_depth_unwritten);
+        EXPECT_TRUE(std::isinf(range.far_depth) );
+        EXPECT_GT  (range.near_depth, 1.0f);
+    }
+}
+
 TEST(PassDepthMeasurer, ADepthThatComesLaterBelongsToTheFrameItsReadStartedIn)
 {
     Stereo::Core::PassDepthMeasurer measurer(true /* in_is_measuring */,
@@ -116,7 +164,8 @@ TEST(PassDepthMeasurer, ADepthThatComesLaterBelongsToTheFrameItsReadStartedIn)
 
     ASSERT_TRUE(measurer.end_pass() );
 
-    measurer.add_pending(3);
+    measurer.add_pending(3,
+                         false); /* in_is_depth_unwritten */
     measurer.end_frame  (1);
 
     EXPECT_FALSE(measurer.take_ready(&range,
@@ -151,9 +200,40 @@ TEST(PassDepthMeasurer, APassWithOneDepthEverywhereGivesTheFrameNone)
     ASSERT_TRUE(measurer.end_pass() );
 
     measurer.add_result_now(depth_vec.data(),
-                            depth_vec.size() );
+                            depth_vec.size(),
+                            false); /* in_is_depth_unwritten */
     measurer.end_frame     (0);
 
     EXPECT_FALSE(measurer.take_ready(&range,
                                      &x_scale) );
+}
+
+TEST(PassDepthMeasurer, ASmallPartOfThePictureIsEnoughOnlyForDrawsThatWriteNoDepth)
+{
+    /* The rest of the picture was not drawn to. */
+    std::vector<float>              depth_vec = make_depths();
+    Stereo::Core::PassDepthMeasurer measurer(true /* in_is_measuring */,
+                                             0.01f);
+
+    depth_vec.resize(depth_vec.size() * 200,
+                     1.0f);
+
+    for (const bool is_depth_unwritten : {false, true})
+    {
+        Stereo::Core::DepthRange range;
+        float                    x_scale = 0.0f;
+
+        measurer.on_affected_draw(make_perspective() );
+
+        ASSERT_TRUE(measurer.end_pass() );
+
+        measurer.add_result_now(depth_vec.data(),
+                                depth_vec.size(),
+                                is_depth_unwritten);
+        measurer.end_frame     (0);
+
+        EXPECT_EQ(measurer.take_ready(&range,
+                                      &x_scale),
+                  is_depth_unwritten);
+    }
 }

@@ -50,7 +50,8 @@ bool Analysis::Recipe::ShaderRecipeChecker::check_scenes(const Comfort& in_comfo
 
     for (const auto& scene_comfort : in_comfort.scene_override_vec)
     {
-        if (scene_comfort.nothing_nearer_than == 0.0f)
+        if (scene_comfort.is_depth_unwritten  == false &&
+            scene_comfort.nothing_nearer_than == 0.0f)
         {
             names_shapes = true;
         }

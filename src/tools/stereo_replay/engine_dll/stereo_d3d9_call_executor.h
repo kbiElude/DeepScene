@@ -53,6 +53,9 @@ namespace Stereo
                 bool execute           (const Capture::APIDumpLoader::DumpedAPICall&   in_call,
                                         const ::Replay::ReplayEngineDLL::IChunkSource& in_chunk_source,
                                         std::string*                                   out_error_ptr) override;
+
+                bool is_measured_depth_unwritten() const override;
+
                 bool makes_both_eyes   ()                                                       const override;
                 void on_frame_presented()                                                             override;
                 bool read_depth        (const Stereo::Core::PixelRect&                 in_picture,

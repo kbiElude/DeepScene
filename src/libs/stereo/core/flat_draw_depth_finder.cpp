@@ -4,6 +4,8 @@
  */
 #include "stereo/core/flat_draw_depth_finder.h"
 
+#include <algorithm>
+
 void Stereo::Core::FlatDrawDepthFinder::clear()
 {
     for (auto& source_pair : m_source_map)
@@ -65,6 +67,13 @@ bool Stereo::Core::FlatDrawDepthFinder::on_draw(const Analysis::Recipe::EditedPi
                 *out_error_ptr = "The constant that the recipe names for the depth of a draw (flat_depth) has no depth in it.";
                 result         = false;
             }
+            else
+            if (source.flat_depth.spread > 1.0f)
+            {
+                *out_depth_ptr = spread_depth(source.flat_depth,
+                                              source.depth_constant,
+                                              *out_depth_ptr);
+            }
         }
     }
 
@@ -82,4 +91,43 @@ void Stereo::Core::FlatDrawDepthFinder::set_edit_set(const Analysis::Recipe::Sha
             m_source_map[pixel_shader.code_hash].flat_depth = pixel_shader.flat_depth;
         }
     }
+}
+
+float Stereo::Core::FlatDrawDepthFinder::spread_depth(const Analysis::Recipe::FlatDepth&                     in_flat_depth,
+                                                      const Analysis::Recipe::ShaderConstantTable::Constant& in_depth_constant,
+                                                      const float&                                           in_depth)
+{
+    constexpr float HALF = 0.5f;
+
+    float far_depth  = in_depth;
+    float near_depth = in_depth;
+    float result     = in_depth;
+
+    for (const uint32_t component : in_flat_depth.component_vec)
+    {
+        const float depth = in_depth_constant.at(component);
+
+        /* The other draws of the row may have no depth. */
+        if (depth > 0.0f)
+        {
+            far_depth  = (std::max)(far_depth,
+                                    depth);
+            near_depth = (std::min)(near_depth,
+                                    depth);
+        }
+    }
+
+    const float middle_depth = (near_depth + far_depth) * HALF;
+
+    if (middle_depth > near_depth)
+    {
+        const float max_spread = middle_depth * HALF / (middle_depth - near_depth);
+        const float spread     = (std::min)(in_flat_depth.spread,
+                                            (std::max)(max_spread,
+                                                       1.0f) );
+
+        result = middle_depth + (in_depth - middle_depth) * spread;
+    }
+
+    return result;
 }

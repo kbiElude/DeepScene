@@ -67,10 +67,13 @@ namespace Stereo
             /* The frame ends, after its last pass. */
             void end_measuring_frame();
 
-            /* The depth buffer is about to be cleared or replaced, or the frame ends. The texture is that of the depth buffer, nullptr if there is none. */
+            /* The depth buffer is about to be cleared or replaced, or the frame ends. The texture is that of the depth buffer, nullptr if there is none. in_is_depth_unwritten: see
+             * Core::DepthRange::is_depth_unwritten.
+             */
             void end_measuring_pass(Interception::Hooks::D3D9::IDirect3DTexture9* in_depth_texture_ptr,
                                     const uint32_t&                               in_texture_width,
-                                    const uint32_t&                               in_texture_height);
+                                    const uint32_t&                               in_texture_height,
+                                    const bool&                                   in_is_depth_unwritten);
 
             /* A draw of the scene has the projection. in_picture is the part of the depth buffer that the left eye has it in. */
             void follow_scene_camera(const Analysis::APIDumpAnalysis::DrawProjection& in_projection,

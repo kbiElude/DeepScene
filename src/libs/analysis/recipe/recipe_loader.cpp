@@ -1676,11 +1676,30 @@ bool Analysis::Recipe::RecipeLoader::parse_comfort(const Utils::Json::JsonValue&
 
         for (const auto& scene_comfort : out_comfort_ptr->scene_override_vec)
         {
-            if (scene_comfort.nothing_nearer_than >  0.0f &&
-                out_comfort_ptr->measures_depth   == false)
+            const bool has_far_limit  = (out_comfort_ptr->max_far_parallax  > 0.0f ||
+                                         scene_comfort.max_far_parallax     > 0.0f);
+            const bool has_near_limit = (out_comfort_ptr->max_near_parallax > 0.0f ||
+                                         scene_comfort.max_near_parallax    > 0.0f);
+            const bool is_measured    = (scene_comfort.is_depth_unwritten          ||
+                                         scene_comfort.nothing_nearer_than  > 0.0f);
+
+            if (is_measured                     &&
+                out_comfort_ptr->measures_depth == false)
+            {
+                *out_error_ptr = in_path                                                                         +
+                                 ((scene_comfort.is_depth_unwritten) ? ".scene_overrides: unwritten_depth"
+                                                                     : ".scene_overrides: nothing_nearer_than") +
+                                 " needs measure_depth";
+
+                goto end;
+            }
+
+            if (scene_comfort.balances_convergence &&
+                (has_far_limit  == false           ||
+                 has_near_limit == false) )
             {
                 *out_error_ptr = in_path +
-                                 ".scene_overrides: nothing_nearer_than needs measure_depth";
+                                 ".scene_overrides: balance_convergence needs max_far_parallax and max_near_parallax, for the scene or for all of them";
 
                 goto end;
             }
@@ -2287,6 +2306,7 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::Json
     const auto*       hash_ptr            = in_value.find_ptr("hash");
     const std::string hash_path           = in_path +
                                             ".hash";
+    bool              has_matrix          = false;
     const auto*       inputs_ptr          = in_value.find_ptr("resolution_inputs");
     const std::string inputs_path         = in_path +
                                             ".resolution_inputs";
@@ -2312,7 +2332,7 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::Json
     }
 
     if (check_keys(in_value,
-                   {"camera_matrix", "edits", "hash", "note", "pixel_alignment", "pixel_shaders", "position_matrix", "resolution_inputs", "shift"},
+                   {"camera_matrix", "edits", "hash", "limit_near_parallax", "measure_unwritten_depth", "note", "pixel_alignment", "pixel_shaders", "position_matrix", "resolution_inputs", "shift"},
                    in_path,
                    out_error_ptr) == false)
     {
@@ -2480,6 +2500,48 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::Json
         {
             goto end;
         }
+    }
+
+    if (parse_optional_bool(in_value,
+                            in_path,
+                            "limit_near_parallax",
+                           &out_shader_ptr->limits_near_parallax,
+                            out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (parse_optional_bool(in_value,
+                            in_path,
+                            "measure_unwritten_depth",
+                           &out_shader_ptr->measures_unwritten_depth,
+                            out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (out_shader_ptr->limits_near_parallax                      &&
+        (out_shader_ptr->shift_mode == ShaderShiftMode::NEVER     ||
+         inout_edit_set_ptr->near_parallax_limit.is_enabled == false) )
+    {
+        *out_error_ptr = in_path +
+                         ".limit_near_parallax: it needs near_parallax_limit in the section, and a shader that is shifted";
+
+        goto end;
+    }
+
+    has_matrix = (camera_matrix_ptr != nullptr ||
+                  matrix_ptr        != nullptr);
+
+    if (out_shader_ptr->measures_unwritten_depth              &&
+        (has_matrix                 == false                  ||
+         out_shader_ptr->shift_mode == ShaderShiftMode::NEVER ||
+         inout_edit_set_ptr->pixel_shader_vec.empty() ) )
+    {
+        *out_error_ptr = in_path +
+                         ".measure_unwritten_depth: it needs a camera_matrix or a position_matrix, a shader that is shifted, and the list pixel_shaders of the section";
+
+        goto end;
     }
 
     result = true;
@@ -2847,6 +2909,7 @@ bool Analysis::Recipe::RecipeLoader::parse_flat_depth(const Utils::Json::JsonVal
                                         ".components";
     const auto*       from_ptr        = in_value.find_ptr("from_shader");
     bool              result          = false;
+    const auto*       spread_ptr      = in_value.find_ptr("spread");
 
     *out_flat_depth_ptr = FlatDepth();
 
@@ -2859,7 +2922,7 @@ bool Analysis::Recipe::RecipeLoader::parse_flat_depth(const Utils::Json::JsonVal
     }
 
     if (check_keys(in_value,
-                   {"binding", "components", "from_shader", "register"},
+                   {"binding", "components", "from_shader", "register", "spread"},
                    in_path,
                    out_error_ptr) == false)
     {
@@ -2899,6 +2962,22 @@ bool Analysis::Recipe::RecipeLoader::parse_flat_depth(const Utils::Json::JsonVal
                                 out_error_ptr) == false)
     {
         goto end;
+    }
+
+    if (spread_ptr != nullptr)
+    {
+        constexpr float MAX_SPREAD = 100.0f;
+        constexpr float MIN_SPREAD = 1.0f;
+
+        if (parse_number_in_range(*spread_ptr,
+                                  in_path + ".spread",
+                                  MIN_SPREAD,
+                                  MAX_SPREAD,
+                                 &out_flat_depth_ptr->spread,
+                                  out_error_ptr) == false)
+        {
+            goto end;
+        }
     }
 
     out_flat_depth_ptr->is_enabled = true;
@@ -3206,6 +3285,138 @@ bool Analysis::Recipe::RecipeLoader::parse_matrix(const Utils::Json::JsonValue& 
     result = true;
 
 end:
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_near_parallax_limit(const Utils::Json::JsonValue& in_value,
+                                                               const std::string&            in_path,
+                                                               const ShaderBinding&          in_eye_shift_binding,
+                                                               NearParallaxLimit*            out_limit_ptr,
+                                                               std::string*                  out_error_ptr)
+{
+    constexpr float    MAX_PARALLAX = 0.5f;
+    constexpr float    MIN_PARALLAX = 0.001f;
+    constexpr uint32_t N_REGISTERS  = 1;
+
+    const auto* parallax_ptr = in_value.find_ptr("parallax");
+    bool        result       = false;
+
+    *out_limit_ptr = NearParallaxLimit();
+
+    if (in_value.type != Utils::Json::JsonValueType::OBJECT)
+    {
+        *out_error_ptr = in_path +
+                         ": expected an object";
+
+        goto end;
+    }
+
+    if (check_keys(in_value,
+                   {"binding", "parallax", "register"},
+                   in_path,
+                   out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (parallax_ptr == nullptr)
+    {
+        *out_error_ptr = in_path +
+                         ": binding, parallax and register are all needed";
+
+        goto end;
+    }
+
+    if (parse_shader_register(in_value,
+                              in_path,
+                              ShaderBindingKind::VS_FLOAT_CONSTANT,
+                              N_REGISTERS,
+                             &out_limit_ptr->binding,
+                              out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (out_limit_ptr->binding.index == in_eye_shift_binding.index)
+    {
+        *out_error_ptr = in_path +
+                         ".register: the limit has the register of the eye shift";
+
+        goto end;
+    }
+
+    if (parse_number_in_range(*parallax_ptr,
+                              in_path + ".parallax",
+                              MIN_PARALLAX,
+                              MAX_PARALLAX,
+                             &out_limit_ptr->parallax,
+                              out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    out_limit_ptr->is_enabled = true;
+    result                    = true;
+
+end:
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_number_in_range(const Utils::Json::JsonValue& in_value,
+                                                           const std::string&            in_path,
+                                                           const float&                  in_min_value,
+                                                           const float&                  in_max_value,
+                                                           float*                        out_value_ptr,
+                                                           std::string*                  out_error_ptr)
+{
+    /* A comparison with something that is not a number is false. */
+    const float value  = static_cast<float>(in_value.number_value);
+    const bool  result = (in_value.type == Utils::Json::JsonValueType::NUMBER &&
+                          value         >= in_min_value                       &&
+                          value         <= in_max_value);
+
+    if (result)
+    {
+        *out_value_ptr = value;
+    }
+    else
+    {
+        *out_error_ptr = in_path                      +
+                         ": expected a number from "  +
+                         std::to_string(in_min_value) +
+                         " to "                       +
+                         std::to_string(in_max_value);
+    }
+
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_optional_bool(const Utils::Json::JsonValue& in_object,
+                                                         const std::string&            in_path,
+                                                         const std::string&            in_key,
+                                                         bool*                         inout_value_ptr,
+                                                         std::string*                  out_error_ptr)
+{
+    bool              result    = true;
+    const auto* const value_ptr = in_object.find_ptr(in_key.c_str() );
+
+    if (value_ptr != nullptr)
+    {
+        result = (value_ptr->type == Utils::Json::JsonValueType::BOOL);
+
+        if (result)
+        {
+            *inout_value_ptr = value_ptr->bool_value;
+        }
+        else
+        {
+            *out_error_ptr = in_path +
+                             "."     +
+                             in_key  +
+                             ": expected true or false";
+        }
+    }
+
     return result;
 }
 
@@ -4234,6 +4445,7 @@ bool Analysis::Recipe::RecipeLoader::parse_scene_overrides(const Utils::Json::Js
         const bool        is_measured = (entry.find_ptr("nothing_nearer_than") != nullptr);
         SceneComfort      scene_comfort;
         const auto*       shape_ptr   = entry.find_ptr("shape");
+        uint32_t          n_names     = 0; /* ways in which the entry says which scene it means */
 
         if (entry.type != Utils::Json::JsonValueType::OBJECT)
         {
@@ -4243,32 +4455,52 @@ bool Analysis::Recipe::RecipeLoader::parse_scene_overrides(const Utils::Json::Js
         }
 
         if (check_keys(entry,
-                       {"convergence_distance", "max_far_parallax", "max_near_parallax", "max_separation", "nothing_nearer_than", "shape"},
+                       {"balance_convergence", "convergence_distance", "max_far_parallax", "max_near_parallax", "max_separation", "nothing_nearer_than", "shape", "unwritten_depth"},
                        entry_path,
                        out_error_ptr) == false)
         {
             goto end;
         }
 
-        if (is_measured)
+        if (parse_optional_bool(entry,
+                                entry_path,
+                                "balance_convergence",
+                               &scene_comfort.balances_convergence,
+                                out_error_ptr) == false)
         {
-            if (shape_ptr != nullptr)
-            {
-                *out_error_ptr = entry_path +
-                                 ": shape and nothing_nearer_than cannot be used together";
-
-                goto end;
-            }
+            goto end;
         }
-        else
+
+        if (parse_optional_bool(entry,
+                                entry_path,
+                                "unwritten_depth",
+                               &scene_comfort.is_depth_unwritten,
+                                out_error_ptr) == false)
         {
-            if (shape_ptr == nullptr)
-            {
-                *out_error_ptr = entry_path + ".shape is missing";
+            goto end;
+        }
 
-                goto end;
-            }
+        n_names += (is_measured)                      ? 1 : 0;
+        n_names += (scene_comfort.is_depth_unwritten) ? 1 : 0;
+        n_names += (shape_ptr != nullptr)             ? 1 : 0;
 
+        if (n_names == 0)
+        {
+            *out_error_ptr = entry_path + ".shape is missing";
+
+            goto end;
+        }
+
+        if (n_names > 1)
+        {
+            *out_error_ptr = entry_path +
+                             ": shape, nothing_nearer_than and unwritten_depth cannot be used together";
+
+            goto end;
+        }
+
+        if (shape_ptr != nullptr)
+        {
             if (parse_hex_key(*shape_ptr,
                               entry_path + ".shape",
                              &scene_comfort.shape_key,
@@ -4282,12 +4514,14 @@ bool Analysis::Recipe::RecipeLoader::parse_scene_overrides(const Utils::Json::Js
         {
             const bool is_other_measured = (other.nothing_nearer_than > 0.0f);
 
-            if (is_other_measured == is_measured &&
-                other.shape_key   == scene_comfort.shape_key)
+            if (is_other_measured        == is_measured                      &&
+                other.is_depth_unwritten == scene_comfort.is_depth_unwritten &&
+                other.shape_key          == scene_comfort.shape_key)
             {
-                *out_error_ptr = entry_path                                +
-                                 ((is_measured) ? ".nothing_nearer_than"
-                                                : ".shape")                +
+                *out_error_ptr = entry_path                                                         +
+                                 ((is_measured)                      ? ".nothing_nearer_than"
+                                : (scene_comfort.is_depth_unwritten) ? ".unwritten_depth"
+                                                                     : ".shape")                    +
                                  ": the scene is said twice";
 
                 goto end;
@@ -4333,6 +4567,15 @@ bool Analysis::Recipe::RecipeLoader::parse_scene_overrides(const Utils::Json::Js
                     *field.destination_ptr = static_cast<float>(number_ptr->number_value);
                 }
             }
+        }
+
+        if (scene_comfort.balances_convergence        &&
+            scene_comfort.convergence_distance > 0.0f)
+        {
+            *out_error_ptr = entry_path +
+                             ": balance_convergence and convergence_distance cannot be used together";
+
+            goto end;
         }
 
         out_override_vec_ptr->push_back(scene_comfort);
@@ -4705,7 +4948,9 @@ bool Analysis::Recipe::RecipeLoader::parse_shader_edit_set(const Utils::Json::Js
                                                 ".eye_shift";
     const auto*       format_ptr              = in_value.find_ptr("format");
     bool              has_edited_pixel_shader = false;
+    bool              has_limit_input         = false;
     bool              has_shift_input         = false;
+    const auto*       near_limit_ptr          = in_value.find_ptr("near_parallax_limit");
     const auto*       pixel_eye_shift_ptr     = in_value.find_ptr("pixel_eye_shift");
     const std::string pixel_eye_shift_path    = in_path +
                                                 ".pixel_eye_shift";
@@ -4728,7 +4973,7 @@ bool Analysis::Recipe::RecipeLoader::parse_shader_edit_set(const Utils::Json::Js
     }
 
     if (check_keys(in_value,
-                   {"eye_shift", "format", "pixel_eye_shift", "pixel_shaders", "shaders"},
+                   {"eye_shift", "format", "near_parallax_limit", "pixel_eye_shift", "pixel_shaders", "shaders"},
                    in_path,
                    out_error_ptr) == false)
     {
@@ -4763,6 +5008,18 @@ bool Analysis::Recipe::RecipeLoader::parse_shader_edit_set(const Utils::Json::Js
                              out_error_ptr) == false)
     {
         goto end;
+    }
+
+    if (near_limit_ptr != nullptr)
+    {
+        if (parse_near_parallax_limit(*near_limit_ptr,
+                                      in_path + ".near_parallax_limit",
+                                      out_edit_set_ptr->eye_shift_binding,
+                                     &out_edit_set_ptr->near_parallax_limit,
+                                      out_error_ptr) == false)
+        {
+            goto end;
+        }
     }
 
     if (pixel_shaders_ptr != nullptr)
@@ -4875,6 +5132,20 @@ bool Analysis::Recipe::RecipeLoader::parse_shader_edit_set(const Utils::Json::Js
     {
         has_shift_input |= has_resolution_input(shader.resolution_input_vec,
                                                 out_edit_set_ptr->eye_shift_binding);
+
+        if (shader.limits_near_parallax)
+        {
+            has_limit_input |= has_resolution_input(shader.resolution_input_vec,
+                                                    out_edit_set_ptr->near_parallax_limit.binding);
+        }
+    }
+
+    if (has_limit_input)
+    {
+        *out_error_ptr = in_path +
+                         ": the resolution_inputs of a shader have the register that the near_parallax_limit is in";
+
+        goto end;
     }
 
     if (has_shift_input)

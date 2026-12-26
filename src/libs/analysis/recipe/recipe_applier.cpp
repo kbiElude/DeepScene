@@ -331,7 +331,8 @@ const Analysis::Recipe::FixedDepthDraw* Analysis::Recipe::RecipeApplier::find_fi
 }
 
 const Analysis::Recipe::SceneComfort* Analysis::Recipe::RecipeApplier::find_measured_scene_comfort_ptr(const uint64_t& in_shape_key,
-                                                                                                       const float&    in_near_depth) const
+                                                                                                       const float&    in_near_depth,
+                                                                                                       const bool&     in_is_depth_unwritten) const
 {
     const SceneComfort* result_ptr = find_scene_comfort_ptr(in_shape_key);
 
@@ -339,8 +340,12 @@ const Analysis::Recipe::SceneComfort* Analysis::Recipe::RecipeApplier::find_meas
     {
         for (const auto& scene_comfort : m_recipe.comfort.scene_override_vec)
         {
-            if (scene_comfort.nothing_nearer_than > 0.0f &&
-                scene_comfort.nothing_nearer_than < in_near_depth)
+            const bool is_far_enough = (scene_comfort.nothing_nearer_than > 0.0f          &&
+                                        scene_comfort.nothing_nearer_than < in_near_depth);
+            const bool is_meant      = (in_is_depth_unwritten) ? scene_comfort.is_depth_unwritten
+                                                               : is_far_enough;
+
+            if (is_meant)
             {
                 result_ptr = &scene_comfort;
             }
@@ -356,7 +361,8 @@ const Analysis::Recipe::SceneComfort* Analysis::Recipe::RecipeApplier::find_scen
 
     for (const auto& scene_comfort : m_recipe.comfort.scene_override_vec)
     {
-        if (scene_comfort.nothing_nearer_than == 0.0f &&
+        if (scene_comfort.is_depth_unwritten  == false       &&
+            scene_comfort.nothing_nearer_than == 0.0f        &&
             scene_comfort.shape_key           == in_shape_key)
         {
             result_ptr = &scene_comfort;
@@ -404,10 +410,14 @@ Analysis::Recipe::ComfortLimits Analysis::Recipe::RecipeApplier::get_comfort_lim
                                      in_scene_ptr->max_near_parallax >  0.0f)   ? in_scene_ptr->max_near_parallax
                                                                                 : in_comfort.max_near_parallax;
 
+    const bool is_balanced = (in_comfort.balances_convergence        ||
+                              (in_scene_ptr != nullptr               &&
+                               in_scene_ptr->balances_convergence) );
+
     /* With both limits, d splits the total parallax s * scale * (1 / zn - 1 / zf) / 2 in the ratio of the limits, so the nearest
      * surfaces get exactly the near limit: 1 / d = 1 / zn - (1 / zn - 1 / zf) * near / (near + far).
      */
-    if (in_comfort.balances_convergence                                                           &&
+    if (is_balanced                                                                               &&
         (in_scene_ptr                   == nullptr || in_scene_ptr->convergence_distance <= 0.0f) &&
         max_near_parallax               >  0.0f                                                   &&
         max_far_parallax                >  0.0f                                                   &&

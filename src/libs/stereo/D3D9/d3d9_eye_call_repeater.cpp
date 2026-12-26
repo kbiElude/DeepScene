@@ -10,6 +10,7 @@
 Stereo::D3D9::D3D9EyeCallRepeater::D3D9EyeCallRepeater(const D3D9EditedShaderTable& in_shader_table)
     :m_device_ptr        (nullptr),
      m_draw_area_mode    (Analysis::Recipe::ResolutionMode::FIXED),
+     m_has_scene_depth   (false),
      m_has_scene_draw    (false),
      m_is_treatment_known(false),
      m_pixel_shader_ptr  (nullptr),
@@ -30,6 +31,8 @@ Stereo::D3D9::D3D9EyeCallRepeater::~D3D9EyeCallRepeater()
 void Stereo::D3D9::D3D9EyeCallRepeater::begin_frame(const float& in_eye_separation,
                                                     const float& in_convergence_distance)
 {
+    end_depth_pass();
+
     m_draw_planner.begin_frame(in_eye_separation,
                                in_convergence_distance);
 }
@@ -582,8 +585,25 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::draw_for_eye(const CallFunction&      in
 
     result = in_call_func();
 
+    if (result                                                    &&
+        in_plan.measures_unwritten_depth                          &&
+        m_has_scene_depth                 == false                &&
+        in_copy_id.eye                    == Analysis::Recipe::Eye::LEFT)
+    {
+        result = measure_unwritten_depth(in_call_func,
+                                         in_copy_id,
+                                         out_error_ptr);
+    }
+
 end:
     return result;
+}
+
+void Stereo::D3D9::D3D9EyeCallRepeater::end_depth_pass()
+{
+    m_has_scene_depth = false;
+
+    m_unwritten_depth_buffer.end_pass();
 }
 
 Interception::Hooks::D3D9::IDirect3DTexture9* Stereo::D3D9::D3D9EyeCallRepeater::find_depth_texture_ptr(Interception::Hooks::D3D9::D3DSURFACE_DESC* out_description_ptr) const
@@ -591,22 +611,24 @@ Interception::Hooks::D3D9::IDirect3DTexture9* Stereo::D3D9::D3D9EyeCallRepeater:
     Interception::Hooks::D3D9::IDirect3DTexture9* result_ptr = nullptr;
     const Target* const                           target_ptr = m_depth_slot.get_target_ptr();
 
+    if (is_measured_depth_unwritten() )
+    {
+        result_ptr = m_unwritten_depth_buffer.get_texture_ptr(&out_description_ptr->Width,
+                                                              &out_description_ptr->Height);
+    }
+    else
     if (target_ptr != nullptr)
     {
-        TargetCopyId copy_id;
+        const Core::PixelRect extent  = get_target_extent(*target_ptr,
+                                                          m_scene_draw_mode);
+        TargetCopyId          copy_id;
 
         copy_id.resolution_mode = m_scene_draw_mode;
 
-        *out_description_ptr = target_ptr->description;
-        result_ptr           = target_ptr->get_objects(copy_id).texture_ptr;
-
-        if (m_scene_draw_mode == Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE)
-        {
-            const auto& policy = m_target_table.get_resolution_policy();
-
-            out_description_ptr->Height = policy.scale_extent(target_ptr->description.Height);
-            out_description_ptr->Width  = policy.scale_extent(target_ptr->description.Width);
-        }
+        *out_description_ptr        = target_ptr->description;
+        out_description_ptr->Height = extent.height;
+        out_description_ptr->Width  = extent.width;
+        result_ptr                  = target_ptr->get_objects(copy_id).texture_ptr;
     }
 
     return result_ptr;
@@ -762,6 +784,25 @@ Analysis::Recipe::ResolutionMode Stereo::D3D9::D3D9EyeCallRepeater::get_picture_
                                             in_surface_ptr);
 }
 
+Stereo::Core::PixelRect Stereo::D3D9::D3D9EyeCallRepeater::get_target_extent(const Target&                           in_target,
+                                                                             const Analysis::Recipe::ResolutionMode& in_mode) const
+{
+    Core::PixelRect result;
+
+    result.height = in_target.description.Height;
+    result.width  = in_target.description.Width;
+
+    if (in_mode == Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE)
+    {
+        const auto& policy = m_target_table.get_resolution_policy();
+
+        result.height = policy.scale_extent(result.height);
+        result.width  = policy.scale_extent(result.width);
+    }
+
+    return result;
+}
+
 Stereo::D3D9::D3D9EyeCallRepeater::Target* Stereo::D3D9::D3D9EyeCallRepeater::get_target_ptr(Interception::Hooks::D3D9::IDirect3DSurface9* in_surface_ptr)
 {
     Target* result_ptr = m_target_table.find_target_ptr(in_surface_ptr);
@@ -784,10 +825,10 @@ Interception::Hooks::D3D9::D3DVIEWPORT9 Stereo::D3D9::D3D9EyeCallRepeater::get_v
     if (in_mode    == Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE &&
         target_ptr != nullptr)
     {
-        const auto&     policy        = m_target_table.get_resolution_policy();
-        Core::PixelRect rect;
-        const uint32_t  target_height = policy.scale_extent(target_ptr->description.Height);
-        const uint32_t  target_width  = policy.scale_extent(target_ptr->description.Width);
+        const Core::PixelRect extent = get_target_extent(*target_ptr,
+                                                         in_mode);
+        const auto&           policy = m_target_table.get_resolution_policy();
+        Core::PixelRect       rect;
 
         rect.height = m_viewport.Height;
         rect.width  = m_viewport.Width;
@@ -795,8 +836,8 @@ Interception::Hooks::D3D9::D3DVIEWPORT9 Stereo::D3D9::D3D9EyeCallRepeater::get_v
         rect.y      = m_viewport.Y;
 
         rect = policy.scale_rect(rect,
-                                 target_width,
-                                 target_height);
+                                 extent.width,
+                                 extent.height);
 
         result.Height = rect.height;
         result.Width  = rect.width;
@@ -823,6 +864,17 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::is_draw_replacing(const uint32_t& in_n_t
             m_write_state.is_alpha_blend_enabled           == FALSE                    &&
             m_write_state.is_alpha_test_enabled            == FALSE                    &&
             m_write_state.is_stencil_enabled               == FALSE);
+}
+
+bool Stereo::D3D9::D3D9EyeCallRepeater::is_measured_depth_unwritten() const
+{
+    uint32_t          height      = 0;
+    uint32_t          width       = 0;
+    const auto* const texture_ptr = m_unwritten_depth_buffer.get_texture_ptr(&width,
+                                                                             &height);
+
+    return (m_has_scene_depth == false   &&
+            texture_ptr       != nullptr);
 }
 
 bool Stereo::D3D9::D3D9EyeCallRepeater::is_picture_enlarged() const
@@ -900,6 +952,11 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::make_clear(const CallFunction& in_call_f
         const bool          is_stencil_cleared = ( (in_flags & Interception::Hooks::D3D9::D3DCLEAR_STENCIL) != 0 ||
                                                    is_without_stencil);
         Core::WrittenTarget written_target;
+
+        if (is_depth_cleared)
+        {
+            end_depth_pass();
+        }
 
         written_target.is_replaced = (is_depth_cleared     &&
                                       is_reached           &&
@@ -1115,6 +1172,8 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::make_draw(const CallFunction& in_call_fu
 
     if (draw_plan.has_projection)
     {
+        m_has_scene_depth      |= (m_write_state.is_depth_test_enabled  != FALSE &&
+                                   m_write_state.is_depth_write_enabled != FALSE);
         m_has_scene_draw        = true;
         m_scene_draw_mode       = left_id.resolution_mode;
         m_scene_draw_projection = draw_plan.projection;
@@ -1196,6 +1255,50 @@ end:
     return result;
 }
 
+bool Stereo::D3D9::D3D9EyeCallRepeater::measure_unwritten_depth(const CallFunction& in_call_func,
+                                                                const TargetCopyId& in_copy_id,
+                                                                std::string*        out_error_ptr)
+{
+    const Target* const                   color_target_ptr = m_render_target_slot_array.at(0).get_target_ptr();
+    const Target* const                   depth_target_ptr = m_depth_slot.get_target_ptr();
+    D3D9UnwrittenDepthBuffer::DeviceState device_state;
+    bool                                  result           = (color_target_ptr                              != nullptr                                 &&
+                                                              color_target_ptr->description.MultiSampleType == Interception::Hooks::D3D9::D3DMULTISAMPLE_NONE);
+
+    if (result)
+    {
+        const Core::PixelRect extent = get_target_extent(*color_target_ptr,
+                                                         in_copy_id.resolution_mode);
+
+        if (depth_target_ptr != nullptr)
+        {
+            device_state.depth_surface_ptr = depth_target_ptr->get_objects(m_depth_slot.get_bound_copy_id() ).surface_ptr;
+        }
+
+        device_state.render_state_vec = {{Interception::Hooks::D3D9::D3DRS_COLORWRITEENABLE,  m_write_state.color_mask_array.at(0)},
+                                         {Interception::Hooks::D3D9::D3DRS_COLORWRITEENABLE1, m_write_state.color_mask_array.at(1)},
+                                         {Interception::Hooks::D3D9::D3DRS_COLORWRITEENABLE2, m_write_state.color_mask_array.at(2)},
+                                         {Interception::Hooks::D3D9::D3DRS_COLORWRITEENABLE3, m_write_state.color_mask_array.at(3)},
+                                         {Interception::Hooks::D3D9::D3DRS_STENCILENABLE,     m_write_state.is_stencil_enabled},
+                                         {Interception::Hooks::D3D9::D3DRS_ZENABLE,           m_write_state.is_depth_test_enabled},
+                                         {Interception::Hooks::D3D9::D3DRS_ZFUNC,             m_write_state.depth_function},
+                                         {Interception::Hooks::D3D9::D3DRS_ZWRITEENABLE,      m_write_state.is_depth_write_enabled}};
+
+        result = m_unwritten_depth_buffer.draw(m_device_ptr,
+                                               extent.width,
+                                               extent.height,
+                                               device_state,
+                                               in_call_func,
+                                               out_error_ptr);
+    }
+    else
+    {
+        *out_error_ptr = "A draw whose depth is to be measured (measure_unwritten_depth) has no render target, or a multisampled one.";
+    }
+
+    return result;
+}
+
 void Stereo::D3D9::D3D9EyeCallRepeater::on_constants_set(const Analysis::Recipe::ShaderBinding& in_first_binding,
                                                          const uint32_t&                        in_n_constants,
                                                          const float*                           in_data_ptr)
@@ -1261,6 +1364,8 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::on_depth_buffer_set(Interception::Hooks:
             }
         }
     }
+
+    end_depth_pass();
 
     m_depth_slot.on_object_bound(in_surface_ptr,
                                  target_ptr);
@@ -1564,17 +1669,19 @@ void Stereo::D3D9::D3D9EyeCallRepeater::release()
     /* A reset fails while a copy is bound. There is nobody to tell of an error: what comes next fails if this did. */
     bind_application_objects(&error);
 
-    m_content_tracker.clear        ();
-    m_draw_planner.reset           ();
-    m_pixel_constant_writer.forget ();
-    m_size_tracker.clear           ();
-    m_target_table.release         ();
-    m_texture_binder.reset         ();
-    m_vertex_constant_writer.forget();
+    m_content_tracker.clear         ();
+    m_draw_planner.reset            ();
+    m_pixel_constant_writer.forget  ();
+    m_size_tracker.clear            ();
+    m_target_table.release          ();
+    m_texture_binder.reset          ();
+    m_unwritten_depth_buffer.release();
+    m_vertex_constant_writer.forget ();
 
     m_depth_slot         = D3D9TargetCopySlot();
     m_device_ptr         = nullptr;
     m_draw_area_mode     = Analysis::Recipe::ResolutionMode::FIXED;
+    m_has_scene_depth    = false;
     m_has_scene_draw     = false;
     m_is_treatment_known = false;
     m_pixel_shader_ptr   = nullptr;
@@ -1681,7 +1788,7 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::write_constants(const std::vector<Core::
 
         if (hresult < 0)
         {
-            *out_error_ptr = "The device does not take a shader constant that depends on the size of the picture.";
+            *out_error_ptr = "The device does not take a shader constant that the recipe has a draw made with.";
             result         = false;
 
             break;

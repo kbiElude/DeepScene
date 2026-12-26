@@ -13,10 +13,12 @@ Stereo::Replay::EngineDLL::ReplaySceneDepth::ReplaySceneDepth(const Analysis::Re
 }
 
 void Stereo::Replay::EngineDLL::ReplaySceneDepth::add_pass_depths(const float*  in_depth_ptr,
-                                                                  const size_t& in_n_depths)
+                                                                  const size_t& in_n_depths,
+                                                                  const bool&   in_is_depth_unwritten)
 {
     m_measurer_ptr->add_result_now(in_depth_ptr,
-                                   in_n_depths);
+                                   in_n_depths,
+                                   in_is_depth_unwritten);
 }
 
 bool Stereo::Replay::EngineDLL::ReplaySceneDepth::end_pass()

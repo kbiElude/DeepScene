@@ -17,6 +17,7 @@
 #include "stereo/D3D9/d3d9_eye_target_table.h"
 #include "stereo/D3D9/d3d9_eye_texture_binder.h"
 #include "stereo/D3D9/d3d9_target_copy_slot.h"
+#include "stereo/D3D9/d3d9_unwritten_depth_buffer.h"
 #include <array>
 #include <functional>
 #include <stdint.h>
@@ -68,6 +69,8 @@ namespace Stereo
 
             /* The texture of the depth buffer that the application has bound, with the depth that the left eye sees, and its size: the version that the last draw of the scene was made with
              * (see take_scene_draw()). nullptr if there is no depth buffer, or one that is not a texture and so cannot be read. The caller gets no reference.
+             *
+             * If no draw of the scene has written depth in this pass, it is the depth of those that the recipe measures all the same, if there are any (see is_measured_depth_unwritten()).
              */
             Interception::Hooks::D3D9::IDirect3DTexture9* find_depth_texture_ptr(Interception::Hooks::D3D9::D3DSURFACE_DESC* out_description_ptr) const;
 
@@ -80,6 +83,9 @@ namespace Stereo
 
             /* Whether the larger version of a surface of the application has its picture (FOLLOWS_PICTURE). */
             Analysis::Recipe::ResolutionMode get_picture_mode(const void* in_surface_ptr) const;
+
+            /* Whether find_depth_texture_ptr() gives the depth of draws that write none (see Analysis::Recipe::EditedShader::measures_unwritten_depth). */
+            bool is_measured_depth_unwritten() const;
 
             /* Each of these makes a call of the application. in_call_func is called once for each eye and size that needs it, for a copy once at most. The error is set unless in_call_func
              * has failed.
@@ -209,6 +215,9 @@ namespace Stereo
                               const TargetCopyId&      in_copy_id,
                               std::string*             out_error_ptr);
 
+            /* The depth buffer is cleared or replaced, or the frame ends. */
+            void end_depth_pass();
+
             /* in_object_ptr is a surface or a texture of the application. nullptr if it does not draw to it. */
             const Target* find_object_target_ptr(const void* in_object_ptr) const;
 
@@ -225,6 +234,10 @@ namespace Stereo
 
             Target* get_target_ptr(Interception::Hooks::D3D9::IDirect3DSurface9* in_surface_ptr);
 
+            /* The size of the version of a target. */
+            Core::PixelRect get_target_extent(const Target&                           in_target,
+                                              const Analysis::Recipe::ResolutionMode& in_mode) const;
+
             /* The viewport of the application, for the first render target at that size. */
             Interception::Hooks::D3D9::D3DVIEWPORT9 get_viewport(const Analysis::Recipe::ResolutionMode& in_mode) const;
 
@@ -236,6 +249,11 @@ namespace Stereo
 
             /* Whether a call that is limited by the viewport and the scissor rectangle reaches all of the target. */
             bool is_target_reached(const Target& in_target) const;
+
+            /* Makes the draw of the application, which writes no depth, for measuring it. To be called right after it was made for the left eye. */
+            bool measure_unwritten_depth(const CallFunction& in_call_func,
+                                         const TargetCopyId& in_copy_id,
+                                         std::string*        out_error_ptr);
 
             /* Gives the device the viewport and the scissor rectangle of the application, for targets of that size. */
             bool set_draw_area(const Analysis::Recipe::ResolutionMode& in_mode,
@@ -252,6 +270,7 @@ namespace Stereo
             Core::EyeDrawPlanner                             m_draw_planner;
             D3D9EditedShaderTable::DrawTreatment             m_draw_treatment;
             Core::HalfPixelCorrection                        m_half_pixel_correction;    /* for draws to larger targets, by the size of the back buffer    */
+            bool                                             m_has_scene_depth;          /* whether a draw of the scene has written depth in this pass     */
             bool                                             m_has_scene_draw;           /* for take_scene_draw()                                          */
             bool                                             m_is_treatment_known;       /* whether m_draw_treatment is about the shaders that are set now */
             D3D9EyeShiftConstantWriter                       m_pixel_constant_writer;
@@ -266,6 +285,7 @@ namespace Stereo
             std::vector<Core::WrittenTarget>                 m_sized_target_vec;         /* m_written_target_vec for m_size_tracker                        */
             D3D9EyeTargetTable                               m_target_table;
             D3D9EyeTextureBinder                             m_texture_binder;
+            D3D9UnwrittenDepthBuffer                         m_unwritten_depth_buffer;
             std::vector<const void*>                         m_unwritten_target_vec;     /* those that a draw only tests against                           */
             D3D9EyeShiftConstantWriter                       m_vertex_constant_writer;
             const void*                                      m_vertex_shader_ptr;

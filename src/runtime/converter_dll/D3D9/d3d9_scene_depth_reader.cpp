@@ -57,6 +57,7 @@ bool Stereo::ConverterDLL::D3D9SceneDepthReader::end_pass(Interception::Hooks::D
                                                           Interception::Hooks::D3D9::IDirect3DTexture9* in_depth_texture_ptr,
                                                           const uint32_t&                               in_texture_width,
                                                           const uint32_t&                               in_texture_height,
+                                                          const bool&                                   in_is_depth_unwritten,
                                                           std::string*                                  out_error_ptr)
 {
     const bool is_to_be_read = m_measurer.end_pass();
@@ -85,7 +86,8 @@ bool Stereo::ConverterDLL::D3D9SceneDepthReader::end_pass(Interception::Hooks::D
             {
                 slot.is_used = true;
 
-                m_measurer.add_pending(n_slot);
+                m_measurer.add_pending(n_slot,
+                                       in_is_depth_unwritten);
             }
         }
     }

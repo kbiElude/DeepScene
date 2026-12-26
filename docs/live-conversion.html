@@ -477,7 +477,7 @@
 <p>All draws of a frame get the same shift, because a program can draw a surface again where the depth is equal to that of the first time. The shift is planned before the frame begins, from what the frames before it have shown.</p>
 <table>
 <tr><th>What is needed</th><th>Where it comes from</th></tr>
-<tr><td>The depth of the scene</td><td><code>D3D9SceneDepthReader</code> makes a small copy of the left eye's half of the depth buffer when a pass ends: before the depth buffer is cleared or replaced, and before a frame is presented. The copy is read when the next frame ends, so that nothing waits for the graphics card.</td></tr>
+<tr><td>The depth of the scene</td><td><code>D3D9SceneDepthReader</code> makes a small copy of the left eye's half of the depth buffer when a pass ends: before the depth buffer is cleared or replaced, and before a frame is presented. The copy is read when the next frame ends, so that nothing waits for the graphics card. A scene that writes no depth is measured with the <a href="recipes.html#format-unwritten-depth">draws that the recipe marks</a>.</td></tr>
 <tr><td>The horizontal scale of the camera</td><td>The median over the draws of the frame before. A zoom reaches the shift one frame late.</td></tr>
 <tr><td>The distance between the eyes and the distance where they converge</td><td>The same rules as for the other APIs (<code>RecipeStereoPlanner</code>). Until the first depth is measured, there is no shift, unless the distance is set by hand.</td></tr>
 </table>

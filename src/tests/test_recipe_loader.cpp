@@ -1531,6 +1531,54 @@ TEST_F(RecipeLoaderTest, ASceneCanBeNamedByWhatIsMeasuredInItInPlaceOfItsShape)
                    "the scene is said twice");
 }
 
+TEST_F(RecipeLoaderTest, ASceneCanBeNamedByWritingNoDepth)
+{
+    std::string              error;
+    Analysis::Recipe::Recipe recipe;
+
+    const auto get_text_func = [&](const std::string& in_comfort,
+                                   const std::string& in_overrides)
+    {
+        const std::string comfort = "\"comfort\": {"          +
+                                    in_comfort                +
+                                    "\"scene_overrides\": ["  +
+                                    in_overrides              +
+                                    "]},";
+
+        return get_recipe_text(comfort,
+                               "");
+    };
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(get_text_func("\"max_far_parallax\": 0.02, \"measure_depth\": true, ",
+                                                                    "{\"unwritten_depth\": true, \"balance_convergence\": true, \"max_near_parallax\": 0.015},"
+                                                                    "{\"nothing_nearer_than\": 100, \"convergence_distance\": 1.5}"),
+                                                     &recipe,
+                                                     &error) ) << error;
+
+    ASSERT_EQ   (recipe.comfort.scene_override_vec.size(), 2u);
+    EXPECT_FALSE(recipe.comfort.balances_convergence);
+    EXPECT_TRUE (recipe.comfort.scene_override_vec.at(0).balances_convergence);
+    EXPECT_TRUE (recipe.comfort.scene_override_vec.at(0).is_depth_unwritten);
+    EXPECT_FALSE(recipe.comfort.scene_override_vec.at(1).balances_convergence);
+    EXPECT_FALSE(recipe.comfort.scene_override_vec.at(1).is_depth_unwritten);
+
+    expect_refused(get_text_func("",
+                                 "{\"unwritten_depth\": true}"),
+                   "unwritten_depth needs measure_depth");
+    expect_refused(get_text_func("\"measure_depth\": true, ",
+                                 "{\"unwritten_depth\": true, \"nothing_nearer_than\": 100}"),
+                   "cannot be used together");
+    expect_refused(get_text_func("\"measure_depth\": true, ",
+                                 "{\"unwritten_depth\": true}, {\"unwritten_depth\": true}"),
+                   "the scene is said twice");
+    expect_refused(get_text_func("\"measure_depth\": true, ",
+                                 "{\"unwritten_depth\": true, \"balance_convergence\": true, \"max_near_parallax\": 0.015}"),
+                   "balance_convergence needs max_far_parallax and max_near_parallax");
+    expect_refused(get_text_func("\"max_far_parallax\": 0.02, \"max_near_parallax\": 0.02, \"measure_depth\": true, ",
+                                 "{\"unwritten_depth\": true, \"balance_convergence\": true, \"convergence_distance\": 2}"),
+                   "balance_convergence and convergence_distance cannot be used together");
+}
+
 TEST_F(RecipeLoaderTest, TheComfortOfTheRecipeSaysWhatIsAttachedToTheCameraAndWhetherTheDepthIsMeasured)
 {
     std::string              error;
@@ -2327,6 +2375,71 @@ TEST_F(RecipeLoaderTest, TheShaderEditsAreRead)
               (std::vector<uint32_t>{0x02000001u, 0xC00F0000u}) );
     EXPECT_EQ(edit_set.shader_vec.at(1).shift_mode,
               Analysis::Recipe::ShaderShiftMode::NEVER);
+}
+
+TEST_F(RecipeLoaderTest, ShadersWithoutADepthCanBeHeldToALimitAndMeasured)
+{
+    const std::string good_limit = "\"near_parallax_limit\": {\"binding\": \"vs_float_constant\", \"register\": 254, \"parallax\": 0.02},";
+    const std::string good_marks = "\"limit_near_parallax\": true, \"measure_unwritten_depth\": true,";
+
+    const auto get_text_func = [&](const std::string& in_limit,
+                                   const std::string& in_marks)
+    {
+        const std::string section = "\"shader_edits\": {\"format\": \"d3d9_bytecode\", \"eye_shift\": {\"binding\": \"vs_float_constant\", \"register\": 255}, " +
+                                    in_limit                                                                                                                     +
+                                    "\"pixel_shaders\": [{\"hash\": \"0x00000000000000a1\", \"drawn\": \"each_eye\"}],"
+                                    "\"shaders\": [{\"hash\": \"0x0123456789abcdef\", "                                                                         +
+                                    in_marks                                                                                                                     +
+                                    "\"edits\": [{\"op\": \"insert\", \"at_word\": 4, \"words\": [\"00000001\"], \"note\": \"n\"}]}]},";
+
+        return get_recipe_text(section,
+                               "");
+    };
+
+    const std::string        always = "\"shift\": \"always\",";
+    std::string              error;
+    const std::string        matrix = "\"camera_matrix\": {\"binding\": \"vs_float_constant\", \"register\": 7, \"layout\": \"rows\"},";
+    Analysis::Recipe::Recipe recipe;
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(get_text_func(good_limit,
+                                                                    always + matrix + good_marks),
+                                                     &recipe,
+                                                     &error) ) << error;
+
+    EXPECT_TRUE    (recipe.shader_edit_set.near_parallax_limit.is_enabled);
+    EXPECT_EQ      (recipe.shader_edit_set.near_parallax_limit.binding.index, 254u);
+    EXPECT_FLOAT_EQ(recipe.shader_edit_set.near_parallax_limit.parallax,      0.02f);
+    EXPECT_TRUE    (recipe.shader_edit_set.shader_vec.at(0).limits_near_parallax);
+    EXPECT_TRUE    (recipe.shader_edit_set.shader_vec.at(0).measures_unwritten_depth);
+
+    /* A recipe that does not name them has neither. */
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(get_text_func("",
+                                                                    always),
+                                                     &recipe,
+                                                     &error) ) << error;
+
+    EXPECT_FALSE(recipe.shader_edit_set.near_parallax_limit.is_enabled);
+    EXPECT_FALSE(recipe.shader_edit_set.shader_vec.at(0).limits_near_parallax);
+    EXPECT_FALSE(recipe.shader_edit_set.shader_vec.at(0).measures_unwritten_depth);
+
+    expect_refused(get_text_func("",
+                                 always + matrix + good_marks),
+                   "limit_near_parallax: it needs near_parallax_limit");
+    expect_refused(get_text_func(good_limit,
+                                 always + good_marks),
+                   "measure_unwritten_depth: it needs a camera_matrix");
+    expect_refused(get_text_func(good_limit,
+                                 always + matrix + "\"limit_near_parallax\": 1,"),
+                   "limit_near_parallax: expected true or false");
+    expect_refused(get_text_func("\"near_parallax_limit\": {\"binding\": \"vs_float_constant\", \"register\": 255, \"parallax\": 0.02},",
+                                 always),
+                   "the limit has the register of the eye shift");
+    expect_refused(get_text_func("\"near_parallax_limit\": {\"binding\": \"vs_float_constant\", \"register\": 254, \"parallax\": 0},",
+                                 always),
+                   "near_parallax_limit.parallax: expected a number from");
+    expect_refused(get_text_func("\"near_parallax_limit\": {\"binding\": \"vs_float_constant\", \"register\": 254},",
+                                 always),
+                   "binding, parallax and register are all needed");
 }
 
 TEST_F(RecipeLoaderTest, ARecipeWithoutShaderEditsHasNone)

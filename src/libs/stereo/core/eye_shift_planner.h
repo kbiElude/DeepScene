@@ -5,6 +5,7 @@
 #ifndef STEREO_CORE_EYE_SHIFT_PLANNER_H
 #define STEREO_CORE_EYE_SHIFT_PLANNER_H
 
+#include "analysis/recipe/shader_constant_table.h"
 #include "analysis/recipe/types.h"
 #include "stereo/core/types.h"
 
@@ -33,6 +34,11 @@ namespace Stereo
             static EyeShiftArray plan_eyes(const float& in_eye_separation,
                                            const float& in_convergence_distance,
                                            const float& in_projection_scale_x);
+
+            /* The numbers that a shader holds a vertex to a limit with (see Analysis::Recipe::NearParallaxLimit), for a limit L: x is L, y is L * L / 4, z is L / 2. A parallax p toward the
+             * viewer becomes min(p, x - y / max(p, z) ), which leaves it as it is up to z, goes on without a bend there, and never gets to x.
+             */
+            static Analysis::Recipe::ShaderConstantTable::Constant plan_near_limit(const float& in_max_parallax);
         };
     }
 }

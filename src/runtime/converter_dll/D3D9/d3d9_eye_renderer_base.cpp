@@ -160,13 +160,15 @@ void Stereo::ConverterDLL::D3D9EyeRendererBase::end_measuring_frame()
 
 void Stereo::ConverterDLL::D3D9EyeRendererBase::end_measuring_pass(Interception::Hooks::D3D9::IDirect3DTexture9* in_depth_texture_ptr,
                                                                    const uint32_t&                               in_texture_width,
-                                                                   const uint32_t&                               in_texture_height)
+                                                                   const uint32_t&                               in_texture_height,
+                                                                   const bool&                                   in_is_depth_unwritten)
 {
     std::string error;
     const bool  is_ended = m_scene_depth_reader.end_pass(m_device_ptr,
                                                          in_depth_texture_ptr,
                                                          in_texture_width,
                                                          in_texture_height,
+                                                         in_is_depth_unwritten,
                                                         &error);
 
     require(is_ended,

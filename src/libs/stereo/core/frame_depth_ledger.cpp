@@ -15,15 +15,17 @@ Stereo::Core::FrameDepthLedger::FrameDepthLedger()
 void Stereo::Core::FrameDepthLedger::add_pending(const uint32_t& in_slot,
                                                  const float&    in_x_scale,
                                                  const float&    in_z_scale,
-                                                 const float&    in_z_shift)
+                                                 const float&    in_z_shift,
+                                                 const bool&     in_is_depth_unwritten)
 {
     PendingDepthRead read;
 
-    read.frame   = m_frame;
-    read.slot    = in_slot;
-    read.x_scale = in_x_scale;
-    read.z_scale = in_z_scale;
-    read.z_shift = in_z_shift;
+    read.frame              = m_frame;
+    read.is_depth_unwritten = in_is_depth_unwritten;
+    read.slot               = in_slot;
+    read.x_scale            = in_x_scale;
+    read.z_scale            = in_z_scale;
+    read.z_shift            = in_z_shift;
 
     m_pending_read_deque.push_back(read);
 }
@@ -52,24 +54,35 @@ void Stereo::Core::FrameDepthLedger::add_to_frame(const uint64_t&   in_frame,
                                                   const DepthRange& in_range,
                                                   const float&      in_x_scale)
 {
-    FrameDepth& depth = m_frame_map[in_frame];
+    FrameDepth& depth       = m_frame_map[in_frame];
+    const bool  is_first    = (depth.has_depth                == false   ||
+                               (depth.range.is_depth_unwritten == true   &&
+                                in_range.is_depth_unwritten    == false) );
+    const bool  is_left_out = (is_first                       == false &&
+                               depth.range.is_depth_unwritten == false &&
+                               in_range.is_depth_unwritten    == true);
 
-    if (depth.has_depth == false)
+    if (is_left_out == false)
     {
-        depth.has_depth = true;
-        depth.range     = in_range;
-    }
-    else
-    {
-        depth.range.far_depth  = (std::max)(depth.range.far_depth,
-                                            in_range.far_depth);
-        depth.range.near_depth = (std::min)(depth.range.near_depth,
-                                            in_range.near_depth);
-    }
+        if (is_first)
+        {
+            depth.has_depth = true;
+            depth.range     = in_range;
 
-    depth.median_vec.push_back(in_range.median_depth);
+            depth.median_vec.clear();
+        }
+        else
+        {
+            depth.range.far_depth  = (std::max)(depth.range.far_depth,
+                                                in_range.far_depth);
+            depth.range.near_depth = (std::min)(depth.range.near_depth,
+                                                in_range.near_depth);
+        }
 
-    depth.x_scale = in_x_scale;
+        depth.median_vec.push_back(in_range.median_depth);
+
+        depth.x_scale = in_x_scale;
+    }
 }
 
 void Stereo::Core::FrameDepthLedger::end_frame(const uint32_t& in_lag)

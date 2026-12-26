@@ -106,3 +106,43 @@ TEST(EyeShiftPlanner, ThereIsNoShiftWithoutADistanceOrAScale)
                   0.0f);
     }
 }
+
+TEST(EyeShiftPlanner, TheNearLimitLeavesWhatIsWellWithinItAndKeepsTheOrderOfTheRest)
+{
+    constexpr float LIMIT       = 0.02f;
+    constexpr float MAX_ERROR   = 1.0e-7f;
+    constexpr float N_STEPS     = 200.0f;
+    constexpr float TESTED_SPAN = 0.4f;
+
+    const auto constant = Stereo::Core::EyeShiftPlanner::plan_near_limit(LIMIT);
+
+    /* What the edited shaders compute. */
+    const auto limit_func = [&](const float& in_parallax)
+    {
+        const float bounded = (std::max)(in_parallax,
+                                         constant.at(2) );
+
+        return (std::min)(in_parallax,
+                          constant.at(0) - constant.at(1) / bounded);
+    };
+
+    float last_parallax = -1.0f;
+
+    for (float n_step = -N_STEPS;
+               n_step <= N_STEPS;
+             ++n_step)
+    {
+        const float parallax = TESTED_SPAN * n_step / N_STEPS;
+        const float limited  = limit_func(parallax);
+
+        EXPECT_GT(limited, last_parallax);
+        EXPECT_LT(limited, LIMIT);
+
+        if (parallax <= LIMIT / 2.0f)
+        {
+            EXPECT_NEAR(limited, parallax, MAX_ERROR);
+        }
+
+        last_parallax = limited;
+    }
+}

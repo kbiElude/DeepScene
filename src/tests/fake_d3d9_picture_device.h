@@ -68,6 +68,7 @@ namespace Tests
             bool                                      is_copy_refused    = false;
             bool                                      is_draw_refused    = false;
             bool                                      is_target_refused  = false;
+            uint32_t                                  n_clears           = 0;
             uint32_t                                  n_copies           = 0;
             uint32_t                                  n_draws            = 0;
             uint32_t                                  n_target_changes   = 0;
@@ -145,6 +146,8 @@ namespace Tests
         /* Each clear leaves another number, so that it is seen if the eyes are not cleared alike. */
         inline HRESULT __stdcall clear(FakeDevice* self, DWORD, const void*, DWORD in_flags, DWORD in_color, float, DWORD)
         {
+            self->n_clears++;
+
             if ((in_flags & D3D9::D3DCLEAR_TARGET) != 0)
             {
                 for (auto* target_ptr : self->render_target_array)
@@ -328,6 +331,13 @@ namespace Tests
             return 0;
         }
 
+        inline HRESULT __stdcall set_render_state(FakeDevice* self, D3D9::D3DRENDERSTATETYPE in_state, DWORD in_value)
+        {
+            self->state_map[in_state] = in_value;
+
+            return 0;
+        }
+
         inline HRESULT __stdcall set_render_target(FakeDevice* self, DWORD in_n_target, FakeObject* in_surface_ptr)
         {
             if (self->is_target_refused)
@@ -420,6 +430,7 @@ namespace Tests
             set_device_method_func(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_GETRENDERTARGET,           reinterpret_cast<void*>(&get_render_target) );
             set_device_method_func(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_SETDEPTHSTENCILSURFACE,    reinterpret_cast<void*>(&set_depth_buffer) );
             set_device_method_func(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_SETPIXELSHADERCONSTANTF,   reinterpret_cast<void*>(&set_pixel_constants) );
+            set_device_method_func(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_SETRENDERSTATE,            reinterpret_cast<void*>(&set_render_state) );
             set_device_method_func(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_SETRENDERTARGET,           reinterpret_cast<void*>(&set_render_target) );
             set_device_method_func(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_SETSCISSORRECT,            reinterpret_cast<void*>(&set_scissor) );
             set_device_method_func(D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_SETTEXTURE,                reinterpret_cast<void*>(&set_texture) );

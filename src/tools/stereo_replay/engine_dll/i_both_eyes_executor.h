@@ -25,6 +25,9 @@ namespace Stereo
                 /* Whether it does so with the recipe that is used. The other functions have an effect only then. */
                 virtual bool makes_both_eyes() const = 0;
 
+                /* Whether the depth of the pass being made is that of draws that write none (see Core::DepthRange::is_depth_unwritten). */
+                virtual bool is_measured_depth_unwritten() const = 0;
+
                 /* To be called before the calls of each frame. Where the eyes are, in the units of the camera of the application; a separation of 0: both in one place. */
                 virtual void begin_frame(const float& in_eye_separation,
                                          const float& in_convergence_distance) = 0;

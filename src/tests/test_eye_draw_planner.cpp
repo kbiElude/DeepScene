@@ -225,6 +225,95 @@ TEST_F(EyeDrawPlannerTest, FlatDrawsHaveTheDepthsOfTheirSource)
     }
 }
 
+TEST_F(EyeDrawPlannerTest, FlatDrawsCanBeSpreadForTheEyesAroundTheMiddleOfThemAll)
+{
+    const auto scene_draw  = make_draw(m_scene_shader,
+                                       true); /* in_is_shifted */
+    const auto smoke_draw  = make_draw(m_smoke_shader,
+                                       false); /* in_is_shifted */
+    const auto source_draw = make_draw(m_source_shader,
+                                       false); /* in_is_shifted */
+
+    const auto expect_depths_func = [&](const float&                in_spread,
+                                        const std::array<float, 2>& in_expected_depth_f32vec)
+    {
+        Analysis::Recipe::ShaderEditSet edit_set;
+
+        m_smoke_shader.flat_depth.spread = in_spread;
+        edit_set.pixel_shader_vec        = {m_source_shader, m_smoke_shader};
+
+        m_planner.set_edit_set(edit_set);
+        m_planner.begin_frame (EYE_SEPARATION,
+                               CONVERGENCE_DISTANCE);
+
+        set_camera(1.0f);
+        plan      (scene_draw);
+
+        /* The draws have the components 3 and 0, in this order. */
+        set_depths({3.0f, 0.0f, 0.0f, 5.0f});
+        plan      (source_draw);
+
+        for (const float depth : in_expected_depth_f32vec)
+        {
+            Stereo::Core::EyeShiftArray expected   = get_shifts(1.0f);
+            const auto                  smoke_plan = plan(smoke_draw);
+
+            for (auto& eye_shift : expected)
+            {
+                eye_shift = Stereo::Core::EyeShiftPlanner::flatten(eye_shift,
+                                                                   depth);
+            }
+
+            expect_shifts(smoke_plan.pixel_shift_array, expected);
+        }
+    };
+
+    expect_depths_func(1.0f,  {5.0f, 3.0f});
+    expect_depths_func(1.5f,  {5.5f, 2.5f});
+
+    /* The nearest one gets no nearer than half of the way to the middle. */
+    expect_depths_func(50.0f, {6.0f, 2.0f});
+}
+
+TEST_F(EyeDrawPlannerTest, AShaderThatHoldsItsVerticesToALimitIsGivenTheLimit)
+{
+    constexpr float    LIMIT          = 0.02f;
+    constexpr uint32_t LIMIT_REGISTER = 254;
+
+    auto                            draw = make_draw(m_scene_shader,
+                                                     true); /* in_is_shifted */
+    Analysis::Recipe::ShaderEditSet edit_set;
+    Analysis::Recipe::EditedShader  vertex_shader;
+
+    edit_set.near_parallax_limit.binding.index = LIMIT_REGISTER;
+    edit_set.near_parallax_limit.is_enabled    = true;
+    edit_set.near_parallax_limit.parallax      = LIMIT;
+
+    m_planner.set_edit_set(edit_set);
+    m_planner.begin_frame (EYE_SEPARATION,
+                           CONVERGENCE_DISTANCE);
+
+    draw.vertex_shader_ptr = &vertex_shader;
+
+    set_camera(1.0f);
+
+    /* Only if the recipe says so of the shader. */
+    const auto usual_plan = plan(draw);
+
+    EXPECT_TRUE (usual_plan.constant_write_vec.empty() );
+    EXPECT_FALSE(usual_plan.measures_unwritten_depth);
+
+    vertex_shader.limits_near_parallax     = true;
+    vertex_shader.measures_unwritten_depth = true;
+
+    const auto limited_plan = plan(draw);
+
+    ASSERT_EQ(limited_plan.constant_write_vec.size(),               1u);
+    EXPECT_EQ(limited_plan.constant_write_vec.at(0).binding.index,  LIMIT_REGISTER);
+    EXPECT_EQ(limited_plan.constant_write_vec.at(0).constant,       Stereo::Core::EyeShiftPlanner::plan_near_limit(LIMIT) );
+    EXPECT_TRUE(limited_plan.measures_unwritten_depth);
+}
+
 TEST_F(EyeDrawPlannerTest, AFlatDrawWithoutADepthIsRefused)
 {
     std::string               error;

@@ -7,6 +7,7 @@
  */
 #include <gtest/gtest.h>
 #include "stereo/core/frame_depth_ledger.h"
+#include <vector>
 
 namespace
 {
@@ -54,6 +55,52 @@ TEST(FrameDepthLedgerTest, ADepthThatWasWaitedForIsOfTheFrameThatEndedWhenThereI
                                    &x_scale) );
 }
 
+TEST(FrameDepthLedgerTest, DepthThatTheApplicationDidNotWriteCountsOnlyWhereItWroteNone)
+{
+    constexpr float SCALE = 1.0f;
+
+    const auto               written_range   = make_range(5.0f,
+                                                          7.0f,
+                                                          9.0f);
+    Stereo::Core::DepthRange unwritten_range = make_range(1.0f,
+                                                          2.0f,
+                                                          100.0f);
+
+    unwritten_range.is_depth_unwritten = true;
+
+    const std::vector<std::vector<Stereo::Core::DepthRange> > pass_vec_vec = {{unwritten_range, written_range},
+                                                                             {written_range,   unwritten_range},
+                                                                             {unwritten_range, unwritten_range}};
+
+    for (const auto& pass_vec : pass_vec_vec)
+    {
+        const bool                     is_written = (pass_vec.front().is_depth_unwritten == false ||
+                                                     pass_vec.back ().is_depth_unwritten == false);
+        Stereo::Core::FrameDepthLedger ledger;
+        Stereo::Core::DepthRange       range;
+        float                          x_scale    = 0.0f;
+
+        for (const auto& pass_range : pass_vec)
+        {
+            ledger.add_result_now(pass_range,
+                                  SCALE);
+        }
+
+        ledger.end_frame(0);
+
+        ASSERT_TRUE(ledger.take_ready(&range,
+                                      &x_scale) );
+
+        const auto& expected = (is_written) ? written_range
+                                            : unwritten_range;
+
+        EXPECT_EQ      (range.is_depth_unwritten, expected.is_depth_unwritten);
+        EXPECT_FLOAT_EQ(range.far_depth,          expected.far_depth);
+        EXPECT_FLOAT_EQ(range.median_depth,       expected.median_depth);
+        EXPECT_FLOAT_EQ(range.near_depth,         expected.near_depth);
+    }
+}
+
 TEST(FrameDepthLedgerTest, TheDepthOfAFrameIsReadyAFrameLaterWhenTheResultsComeLater)
 {
     Stereo::Core::FrameDepthLedger ledger;
@@ -65,7 +112,8 @@ TEST(FrameDepthLedgerTest, TheDepthOfAFrameIsReadyAFrameLaterWhenTheResultsComeL
     ledger.add_pending(3,
                        2.0f,
                        -1.0f,
-                       -0.5f);
+                       -0.5f,
+                       false); /* in_is_depth_unwritten */
 
     EXPECT_FALSE(ledger.pop_pending(true,
                                     &read) );
@@ -79,7 +127,8 @@ TEST(FrameDepthLedgerTest, TheDepthOfAFrameIsReadyAFrameLaterWhenTheResultsComeL
     ledger.add_pending(4,
                        2.5f,
                        -1.0f,
-                       -0.5f);
+                       -0.5f,
+                       false); /* in_is_depth_unwritten */
 
     ASSERT_TRUE(ledger.pop_pending(true,
                                    &read) );
@@ -158,7 +207,8 @@ TEST(FrameDepthLedgerTest, AResultIsAddedToTheFrameItWasStartedInAndNotToTheOneT
     ledger.add_pending(0,
                        1.0f,
                        -1.0f,
-                       -1.0f);
+                       -1.0f,
+                       false); /* in_is_depth_unwritten */
     ledger.end_frame(1);
 
     /* Frame 1 has a pass that was read at once, and the result of frame 0 comes in: they are two frames. */
@@ -195,16 +245,19 @@ TEST(FrameDepthLedgerTest, ThePendingReadsComeOutOldestFirstAndTheOnesOfTheFrame
     ledger.add_pending(10,
                        0.0f,
                        0.0f,
-                       0.0f);
+                       0.0f,
+                       false); /* in_is_depth_unwritten */
     ledger.add_pending(11,
                        0.0f,
                        0.0f,
-                       0.0f);
+                       0.0f,
+                       false); /* in_is_depth_unwritten */
     ledger.end_frame(1);
     ledger.add_pending(12,
                        0.0f,
                        0.0f,
-                       0.0f);
+                       0.0f,
+                       false); /* in_is_depth_unwritten */
 
     ASSERT_TRUE(ledger.pop_pending(true,
                                    &read) );
@@ -260,13 +313,15 @@ TEST(FrameDepthLedgerTest, ThePendingReadsThatAreForgottenGiveNothingAndTheResul
     ledger.add_pending(1,
                        1.0f,
                        0.0f,
-                       0.0f);
+                       0.0f,
+                       false); /* in_is_depth_unwritten */
     ledger.end_frame(1);
 
     ledger.add_pending(2,
                        1.0f,
                        0.0f,
-                       0.0f);
+                       0.0f,
+                       false); /* in_is_depth_unwritten */
 
     ASSERT_TRUE(ledger.pop_pending(true,
                                    &read) );

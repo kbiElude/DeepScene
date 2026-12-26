@@ -171,17 +171,20 @@ namespace Analysis
             uint32_t value          = 0;
         };
 
-        /* Author overrides for one scene. 0 means unset. A set value wins over measured and recipe-wide values. The scene is identified by its shape key or, if nothing_nearer_than is
-         * set, by its measured depth: all that was measured is farther away than that. What such a scene shows writes no depth, as particles often do, so only its backdrop is measured.
+        /* Author overrides for one scene. 0 means unset. A set value wins over measured and recipe-wide values. The scene is identified by its shape key or by what was measured of it:
+         * - nothing_nearer_than: all that was measured is farther away than that. What such a scene shows writes no depth, as particles often do, so only its backdrop is measured.
+         * - is_depth_unwritten: only draws that write no depth were measured (see EditedShader::measures_unwritten_depth).
          */
         struct SceneComfort
         {
-            float    convergence_distance = 0.0f; /* in the units of the camera of the application                                                          */
-            float    max_far_parallax     = 0.0f; /* as Comfort::max_far_parallax                                                                           */
-            float    max_near_parallax    = 0.0f; /* as Comfort::max_near_parallax                                                                          */
-            float    max_separation       = 0.0f; /* the limit on how far apart the eyes may be, in the units of the camera; wins over the two limits above */
-            float    nothing_nearer_than  = 0.0f; /* in the units of the camera; needs Comfort::measures_depth                                              */
-            uint64_t shape_key            = 0;    /* 0 if nothing_nearer_than is set                                                                        */
+            bool     balances_convergence = false; /* as Comfort::balances_convergence, for this scene alone                                                 */
+            float    convergence_distance = 0.0f;  /* in the units of the camera of the application                                                          */
+            bool     is_depth_unwritten   = false; /* needs Comfort::measures_depth                                                                          */
+            float    max_far_parallax     = 0.0f;  /* as Comfort::max_far_parallax                                                                           */
+            float    max_near_parallax    = 0.0f;  /* as Comfort::max_near_parallax                                                                          */
+            float    max_separation       = 0.0f;  /* the limit on how far apart the eyes may be, in the units of the camera; wins over the two limits above */
+            float    nothing_nearer_than  = 0.0f;  /* in the units of the camera; needs Comfort::measures_depth                                              */
+            uint64_t shape_key            = 0;     /* 0 if the scene is identified by what was measured                                                      */
         };
 
         /* Where the eyes converge for a scene and how far apart they may be (0 means no limit). */
@@ -433,10 +436,11 @@ namespace Analysis
          */
         struct FlatDepth
         {
-            ShaderBinding         binding;                    /* of the constant of the source shader */
+            ShaderBinding         binding;                    /* of the constant of the source shader                                                                  */
             std::vector<uint32_t> component_vec;
             bool                  is_enabled         = false;
-            uint64_t              source_shader_hash = 0;     /* of a pixel shader                    */
+            uint64_t              source_shader_hash = 0;     /* of a pixel shader                                                                                     */
+            float                 spread             = 1.0f;  /* for the eyes, the draws are this many times as far from the middle of them all as the application says */
         };
 
         /* Numbers of a constant that the application works out from the size of the picture that it knows. For a draw to larger targets, the shader is given what the application would have
@@ -493,19 +497,31 @@ namespace Analysis
         /* A vertex shader of the application, and how it is changed. Uses ResolutionInput and ShaderEdit. */
         struct EditedShader
         {
-            uint64_t                     code_hash            = 0;                        /* names the shader (see ShaderBytecodePatcher::compute_code_hash)                                              */
-            std::vector<ShaderEdit>      edit_vec;                                        /* in ascending order of position, none inside another                                                          */
-            PixelAlignmentMode           pixel_alignment_mode = PixelAlignmentMode::NONE;
-            std::map<uint64_t, bool>     pixel_shader_shift_map;                          /* BY_PIXEL_SHADER only: whether a draw is shifted, by the hash of the code of the pixel shader it is made with */
-            std::vector<ResolutionInput> resolution_input_vec;                            /* as in EditedPixelShader; needs ShaderEditSet::pixel_shader_vec, which says which targets are made larger       */
-            ShaderShiftMode              shift_mode           = ShaderShiftMode::ALWAYS;
+            uint64_t                     code_hash                = 0;                        /* names the shader (see ShaderBytecodePatcher::compute_code_hash)                                              */
+            std::vector<ShaderEdit>      edit_vec;                                            /* in ascending order of position, none inside another                                                          */
+            bool                         limits_near_parallax     = false;                    /* the edits read ShaderEditSet::near_parallax_limit                                                            */
+            bool                         measures_unwritten_depth = false;                    /* the draws write no depth, and say how deep the scene is where no other draw does                              */
+            PixelAlignmentMode           pixel_alignment_mode     = PixelAlignmentMode::NONE;
+            std::map<uint64_t, bool>     pixel_shader_shift_map;                              /* BY_PIXEL_SHADER only: whether a draw is shifted, by the hash of the code of the pixel shader it is made with */
+            std::vector<ResolutionInput> resolution_input_vec;                                /* as in EditedPixelShader; needs ShaderEditSet::pixel_shader_vec, which says which targets are made larger       */
+            ShaderShiftMode              shift_mode               = ShaderShiftMode::ALWAYS;
+        };
+
+        /* A limit that edited vertex shaders hold each vertex to, for draws that nothing measures. The shift of a vertex that comes nearer than half of the limit grows ever more slowly, and
+         * never gets past the limit, so that what is nearer still looks nearer. The shaders read numbers made of the limit (see Stereo::Core::EyeShiftPlanner::plan_near_limit).
+         */
+        struct NearParallaxLimit
+        {
+            ShaderBinding binding;
+            bool          is_enabled = false;
+            float         parallax   = 0.0f;  /* between the pictures of the eyes, as a fraction of the width of the picture */
         };
 
         /* The shaders of an application that computes positions in shaders, where no matrix call can be changed. The edits make a shader add a shift to the position
          * it computes; the shift is given to it through a binding, for each eye. The list has every vertex shader the application draws with.
          *
          * An application that draws the scene into textures, or computes with pixel shaders, has a list of its pixel shaders, too, with every one it draws with. A pixel shader that
-         * works out a position from a place on the screen is changed to undo the shift. Uses EditedPixelShader, EditedShader and ShaderBinding.
+         * works out a position from a place on the screen is changed to undo the shift. Uses EditedPixelShader, EditedShader, NearParallaxLimit and ShaderBinding.
          */
         struct ShaderEditSet
         {
@@ -513,6 +529,7 @@ namespace Analysis
             ShaderBinding                                      eye_shift_binding;
             ShaderFormat                                       format              = ShaderFormat::D3D9_BYTECODE;
             bool                                               is_enabled          = false;                       /* whether the recipe has the section                                        */
+            NearParallaxLimit                                  near_parallax_limit;                               /* for EditedShader::limits_near_parallax                                    */
             ShaderBinding                                      pixel_eye_shift_binding;                           /* where the edited pixel shaders read the shift; only if there are any      */
             std::vector<EditedPixelShader>                     pixel_shader_vec;                                  /* empty: only what is drawn to the picture itself is drawn for each eye     */
             Analysis::APIDumpAnalysis::ShaderPositionMatrixMap position_matrix_map;                               /* of the positions in the vertex buffers, for measuring depth, too        */

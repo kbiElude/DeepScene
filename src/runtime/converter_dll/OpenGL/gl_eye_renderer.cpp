@@ -1958,7 +1958,8 @@ void Stereo::ConverterDLL::GLEyeRenderer::read_depth_at_once()
     if (is_read)
     {
         m_depth_measurer.add_result_now(m_depth_f32_vec.data(),
-                                        m_depth_f32_vec.size() );
+                                        m_depth_f32_vec.size(),
+                                        false); /* in_is_depth_unwritten */
     }
 }
 
@@ -2270,7 +2271,8 @@ void Stereo::ConverterDLL::GLEyeRenderer::start_depth_read()
 
     if (is_started)
     {
-        m_depth_measurer.add_pending(slot);
+        m_depth_measurer.add_pending(slot,
+                                     false); /* in_is_depth_unwritten */
     }
 }
 

@@ -36,7 +36,8 @@ namespace Stereo
                                const size_t& in_step,
                                const float&  in_projection_z_scale,
                                const float&  in_projection_z_shift,
-                               const float&  in_fraction);
+                               const float&  in_fraction,
+                               const bool&   in_is_small_share_enough);
 
         private:
             void       clear_histogram(const DepthKeyRange&  in_key_range);
@@ -47,7 +48,8 @@ namespace Stereo
                                        const size_t&         in_n_depths,
                                        const float&          in_projection_z_scale,
                                        const float&          in_projection_z_shift,
-                                       const float&          in_fraction);
+                                       const float&          in_fraction,
+                                       const bool&           in_is_small_share_enough);
             size_t     merge_histogram(const DepthKeyRange&  in_key_range);
             DepthRange select_depths  (const DepthSelection& in_selection,
                                        const size_t&         in_n_drawn,

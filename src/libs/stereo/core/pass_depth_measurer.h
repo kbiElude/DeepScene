@@ -30,8 +30,11 @@ namespace Stereo
             PassDepthMeasurer(const bool&  in_is_measuring,
                               const float& in_near_fraction);
 
-            /* Records a read of the depth of the pass that just ended whose result comes later; in_slot is the place where the adapter has it. */
-            void add_pending(const uint32_t& in_slot);
+            /* Records a read of the depth of the pass that just ended whose result comes later; in_slot is the place where the adapter has it. in_is_depth_unwritten: see
+             * DepthRange::is_depth_unwritten.
+             */
+            void add_pending(const uint32_t& in_slot,
+                             const bool&     in_is_depth_unwritten);
 
             /* Measures the depths of a read that was recorded with add_pending(), for the frame in which it was started. */
             void add_result(const PendingDepthRead& in_read,
@@ -40,7 +43,8 @@ namespace Stereo
 
             /* Measures the depths of the pass that just ended, read at once, for the frame being made. */
             void add_result_now(const float*  in_depth_ptr,
-                                const size_t& in_n_depths);
+                                const size_t& in_n_depths,
+                                const bool&   in_is_depth_unwritten);
 
             /* See FrameDepthLedger::end_frame(). */
             void end_frame(const uint32_t& in_lag);
@@ -50,6 +54,7 @@ namespace Stereo
 
             /* See FrameDepthLedger::forget_pending(). */
             void forget_pending();
+
 
             /* Whether the next affected draw is to be reported with on_affected_draw(), so that its projection is read only then. */
             bool needs_projection() const;
@@ -69,9 +74,11 @@ namespace Stereo
             DepthRange measure(const float*  in_depth_ptr,
                                const size_t& in_n_depths,
                                const float&  in_z_scale,
-                               const float&  in_z_shift);
+                               const float&  in_z_shift,
+                               const bool&   in_is_depth_unwritten);
 
             bool                   m_has_perspective_draws; /* the pass being made has an affected draw with a perspective projection */
+
             bool                   m_is_measuring;
             FrameDepthLedger       m_ledger;
             FastDepthRangeMeasurer m_measurer;

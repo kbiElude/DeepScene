@@ -993,6 +993,7 @@ TEST_F(D3D9EyeRendererTest, TheDepthComesWithTheCameraThatItWasMeasuredWith)
                                 reinterpret_cast<D3D9::IDirect3DTexture9*>(texture_ptr),
                                 EYE_WIDTH,
                                 EYE_HEIGHT,
+                                false, /* in_is_depth_unwritten */
                                &error) ) << error;
 
     ASSERT_TRUE(reader.end_frame(&error) ) << error;

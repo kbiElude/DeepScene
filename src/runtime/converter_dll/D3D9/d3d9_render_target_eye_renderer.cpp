@@ -59,10 +59,12 @@ void Stereo::ConverterDLL::D3D9RenderTargetEyeRenderer::end_pass()
 {
     Interception::Hooks::D3D9::D3DSURFACE_DESC description       = {};
     auto* const                                depth_texture_ptr = m_eye_call_repeater.find_depth_texture_ptr(&description);
+    const bool                                 is_unwritten      = m_eye_call_repeater.is_measured_depth_unwritten();
 
     end_measuring_pass(depth_texture_ptr,
                        description.Width,
-                       description.Height);
+                       description.Height,
+                       is_unwritten);
 }
 
 void Stereo::ConverterDLL::D3D9RenderTargetEyeRenderer::follow_call(const APIInterceptor::APIFunction&      in_function,

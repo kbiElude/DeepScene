@@ -41,12 +41,13 @@ namespace Stereo
             bool end_frame(std::string* out_error_ptr);
 
             /* The depth buffer is about to be cleared or replaced, or the frame ends. The texture is that of the depth buffer, nullptr if there is none. Returns false, with the reason in
-             * the error, if the depth of the pass is needed and cannot be copied.
+             * the error, if the depth of the pass is needed and cannot be copied. in_is_depth_unwritten: see Core::DepthRange::is_depth_unwritten.
              */
             bool end_pass(Interception::Hooks::D3D9::IDirect3DDevice9*  in_device_ptr,
                           Interception::Hooks::D3D9::IDirect3DTexture9* in_depth_texture_ptr,
                           const uint32_t&                               in_texture_width,
                           const uint32_t&                               in_texture_height,
+                          const bool&                                   in_is_depth_unwritten,
                           std::string*                                  out_error_ptr);
 
             /* Whether the next draw of the scene is to be reported with on_scene_draw(). */

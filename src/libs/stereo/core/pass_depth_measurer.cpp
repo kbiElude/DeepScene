@@ -4,6 +4,7 @@
  */
 #include "stereo/core/pass_depth_measurer.h"
 #include "analysis/api_dump_analysis/draw_measurer.h"
+#include <limits>
 
 /* Where a projection matrix (column-major, as OpenGL has it) keeps what the depth of a draw is measured with. */
 constexpr size_t PROJECTION_X_SCALE_INDEX = 0;
@@ -13,6 +14,7 @@ constexpr size_t PROJECTION_Z_SHIFT_INDEX = 14;
 Stereo::Core::PassDepthMeasurer::PassDepthMeasurer(const bool&  in_is_measuring,
                                                    const float& in_near_fraction)
     :m_has_perspective_draws(false),
+
      m_is_measuring         (in_is_measuring),
      m_measurer             (true /* in_allow_avx2 */),
      m_near_fraction        (in_near_fraction),
@@ -21,12 +23,14 @@ Stereo::Core::PassDepthMeasurer::PassDepthMeasurer(const bool&  in_is_measuring,
     /* Stub */
 }
 
-void Stereo::Core::PassDepthMeasurer::add_pending(const uint32_t& in_slot)
+void Stereo::Core::PassDepthMeasurer::add_pending(const uint32_t& in_slot,
+                                                  const bool&     in_is_depth_unwritten)
 {
     m_ledger.add_pending(in_slot,
                          m_projection_f32mat.at(PROJECTION_X_SCALE_INDEX),
                          m_projection_f32mat.at(PROJECTION_Z_SCALE_INDEX),
-                         m_projection_f32mat.at(PROJECTION_Z_SHIFT_INDEX) );
+                         m_projection_f32mat.at(PROJECTION_Z_SHIFT_INDEX),
+                         in_is_depth_unwritten);
 }
 
 void Stereo::Core::PassDepthMeasurer::add_result(const PendingDepthRead& in_read,
@@ -36,7 +40,8 @@ void Stereo::Core::PassDepthMeasurer::add_result(const PendingDepthRead& in_read
     const auto range = measure(in_depth_ptr,
                                in_n_depths,
                                in_read.z_scale,
-                               in_read.z_shift);
+                               in_read.z_shift,
+                               in_read.is_depth_unwritten);
 
     if (range.has_depth)
     {
@@ -46,12 +51,14 @@ void Stereo::Core::PassDepthMeasurer::add_result(const PendingDepthRead& in_read
 }
 
 void Stereo::Core::PassDepthMeasurer::add_result_now(const float*  in_depth_ptr,
-                                                     const size_t& in_n_depths)
+                                                     const size_t& in_n_depths,
+                                                     const bool&   in_is_depth_unwritten)
 {
     const auto range = measure(in_depth_ptr,
                                in_n_depths,
                                m_projection_f32mat.at(PROJECTION_Z_SCALE_INDEX),
-                               m_projection_f32mat.at(PROJECTION_Z_SHIFT_INDEX) );
+                               m_projection_f32mat.at(PROJECTION_Z_SHIFT_INDEX),
+                               in_is_depth_unwritten);
 
     if (range.has_depth)
     {
@@ -71,6 +78,7 @@ bool Stereo::Core::PassDepthMeasurer::end_pass()
 
     m_has_perspective_draws = false;
 
+
     return result;
 }
 
@@ -78,6 +86,7 @@ void Stereo::Core::PassDepthMeasurer::forget_pending()
 {
     m_ledger.forget_pending();
 }
+
 
 bool Stereo::Core::PassDepthMeasurer::needs_projection() const
 {
@@ -113,7 +122,8 @@ bool Stereo::Core::PassDepthMeasurer::take_ready(DepthRange* out_range_ptr,
 Stereo::Core::DepthRange Stereo::Core::PassDepthMeasurer::measure(const float*  in_depth_ptr,
                                                                   const size_t& in_n_depths,
                                                                   const float&  in_z_scale,
-                                                                  const float&  in_z_shift)
+                                                                  const float&  in_z_shift,
+                                                                  const bool&   in_is_depth_unwritten)
 {
     /* A depth array larger than N_DEPTHS_LOOKED_AT_WHOLE is a whole depth buffer (the small copy could not be made), so every fourth pixel is measured. The small copy is measured at every pixel. */
     constexpr size_t N_DEPTHS_LOOKED_AT_WHOLE = 100000;
@@ -122,10 +132,19 @@ Stereo::Core::DepthRange Stereo::Core::PassDepthMeasurer::measure(const float*  
     const size_t step = (in_n_depths > N_DEPTHS_LOOKED_AT_WHOLE) ? N_PIXELS_BETWEEN_SAMPLES
                                                                  : 1;
 
-    return m_measurer.measure(in_depth_ptr,
-                              in_n_depths,
-                              step,
-                              in_z_scale,
-                              in_z_shift,
-                              m_near_fraction);
+    DepthRange result = m_measurer.measure(in_depth_ptr,
+                                           in_n_depths,
+                                           step,
+                                           in_z_scale,
+                                           in_z_shift,
+                                           m_near_fraction,
+                                           in_is_depth_unwritten); /* in_is_small_share_enough */
+
+    if (in_is_depth_unwritten)
+    {
+        result.far_depth          = std::numeric_limits<float>::infinity();
+        result.is_depth_unwritten = true;
+    }
+
+    return result;
 }

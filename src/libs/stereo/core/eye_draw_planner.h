@@ -75,6 +75,7 @@ namespace Stereo
             EyeShiftArray                         m_eye_shift_array;
             FlatDrawDepthFinder                   m_flat_depth_finder;
             bool                                  m_is_camera_known;    /* whether a draw of this frame gave the projection */
+            ShaderConstantWrite                   m_near_limit_write;   /* for EditedShader::limits_near_parallax           */
             float                                 m_picture_scale;
             float                                 m_projection_scale_x; /* 0: no draw gave one yet                          */
             ResolutionInputScaler                 m_resolution_input_scaler;

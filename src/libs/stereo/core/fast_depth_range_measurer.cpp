@@ -101,7 +101,8 @@ Stereo::Core::DepthRange Stereo::Core::FastDepthRangeMeasurer::measure(const flo
                                                                        const size_t& in_step,
                                                                        const float&  in_projection_z_scale,
                                                                        const float&  in_projection_z_shift,
-                                                                       const float&  in_fraction)
+                                                                       const float&  in_fraction,
+                                                                       const bool&   in_is_small_share_enough)
 {
     DepthRange result;
 
@@ -113,7 +114,8 @@ Stereo::Core::DepthRange Stereo::Core::FastDepthRangeMeasurer::measure(const flo
                               in_n_depths,
                               in_projection_z_scale,
                               in_projection_z_shift,
-                              in_fraction);
+                              in_fraction,
+                              in_is_small_share_enough);
     }
     else
     {
@@ -122,7 +124,8 @@ Stereo::Core::DepthRange Stereo::Core::FastDepthRangeMeasurer::measure(const flo
                                              in_step,
                                              in_projection_z_scale,
                                              in_projection_z_shift,
-                                             in_fraction);
+                                             in_fraction,
+                                             in_is_small_share_enough);
     }
 
     return result;
@@ -132,7 +135,8 @@ Stereo::Core::DepthRange Stereo::Core::FastDepthRangeMeasurer::measure_avx2(cons
                                                                             const size_t& in_n_depths,
                                                                             const float&  in_projection_z_scale,
                                                                             const float&  in_projection_z_shift,
-                                                                            const float&  in_fraction)
+                                                                            const float&  in_fraction,
+                                                                            const bool&   in_is_small_share_enough)
 {
     DepthHistogramLayout layout;
     DepthPassResult      pass_result;
@@ -162,7 +166,8 @@ Stereo::Core::DepthRange Stereo::Core::FastDepthRangeMeasurer::measure_avx2(cons
                                                                        pass_result.n_sky,
                                                                        in_projection_z_scale,
                                                                        in_projection_z_shift,
-                                                                       in_fraction);
+                                                                       in_fraction,
+                                                                       in_is_small_share_enough);
 
     if (selection.is_enough)
     {

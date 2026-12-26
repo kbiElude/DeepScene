@@ -134,8 +134,21 @@ namespace
                 edit_set.pixel_shader_vec.push_back(listed_shader);
             }
 
+            /* A shader whose draws write no depth. */
+            const std::vector<uint32_t>    unwritten_code_vec      = {0xFFFE0300u, 2, 0x0000FFFFu};
+            Analysis::Recipe::EditedShader unwritten_vertex_shader;
+
+            unwritten_vertex_shader.code_hash                = Analysis::Recipe::ShaderBytecodePatcher::compute_code_hash(unwritten_code_vec);
+            unwritten_vertex_shader.measures_unwritten_depth = true;
+            unwritten_vertex_shader.resolution_input_vec     = {vertex_input};
+
+            edit_set.camera_matrix_map[unwritten_vertex_shader.code_hash].first_constant = CAMERA_REGISTER;
+
+            edit_set.shader_vec.push_back(unwritten_vertex_shader);
+
             m_table.set_edit_set     (edit_set);
-            m_table.add_vertex_shader(&m_vertex_shader, vertex_code_vec);
+            m_table.add_vertex_shader(&m_unwritten_vertex_shader, unwritten_code_vec);
+            m_table.add_vertex_shader(&m_vertex_shader,           vertex_code_vec);
 
             for (const FakeShader* shader_ptr : shader_ptr_array)
             {
@@ -428,13 +441,21 @@ namespace
                                                                read_picture_vec);
                 const bool     is_replaced = is_draw_replacing();
 
+                const bool     is_masked   = (m_device.state_map.at(D3D9::D3DRS_COLORWRITEENABLE) == 0);
+
                 for (auto* target_ptr : m_device.render_target_array)
                 {
-                    if (target_ptr != nullptr)
+                    if (target_ptr != nullptr &&
+                        is_masked  == false)
                     {
                         target_ptr->picture = (is_replaced) ? picture
                                                             : Tests::FakeD3D9::mix(target_ptr->picture, picture);
                     }
+                }
+
+                if (is_masked)
+                {
+                    m_masked_draw_depth_ptr_vec.push_back(m_device.depth_ptr);
                 }
 
                 if (m_app.is_depth_tested)
@@ -549,12 +570,14 @@ namespace
         uint64_t                                           m_n_calls            = 0;
         FakeShader                                         m_once_filling_shader;
         FakeShader                                         m_once_shader;
+        std::vector<FakeObject*>                           m_masked_draw_depth_ptr_vec; /* the depth buffer of each draw that writes no color */
         const float                                        m_scale;
         const FakeShader*                                  m_shader_ptr         = nullptr;
         Stereo::Core::EyeShiftArray                        m_shift_array;
         Stereo::D3D9::D3D9EditedShaderTable                m_table;
         FakeShader                                         m_unlisted_shader;
-        int                                                m_vertex_shader      = 0;
+        int                                                m_unwritten_vertex_shader = 0;
+        int                                                m_vertex_shader           = 0;
         Stereo::D3D9::D3D9EyeCallRepeater                  m_repeater;                /* after the table, which it reads */
     };
 
@@ -665,6 +688,74 @@ TEST_F(D3D9EyeCallRepeaterTest, OnlyADepthBufferThatIsATextureCanBeRead)
 
     EXPECT_EQ(m_repeater.find_depth_texture_ptr(&description), reinterpret_cast<D3D9::IDirect3DTexture9*>(texture_ptr) );
     EXPECT_EQ(description.Width,                               TARGET_EXTENT);
+}
+
+TEST_P(D3D9EyeCallRepeaterScaleTest, ADrawThatWritesNoDepthIsMeasuredInADepthBufferOfItsOwn)
+{
+    const uint32_t        device_extent   = static_cast<uint32_t>(static_cast<float>(TARGET_EXTENT) * m_scale);
+    D3D9::D3DSURFACE_DESC description     = {};
+    FakeObject* const     app_texture_ptr = m_device.create_texture(TARGET_EXTENT, DEPTH_FORMAT, D3D9::D3DUSAGE_DEPTHSTENCIL);
+
+    bind_render_target(0, m_back_buffer_ptr);
+    bind_depth_buffer (app_texture_ptr->surface_ptr);
+
+    ASSERT_TRUE(clear(FULL_CLEAR) ) << m_error;
+
+    m_device.n_clears = 0;
+    m_device.n_draws  = 0;
+
+    bind_pixel_shader                  (&m_each_eye_shader);
+    m_repeater.on_vertex_shader_set    (&m_unwritten_vertex_shader);
+    m_repeater.on_render_state_set     (D3D9::D3DRS_ZENABLE,      TRUE);
+    m_repeater.on_render_state_set     (D3D9::D3DRS_ZWRITEENABLE, FALSE);
+
+    ASSERT_TRUE (draw() ) << m_error;
+    ASSERT_TRUE (draw() ) << m_error;
+
+    /* Each for the eyes and for the depth, which starts empty. */
+    EXPECT_EQ   (m_device.n_draws,                   6u);
+    EXPECT_EQ   (m_device.n_clears,                  1u);
+    ASSERT_EQ   (m_masked_draw_depth_ptr_vec.size(), 2u);
+    EXPECT_EQ   (m_masked_draw_depth_ptr_vec.at(0),  m_masked_draw_depth_ptr_vec.at(1) );
+    ASSERT_TRUE (m_repeater.is_measured_depth_unwritten() );
+
+    const auto* const measured_texture_ptr = reinterpret_cast<const FakeObject*>(m_repeater.find_depth_texture_ptr(&description) );
+
+    ASSERT_NE   (measured_texture_ptr,              nullptr);
+    EXPECT_EQ   (measured_texture_ptr->surface_ptr, m_masked_draw_depth_ptr_vec.at(0) );
+    EXPECT_NE   (measured_texture_ptr,              app_texture_ptr);
+    EXPECT_EQ   (description.Height,                device_extent);
+    EXPECT_EQ   (description.Width,                 device_extent);
+
+    /* The device has what the application gave it. */
+    EXPECT_EQ   (m_device.state_map.at(D3D9::D3DRS_COLORWRITEENABLE), 0xFu);
+    EXPECT_EQ   (m_device.state_map.at(D3D9::D3DRS_ZENABLE),          static_cast<DWORD>(TRUE) );
+    EXPECT_EQ   (m_device.state_map.at(D3D9::D3DRS_ZWRITEENABLE),     static_cast<DWORD>(FALSE) );
+    ASSERT_TRUE (m_repeater.bind_application_objects(&m_error) ) << m_error;
+    EXPECT_EQ   (m_device.depth_ptr,                                  app_texture_ptr->surface_ptr);
+
+    /* Once the scene writes depth, that is what counts, and nothing is made for the other. */
+    m_device.n_draws = 0;
+
+    m_repeater.on_render_state_set (D3D9::D3DRS_ZWRITEENABLE, TRUE);
+    m_repeater.on_vertex_shader_set(&m_vertex_shader);
+
+    ASSERT_TRUE (draw() ) << m_error;
+
+    m_repeater.on_render_state_set (D3D9::D3DRS_ZWRITEENABLE, FALSE);
+    m_repeater.on_vertex_shader_set(&m_unwritten_vertex_shader);
+
+    ASSERT_TRUE (draw() ) << m_error;
+
+    EXPECT_EQ   (m_device.n_draws,                                                                      4u);
+    EXPECT_FALSE(m_repeater.is_measured_depth_unwritten() );
+    EXPECT_NE   (reinterpret_cast<const FakeObject*>(m_repeater.find_depth_texture_ptr(&description) ), measured_texture_ptr);
+
+    /* The next pass starts anew. */
+    ASSERT_TRUE (clear(FULL_CLEAR) ) << m_error;
+    EXPECT_FALSE(m_repeater.is_measured_depth_unwritten() );
+    ASSERT_TRUE (draw() ) << m_error;
+    EXPECT_TRUE (m_repeater.is_measured_depth_unwritten() );
 }
 
 TEST_F(D3D9EyeCallRepeaterTest, WithoutAShiftBothEyesHaveTheSamePicture)

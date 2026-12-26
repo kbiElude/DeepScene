@@ -407,7 +407,8 @@ void Stereo::ConverterDLL::D3D9EyeRenderer::end_pass()
 
     end_measuring_pass(depth_texture_ptr,
                        width,
-                       height);
+                       height,
+                       false); /* in_is_depth_unwritten */
 }
 
 Analysis::Recipe::ResolutionMode Stereo::ConverterDLL::D3D9EyeRenderer::find_area_mode(const Core::PixelRect& in_area) const

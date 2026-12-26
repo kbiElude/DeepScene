@@ -2170,8 +2170,16 @@ bool Stereo::Replay::EngineDLL::StereoFrameExecutor::measure_pass_depth()
 
                     if (is_read)
                     {
+                        bool is_unwritten = false;
+
+                        if (m_both_eyes_executor_ptr != nullptr)
+                        {
+                            is_unwritten = m_both_eyes_executor_ptr->is_measured_depth_unwritten();
+                        }
+
                         m_scene_depth_ptr->add_pass_depths(m_depth_f32_vec.data(),
-                                                           m_depth_f32_vec.size() );
+                                                           m_depth_f32_vec.size(),
+                                                           is_unwritten);
                     }
 
                     if (is_read                ||

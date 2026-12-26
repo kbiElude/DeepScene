@@ -65,27 +65,32 @@ namespace
                                const float&                          in_z_shift,
                                const float&                          in_fraction)
     {
-        const auto expected = Stereo::Core::DepthRangeMeasurer::measure(in_depth_vec.data(),
-                                                                        in_depth_vec.size(),
-                                                                        in_step,
-                                                                        in_z_scale,
-                                                                        in_z_shift,
-                                                                        in_fraction);
-        const auto actual   = in_measurer.measure(in_depth_vec.data(),
-                                                  in_depth_vec.size(),
-                                                  in_step,
-                                                  in_z_scale,
-                                                  in_z_shift,
-                                                  in_fraction);
+        for (const bool is_small_share_enough : {false, true})
+        {
+            const auto expected = Stereo::Core::DepthRangeMeasurer::measure(in_depth_vec.data(),
+                                                                            in_depth_vec.size(),
+                                                                            in_step,
+                                                                            in_z_scale,
+                                                                            in_z_shift,
+                                                                            in_fraction,
+                                                                            is_small_share_enough);
+            const auto actual   = in_measurer.measure(in_depth_vec.data(),
+                                                      in_depth_vec.size(),
+                                                      in_step,
+                                                      in_z_scale,
+                                                      in_z_shift,
+                                                      in_fraction,
+                                                      is_small_share_enough);
 
-        EXPECT_EQ(actual.has_depth,
-                  expected.has_depth)    << "n " << in_depth_vec.size() << " fraction " << in_fraction;
-        EXPECT_EQ(actual.far_depth,
-                  expected.far_depth)    << "n " << in_depth_vec.size() << " fraction " << in_fraction;
-        EXPECT_EQ(actual.median_depth,
-                  expected.median_depth) << "n " << in_depth_vec.size() << " fraction " << in_fraction;
-        EXPECT_EQ(actual.near_depth,
-                  expected.near_depth)   << "n " << in_depth_vec.size() << " fraction " << in_fraction;
+            EXPECT_EQ(actual.has_depth,
+                      expected.has_depth)    << "n " << in_depth_vec.size() << " fraction " << in_fraction;
+            EXPECT_EQ(actual.far_depth,
+                      expected.far_depth)    << "n " << in_depth_vec.size() << " fraction " << in_fraction;
+            EXPECT_EQ(actual.median_depth,
+                      expected.median_depth) << "n " << in_depth_vec.size() << " fraction " << in_fraction;
+            EXPECT_EQ(actual.near_depth,
+                      expected.near_depth)   << "n " << in_depth_vec.size() << " fraction " << in_fraction;
+        }
     }
 }
 
@@ -266,13 +271,15 @@ TEST(FastDepthRangeMeasurer, ItGivesWhatTheScalarMeasureGivesWhereverTheBufferSt
                                                                                 1,
                                                                                 Z_SCALE,
                                                                                 Z_SHIFT,
-                                                                                0.02f);
+                                                                                0.02f,
+                                                                                false); /* in_is_small_share_enough */
         const auto         actual   = measurer.measure(scene_vec.data() + n_offset,
                                                        4000,
                                                        1,
                                                        Z_SCALE,
                                                        Z_SHIFT,
-                                                       0.02f);
+                                                       0.02f,
+                                                       false); /* in_is_small_share_enough */
 
         EXPECT_EQ(actual.far_depth,
                   expected.far_depth)    << "offset " << n_offset;
@@ -293,5 +300,6 @@ TEST(FastDepthRangeMeasurer, ABufferOfNoDepthsSaysNothing)
                                   1,
                                   Z_SCALE,
                                   Z_SHIFT,
-                                  0.02f).has_depth);
+                                  0.02f,
+                                  false).has_depth); /* in_is_small_share_enough */
 }

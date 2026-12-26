@@ -75,6 +75,18 @@ bool Stereo::Core::EyeDrawPlanner::plan(const Draw&  in_draw,
                                         vertex_input_vec_ptr,
                                        &out_plan_ptr->constant_write_vec);
 
+    if (is_shifted                           &&
+        in_draw.vertex_shader_ptr != nullptr)
+    {
+        if (in_draw.vertex_shader_ptr->limits_near_parallax)
+        {
+            out_plan_ptr->constant_write_vec.push_back(m_near_limit_write);
+        }
+
+        out_plan_ptr->measures_unwritten_depth = (is_of_scene                                          &&
+                                                  in_draw.vertex_shader_ptr->measures_unwritten_depth);
+    }
+
     if (is_of_scene)
     {
         std::array<float, Analysis::APIDumpAnalysis::DrawMeasurer::N_MATRIX_COMPONENTS> constant_f32vec;
@@ -145,6 +157,9 @@ void Stereo::Core::EyeDrawPlanner::reset()
 void Stereo::Core::EyeDrawPlanner::set_edit_set(const Analysis::Recipe::ShaderEditSet& in_edit_set)
 {
     m_flat_depth_finder.set_edit_set(in_edit_set);
+
+    m_near_limit_write.binding  = in_edit_set.near_parallax_limit.binding;
+    m_near_limit_write.constant = EyeShiftPlanner::plan_near_limit(in_edit_set.near_parallax_limit.parallax);
 }
 
 void Stereo::Core::EyeDrawPlanner::set_picture_scale(const float& in_scale)

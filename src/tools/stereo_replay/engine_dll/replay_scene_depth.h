@@ -34,7 +34,8 @@ namespace Stereo
 
                 /* See PassDepthMeasurer::add_result_now(). */
                 void add_pass_depths(const float*  in_depth_ptr,
-                                     const size_t& in_n_depths);
+                                     const size_t& in_n_depths,
+                                     const bool&   in_is_depth_unwritten);
 
                 /* See PassDepthMeasurer::end_pass(). */
                 bool end_pass();

@@ -53,7 +53,8 @@ Stereo::Core::DepthSelection Stereo::Core::DepthRangeMeasurer::get_selection(con
                                                                              const size_t& in_n_sky,
                                                                              const float&  in_projection_z_scale,
                                                                              const float&  in_projection_z_shift,
-                                                                             const float&  in_fraction)
+                                                                             const float&  in_fraction,
+                                                                             const bool&   in_is_small_share_enough)
 {
     /* Fewer drawn pixels than MIN_N_DRAWN, or fewer than one drawn pixel per N_LOOKED_AT_PER_DRAWN examined pixels, is too little to measure. */
     constexpr size_t MIN_N_DRAWN           = 16;
@@ -62,8 +63,11 @@ Stereo::Core::DepthSelection Stereo::Core::DepthRangeMeasurer::get_selection(con
     DepthSelection result;
 
     /* A buffer with nothing or hardly anything drawn in it does not say how deep the scene is. */
-    if (in_n_drawn >= MIN_N_DRAWN                           &&
-        in_n_drawn >= in_n_looked_at / N_LOOKED_AT_PER_DRAWN)
+    const bool is_large_share = (in_n_drawn >= in_n_looked_at / N_LOOKED_AT_PER_DRAWN);
+
+    if (in_n_drawn >= MIN_N_DRAWN &&
+        (is_large_share           ||
+         in_is_small_share_enough) )
     {
         result.far_plane = get_distance(1.0f,
                                         in_projection_z_scale,
@@ -103,7 +107,8 @@ Stereo::Core::DepthRange Stereo::Core::DepthRangeMeasurer::measure(const float* 
                                                                    const size_t& in_step,
                                                                    const float&  in_projection_z_scale,
                                                                    const float&  in_projection_z_shift,
-                                                                   const float&  in_fraction)
+                                                                   const float&  in_fraction,
+                                                                   const bool&   in_is_small_share_enough)
 {
     std::vector<float> distance_vec;
     size_t             n_looked_at = 0;
@@ -143,7 +148,8 @@ Stereo::Core::DepthRange Stereo::Core::DepthRangeMeasurer::measure(const float* 
                                                    n_sky,
                                                    in_projection_z_scale,
                                                    in_projection_z_shift,
-                                                   in_fraction);
+                                                   in_fraction,
+                                                   in_is_small_share_enough);
 
     if (selection.is_enough)
     {

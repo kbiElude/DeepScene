@@ -37,6 +37,13 @@ namespace Stereo
             void set_edit_set(const Analysis::Recipe::ShaderEditSet& in_edit_set);
 
         private:
+            /* Where the eyes have a draw: FlatDepth::spread times as far from the middle of the draws as the application has it. The spread is made smaller if the nearest draw would come
+             * nearer than half of the way to the middle.
+             */
+            static float spread_depth(const Analysis::Recipe::FlatDepth&                     in_flat_depth,
+                                      const Analysis::Recipe::ShaderConstantTable::Constant& in_depth_constant,
+                                      const float&                                           in_depth);
+
             /* The depths that the draws of one pixel shader are given. */
             struct DepthSource
             {

@@ -89,13 +89,14 @@ namespace Stereo
         /* What to do for a draw of an application that computes positions in shaders (see EyeDrawPlanner). Uses ShaderConstantWrite. */
         struct EyeDrawPlan
         {
-            std::vector<ShaderConstantWrite>          constant_write_vec;                                                  /* before the draw, for both eyes (see ResolutionInputScaler)        */
-            Analysis::Recipe::EyeDrawMode             draw_mode       = Analysis::Recipe::EyeDrawMode::EACH_EYE;
-            bool                                      has_projection  = false;                                             /* the draw is one of the scene, whose depth can be measured with it */
-            EyeShiftArray                             pixel_shift_array;                                                   /* for the pixel shader, if the recipe changes it                    */
+            std::vector<ShaderConstantWrite>          constant_write_vec;                                                           /* before the draw, for both eyes (see ResolutionInputScaler)        */
+            Analysis::Recipe::EyeDrawMode             draw_mode                = Analysis::Recipe::EyeDrawMode::EACH_EYE;
+            bool                                      has_projection           = false;                                             /* the draw is one of the scene, whose depth can be measured with it */
+            bool                                      measures_unwritten_depth = false;                                             /* see Analysis::Recipe::EditedShader                                */
+            EyeShiftArray                             pixel_shift_array;                                                            /* for the pixel shader, if the recipe changes it                    */
             Analysis::APIDumpAnalysis::DrawProjection projection;
-            Analysis::Recipe::ResolutionMode          resolution_mode = Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE; /* of the targets (see TargetSizeTracker)                            */
-            EyeShiftArray                             vertex_shift_array;                                                  /* for the vertex shader                                             */
+            Analysis::Recipe::ResolutionMode          resolution_mode          = Analysis::Recipe::ResolutionMode::FOLLOWS_PICTURE; /* of the targets (see TargetSizeTracker)                            */
+            EyeShiftArray                             vertex_shift_array;                                                           /* for the vertex shader                                             */
         };
 
         /* What to do for a call that writes to render targets or depth buffers (see EyeContentTracker). */
@@ -149,11 +150,12 @@ namespace Stereo
          */
         struct PendingDepthRead
         {
-            uint64_t frame   = 0;
-            uint32_t slot    = 0;
-            float    x_scale = 0.0f;
-            float    z_scale = 0.0f;
-            float    z_shift = 0.0f;
+            uint64_t frame              = 0;
+            bool     is_depth_unwritten = false; /* see DepthRange */
+            uint32_t slot               = 0;
+            float    x_scale            = 0.0f;
+            float    z_scale            = 0.0f;
+            float    z_shift            = 0.0f;
         };
 
         /* A rectangle of pixels: the position of its top left corner and its size. */

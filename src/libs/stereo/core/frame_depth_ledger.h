@@ -31,12 +31,13 @@ namespace Stereo
             FrameDepthLedger();
 
             /* Records a read that was started in the frame being made, for the pass whose projection has these scales. in_slot is the place
-             * where the adapter holds the result.
+             * where the adapter holds the result. in_is_depth_unwritten is DepthRange::is_depth_unwritten of the result.
              */
             void add_pending(const uint32_t& in_slot,
                              const float&    in_x_scale,
                              const float&    in_z_scale,
-                             const float&    in_z_shift);
+                             const float&    in_z_shift,
+                             const bool&     in_is_depth_unwritten);
 
             /* Adds the result of a read that was started (see pop_pending()) to the frame in which it was started. The result is dropped if the
              * ledger no longer has that frame.
@@ -68,7 +69,8 @@ namespace Stereo
                              PendingDepthRead* out_read_ptr);
 
             /* Takes the depth of the ready frame. It can be taken once. The depth is the farthest and the nearest depth over the passes of the
-             * frame, the median of the passes' medians, and the x scale of the last pass. Returns false if no depth is ready.
+             * frame, the median of the passes' medians, and the x scale of the last pass. Passes with depth that the application did not write
+             * count only in a frame that has no others. Returns false if no depth is ready.
              */
             bool take_ready(DepthRange* out_range_ptr,
                             float*      out_x_scale_ptr);

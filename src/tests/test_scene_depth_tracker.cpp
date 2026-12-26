@@ -6,6 +6,7 @@
  */
 #include <gtest/gtest.h>
 #include "stereo/core/scene_depth_tracker.h"
+#include <limits>
 #include <vector>
 
 namespace
@@ -170,6 +171,60 @@ TEST(SceneDepthTracker, ASceneWithNothingNearMeasuredConvergesWhereTheRecipeSays
 
     EXPECT_FLOAT_EQ(tracker.get_model().get_scene_convergence_distance(),
                     2.5f);
+}
+
+TEST(SceneDepthTracker, ASceneThatWritesNoDepthHasTheComfortThatTheRecipeSaysForIt)
+{
+    Analysis::Recipe::Recipe recipe          = make_measured_recipe(true /* in_detects_cuts_by_depth */);
+    const auto               scene_range     = make_range(2.0f,
+                                                          2.5f,
+                                                          20.0f);
+    auto                     unwritten_range = make_range(2.0f,
+                                                          2.5f,
+                                                          std::numeric_limits<float>::infinity() );
+
+    unwritten_range.is_depth_unwritten = true;
+
+    recipe.comfort.max_far_parallax = 0.02f;
+
+    recipe.comfort.scene_override_vec.resize(1);
+
+    recipe.comfort.scene_override_vec.at(0).balances_convergence = true;
+    recipe.comfort.scene_override_vec.at(0).is_depth_unwritten   = true;
+    recipe.comfort.scene_override_vec.at(0).max_near_parallax    = 0.015f;
+
+    const Analysis::Recipe::RecipeApplier applier(recipe);
+    Stereo::Core::SceneDepthTracker       tracker(applier);
+
+    /* The two limits split what is between the nearest depth and infinity. */
+    tracker.on_frame_depth(0,
+                           unwritten_range,
+                           1.0f);
+
+    EXPECT_FLOAT_EQ(tracker.get_model().get_scene_convergence_distance(),
+                    3.5f);
+    EXPECT_FLOAT_EQ(tracker.get_model().get_scene_max_separation(),
+                    0.14f);
+
+    /* Scenes with a depth, and those of which nothing else is known, are as if the recipe did not say it. */
+    Analysis::Recipe::Recipe              usual_recipe = recipe;
+
+    usual_recipe.comfort.scene_override_vec.clear();
+
+    const Analysis::Recipe::RecipeApplier usual_applier(usual_recipe);
+    Stereo::Core::SceneDepthTracker       usual_tracker  (usual_applier);
+    Stereo::Core::SceneDepthTracker       written_tracker(applier);
+
+    for (auto* const tracker_ptr : {&usual_tracker, &written_tracker})
+    {
+        tracker_ptr->on_frame_depth(0,
+                                    scene_range,
+                                    1.0f);
+    }
+
+    EXPECT_EQ(applier.find_scene_comfort_ptr(0),                            nullptr);
+    EXPECT_EQ(written_tracker.get_model().get_scene_convergence_distance(), usual_tracker.get_model().get_scene_convergence_distance() );
+    EXPECT_EQ(written_tracker.get_model().get_scene_max_separation      (), usual_tracker.get_model().get_scene_max_separation      () );
 }
 
 TEST(SceneDepthTracker, WhatIsSaidOfAShapeWinsOverWhatIsSaidOfAMeasuredScene)

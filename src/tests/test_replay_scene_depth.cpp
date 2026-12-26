@@ -91,7 +91,8 @@ TEST(ReplaySceneDepth, AMeasuredDepthArrivesWhenTheNextFrameEnds)
     ASSERT_TRUE(depth.end_pass() );
 
     depth.add_pass_depths(depth_vec.data(),
-                          depth_vec.size() );
+                          depth_vec.size(),
+                          false); /* in_is_depth_unwritten */
     depth.on_frame_ended (1,
                           FRAME_TICKS,
                           QPC_FREQUENCY);

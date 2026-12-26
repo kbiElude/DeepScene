@@ -54,3 +54,14 @@ Stereo::Core::EyeShiftArray Stereo::Core::EyeShiftPlanner::plan_eyes(const float
 
     return result;
 }
+
+Analysis::Recipe::ShaderConstantTable::Constant Stereo::Core::EyeShiftPlanner::plan_near_limit(const float& in_max_parallax)
+{
+    constexpr float HALF    = 0.5f;
+    constexpr float QUARTER = 0.25f;
+
+    return {in_max_parallax,
+            in_max_parallax * in_max_parallax * QUARTER,
+            in_max_parallax * HALF,
+            0.0f};
+}

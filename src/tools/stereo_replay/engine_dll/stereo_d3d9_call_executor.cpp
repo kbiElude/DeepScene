@@ -540,6 +540,15 @@ bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::is_device_given_up(const
     return result;
 }
 
+bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::is_measured_depth_unwritten() const
+{
+    const bool is_unwritten = m_eye_call_repeater.is_measured_depth_unwritten();
+    const bool is_used      = makes_both_eyes();
+
+    return (is_used      &&
+            is_unwritten);
+}
+
 bool Stereo::Replay::EngineDLL::StereoD3D9CallExecutor::makes_both_eyes() const
 {
     return (m_has_shader_edits                     &&

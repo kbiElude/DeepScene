@@ -174,6 +174,26 @@ namespace Analysis
                                                  const std::string&            in_path,
                                                  std::array<float, 16>*        out_matrix_ptr,
                                                  std::string*                  out_error_ptr);
+            static bool parse_near_parallax_limit(const Utils::Json::JsonValue& in_value,
+                                                  const std::string&            in_path,
+                                                  const ShaderBinding&          in_eye_shift_binding,
+                                                  NearParallaxLimit*            out_limit_ptr,
+                                                  std::string*                  out_error_ptr);
+
+            /* Reads a number of an object that is in the range, with its ends. */
+            static bool parse_number_in_range   (const Utils::Json::JsonValue& in_value,
+                                                 const std::string&            in_path,
+                                                 const float&                  in_min_value,
+                                                 const float&                  in_max_value,
+                                                 float*                        out_value_ptr,
+                                                 std::string*                  out_error_ptr);
+
+            /* Reads true or false, if the object has the key. Leaves the value as it is otherwise. */
+            static bool parse_optional_bool     (const Utils::Json::JsonValue& in_object,
+                                                 const std::string&            in_path,
+                                                 const std::string&            in_key,
+                                                 bool*                         inout_value_ptr,
+                                                 std::string*                  out_error_ptr);
 
             static bool parse_pixel_shader_shifts(const Utils::Json::JsonValue& in_value,
                                                   const std::string&            in_path,

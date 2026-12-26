@@ -68,7 +68,8 @@ TEST(DepthRangeMeasurer, TheNearestAndTheFarthestSurfacesAreTheEdgesOfWhatWasDra
                                                                  1,
                                                                  Z_SCALE,
                                                                  Z_SHIFT,
-                                                                 0.01f);
+                                                                 0.01f,
+                                                                 false); /* in_is_small_share_enough */
 
     ASSERT_TRUE(range.has_depth);
     EXPECT_NEAR(range.near_depth,
@@ -99,7 +100,8 @@ TEST(DepthRangeMeasurer, WhatWasNotDrawnToIsTheSkyAndAsFarAsTheFarPlane)
                                                                  1,
                                                                  Z_SCALE,
                                                                  Z_SHIFT,
-                                                                 0.01f);
+                                                                 0.01f,
+                                                                 false); /* in_is_small_share_enough */
 
     ASSERT_TRUE(range.has_depth);
     EXPECT_NEAR(range.far_depth,
@@ -119,7 +121,8 @@ TEST(DepthRangeMeasurer, WhatWasNotDrawnToIsTheSkyAndAsFarAsTheFarPlane)
                                                                         1,
                                                                         Z_SCALE,
                                                                         Z_SHIFT,
-                                                                        0.0001f);
+                                                                        0.0001f,
+                                                                        false); /* in_is_small_share_enough */
 
     EXPECT_NEAR(no_sky_range.far_depth,
                 30.0f,
@@ -150,13 +153,15 @@ TEST(DepthRangeMeasurer, ABufferWithNothingDrawnInItSaysNothing)
                                                            1,
                                                            Z_SCALE,
                                                            Z_SHIFT,
-                                                           0.01f).has_depth);
+                                                           0.01f,
+                                                           false).has_depth); /* in_is_small_share_enough */
     EXPECT_FALSE(Stereo::Core::DepthRangeMeasurer::measure(hardly_any_vec.data(),
                                                            hardly_any_vec.size(),
                                                            1,
                                                            Z_SCALE,
                                                            Z_SHIFT,
-                                                           0.01f).has_depth);
+                                                           0.01f,
+                                                           false).has_depth); /* in_is_small_share_enough */
 }
 
 TEST(DepthRangeMeasurer, AWidePictureIsCopiedAt320PixelsKeepingItsShape)
