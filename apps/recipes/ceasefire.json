@@ -26,12 +26,14 @@
     "measure_depth": true,
     "near_fraction": 0.02,
     "scene_overrides": [
-      {"nothing_nearer_than": 100, "convergence_distance": 1.6}
+      {"nothing_nearer_than": 100, "convergence_distance": 1.6},
+      {"unwritten_depth": true, "balance_convergence": true, "max_near_parallax": 0.015}
     ]
   },
   "shader_edits": {
     "format": "d3d9_bytecode",
     "eye_shift": {"binding": "vs_float_constant", "register": 255},
+    "near_parallax_limit": {"binding": "vs_float_constant", "register": 254, "parallax": 0.02},
     "pixel_eye_shift": {"binding": "ps_float_constant", "register": 100},
     "pixel_shaders": [
       {"hash": "0xc694f7a016fa7ad4", "drawn": "each_eye", "fills_target": true},
@@ -41,7 +43,7 @@
       {"hash": "0x6d3ab3992cc945db", "drawn": "each_eye", "note": "uses DepthOfFieldParametersTransformed"},
       {"hash": "0xb494b17c1dccb655", "drawn": "each_eye", "note": "uses ColourTexture, DiffuseTexture"},
       {"hash": "0x62090b8a44b011bc", "drawn": "each_eye", "fills_target": true, "note": "uses FluidSlice"},
-      {"hash": "0x5b6876334b548e7d", "drawn": "each_eye", "fills_target": true, "flat_depth": {"binding": "ps_float_constant", "from_shader": "0x85d0f9f9ba29ee46", "register": 8, "components": ["w", "z", "y", "x"]}, "note": "composes a slice of the smoke, first scene", "edits": [
+      {"hash": "0x5b6876334b548e7d", "drawn": "each_eye", "fills_target": true, "flat_depth": {"binding": "ps_float_constant", "from_shader": "0x85d0f9f9ba29ee46", "register": 8, "components": ["w", "z", "y", "x"], "spread": 5}, "note": "composes a slice of the smoke, first scene", "edits": [
         {"op": "insert", "at_word": 78, "words": ["05000051", "A00F0063", "3F000000", "00000000", "00000000", "00000000"], "note": "def c99, 0.5, 0, 0, 0"},
         {"op": "insert", "at_word": 114, "words": ["02000001", "8003001E", "90E40000", "02000001", "8004001E", "A0000064", "04000004", "8011001E", "80AA001E", "A1000063", "8000001E"], "note": "mov r30.xy, v0; mov r30.z, c100.x; mad_sat r30.x, r30.z, -c99.x, r30.x"},
         {"op": "replace", "at_word": 116, "expect": ["90E40000"], "words": ["80E4001E"], "note": "v0 -> r30"},
@@ -230,19 +232,21 @@
       {"hash": "0xb5b06adad7f9297e", "shift": "never", "edits": [], "note": "uses GaussianSamplesX"},
       {"hash": "0x7e82b9864c1475d6", "shift": "never", "edits": []},
       {"hash": "0x47f62a7bbd5e9df0", "shift": "never", "edits": [], "note": "uses FadeInTime, FadeOutTime, ParticleScaleCoeffs"},
-      {"hash": "0x74d190a6820bf840", "shift": "always", "resolution_inputs": [{"binding": "vs_float_constant", "register": 13, "components": ["x"], "change": "multiply", "note": "the height of the picture"}, {"binding": "vs_float_constant", "register": 25, "components": ["x", "y"], "change": "multiply", "note": "the smallest and the largest particle, in pixels"}], "camera_matrix": {"binding": "vs_float_constant", "register": 6, "layout": "rows"}, "note": "particles with a page of a texture", "edits": [
+      {"hash": "0x74d190a6820bf840", "shift": "always", "limit_near_parallax": true, "resolution_inputs": [{"binding": "vs_float_constant", "register": 13, "components": ["x"], "change": "multiply", "note": "the height of the picture"}, {"binding": "vs_float_constant", "register": 25, "components": ["x", "y"], "change": "multiply", "note": "the smallest and the largest particle, in pixels"}], "camera_matrix": {"binding": "vs_float_constant", "register": 6, "layout": "rows"}, "note": "particles with a page of a texture", "edits": [
         {"op": "replace", "at_word": 672, "expect": ["E0010000"], "words": ["8001001F"], "note": "o0 -> r31"},
         {"op": "replace", "at_word": 676, "expect": ["E0020000"], "words": ["8002001F"], "note": "o0 -> r31"},
         {"op": "replace", "at_word": 680, "expect": ["E0040000"], "words": ["8004001F"], "note": "o0 -> r31"},
         {"op": "replace", "at_word": 706, "expect": ["E0080000"], "words": ["8008001F"], "note": "o0 -> r31"},
-        {"op": "insert", "at_word": 969, "words": ["04000004", "8001001E", "80FF001F", "A05500FF", "A00000FF", "03000002", "8001001F", "8000001F", "8000001E", "02000001", "E00F0000", "80E4001F"], "note": "mad r30.x, r31.w, c255.y, c255.x; add r31.x, r31.x, r30.x; mov o0, r31"}
+        {"op": "insert", "at_word": 969, "words": ["02000006", "8001001E", "80FF001F", "04000004", "8001001E", "8000001E", "A00000FF", "A05500FF", "0300000D", "8002001E", "A00000FF", "A10000FF", "0300000C", "8004001E", "A00000FF", "A10000FF", "03000002", "8002001E", "8055001E", "81AA001E", "03000005", "8001001E", "8000001E", "8055001E", "0300000B", "8004001E", "8000001E", "A0AA00FE", "02000006", "8004001E", "80AA001E", "04000004", "8004001E", "81AA001E", "A05500FE", "A00000FE", "0300000A", "8001001E", "8000001E", "80AA001E", "03000005", "8001001E", "8000001E", "8055001E", "04000004", "8001001F", "8000001E", "80FF001F", "8000001F", "02000001", "E00F0000", "80E4001F"],
+         "note": "rcp r30.x, r31.w; mad r30.x, r30.x, c255.x, c255.y (the shift, for a w of 1); sge r30.y, c255.x, -c255.x; slt r30.z, c255.x, -c255.x; add r30.y, r30.y, -r30.z (the side of the eye, 1 or -1); mul r30.x, r30.x, r30.y; max r30.z, r30.x, c254.z; rcp r30.z, r30.z; mad r30.z, -r30.z, c254.y, c254.x; min r30.x, r30.x, r30.z (the limit); mul r30.x, r30.x, r30.y; mad r31.x, r30.x, r31.w, r31.x; mov o0, r31"}
       ]},
-      {"hash": "0x281e52b1e1d7d3db", "shift": "always", "resolution_inputs": [{"binding": "vs_float_constant", "register": 10, "components": ["x"], "change": "multiply", "note": "the height of the picture"}, {"binding": "vs_float_constant", "register": 17, "components": ["x", "y"], "change": "multiply", "note": "the smallest and the largest particle, in pixels"}], "camera_matrix": {"binding": "vs_float_constant", "register": 0, "layout": "rows"}, "note": "particles", "edits": [
+      {"hash": "0x281e52b1e1d7d3db", "shift": "always", "limit_near_parallax": true, "resolution_inputs": [{"binding": "vs_float_constant", "register": 10, "components": ["x"], "change": "multiply", "note": "the height of the picture"}, {"binding": "vs_float_constant", "register": 17, "components": ["x", "y"], "change": "multiply", "note": "the smallest and the largest particle, in pixels"}], "camera_matrix": {"binding": "vs_float_constant", "register": 0, "layout": "rows"}, "note": "particles", "edits": [
         {"op": "replace", "at_word": 528, "expect": ["E0010000"], "words": ["8001001F"], "note": "o0 -> r31"},
         {"op": "replace", "at_word": 532, "expect": ["E0020000"], "words": ["8002001F"], "note": "o0 -> r31"},
         {"op": "replace", "at_word": 536, "expect": ["E0040000"], "words": ["8004001F"], "note": "o0 -> r31"},
         {"op": "replace", "at_word": 595, "expect": ["E0080000"], "words": ["8008001F"], "note": "o0 -> r31"},
-        {"op": "insert", "at_word": 654, "words": ["04000004", "8001001E", "80FF001F", "A05500FF", "A00000FF", "03000002", "8001001F", "8000001F", "8000001E", "02000001", "E00F0000", "80E4001F"], "note": "mad r30.x, r31.w, c255.y, c255.x; add r31.x, r31.x, r30.x; mov o0, r31"}
+        {"op": "insert", "at_word": 654, "words": ["02000006", "8001001E", "80FF001F", "04000004", "8001001E", "8000001E", "A00000FF", "A05500FF", "0300000D", "8002001E", "A00000FF", "A10000FF", "0300000C", "8004001E", "A00000FF", "A10000FF", "03000002", "8002001E", "8055001E", "81AA001E", "03000005", "8001001E", "8000001E", "8055001E", "0300000B", "8004001E", "8000001E", "A0AA00FE", "02000006", "8004001E", "80AA001E", "04000004", "8004001E", "81AA001E", "A05500FE", "A00000FE", "0300000A", "8001001E", "8000001E", "80AA001E", "03000005", "8001001E", "8000001E", "8055001E", "04000004", "8001001F", "8000001E", "80FF001F", "8000001F", "02000001", "E00F0000", "80E4001F"],
+         "note": "rcp r30.x, r31.w; mad r30.x, r30.x, c255.x, c255.y (the shift, for a w of 1); sge r30.y, c255.x, -c255.x; slt r30.z, c255.x, -c255.x; add r30.y, r30.y, -r30.z (the side of the eye, 1 or -1); mul r30.x, r30.x, r30.y; max r30.z, r30.x, c254.z; rcp r30.z, r30.z; mad r30.z, -r30.z, c254.y, c254.x; min r30.x, r30.x, r30.z (the limit); mul r30.x, r30.x, r30.y; mad r31.x, r30.x, r31.w, r31.x; mov o0, r31"}
       ]},
       {"hash": "0x0f0a9c26967b1510", "shift": "never", "edits": []},
       {"hash": "0x06e3b6ff09225eb4", "shift": "never", "pixel_alignment": "every_draw", "note": "covers the whole target; corrects its offset of 0, 1 or 2 half pixels of a picture of 1280 x 720", "edits": [
@@ -281,12 +285,13 @@
         {"op": "insert", "at_word": 170, "words": ["04000004", "8001001E", "80FF001F", "A05500FF", "A00000FF", "03000002", "8001001F", "8000001F", "8000001E", "02000001", "E00F0000", "80E4001F"], "note": "mad r30.x, r31.w, c255.y, c255.x; add r31.x, r31.x, r30.x; mov o0, r31"}
       ]},
       {"hash": "0xfaefceec7ba13020", "shift": "never", "edits": [], "note": "uses FadeInTime, FadeOutTime, LineThickness"},
-      {"hash": "0x2e9e1967350286a4", "shift": "always", "camera_matrix": {"binding": "vs_float_constant", "register": 7, "layout": "rows"}, "note": "hairs", "edits": [
+      {"hash": "0x2e9e1967350286a4", "shift": "always", "limit_near_parallax": true, "measure_unwritten_depth": true, "camera_matrix": {"binding": "vs_float_constant", "register": 7, "layout": "rows"}, "note": "hairs", "edits": [
         {"op": "replace", "at_word": 918, "expect": ["E0010000"], "words": ["8001001F"], "note": "o0 -> r31"},
         {"op": "replace", "at_word": 922, "expect": ["E0020000"], "words": ["8002001F"], "note": "o0 -> r31"},
         {"op": "replace", "at_word": 930, "expect": ["E0040000"], "words": ["8004001F"], "note": "o0 -> r31"},
         {"op": "replace", "at_word": 1009, "expect": ["E0080000"], "words": ["8008001F"], "note": "o0 -> r31"},
-        {"op": "insert", "at_word": 1023, "words": ["04000004", "8001001E", "80FF001F", "A05500FF", "A00000FF", "03000002", "8001001F", "8000001F", "8000001E", "02000001", "E00F0000", "80E4001F"], "note": "mad r30.x, r31.w, c255.y, c255.x; add r31.x, r31.x, r30.x; mov o0, r31"}
+        {"op": "insert", "at_word": 1023, "words": ["02000006", "8001001E", "80FF001F", "04000004", "8001001E", "8000001E", "A00000FF", "A05500FF", "0300000D", "8002001E", "A00000FF", "A10000FF", "0300000C", "8004001E", "A00000FF", "A10000FF", "03000002", "8002001E", "8055001E", "81AA001E", "03000005", "8001001E", "8000001E", "8055001E", "0300000B", "8004001E", "8000001E", "A0AA00FE", "02000006", "8004001E", "80AA001E", "04000004", "8004001E", "81AA001E", "A05500FE", "A00000FE", "0300000A", "8001001E", "8000001E", "80AA001E", "03000005", "8001001E", "8000001E", "8055001E", "04000004", "8001001F", "8000001E", "80FF001F", "8000001F", "02000001", "E00F0000", "80E4001F"],
+         "note": "rcp r30.x, r31.w; mad r30.x, r30.x, c255.x, c255.y (the shift, for a w of 1); sge r30.y, c255.x, -c255.x; slt r30.z, c255.x, -c255.x; add r30.y, r30.y, -r30.z (the side of the eye, 1 or -1); mul r30.x, r30.x, r30.y; max r30.z, r30.x, c254.z; rcp r30.z, r30.z; mad r30.z, -r30.z, c254.y, c254.x; min r30.x, r30.x, r30.z (the limit); mul r30.x, r30.x, r30.y; mad r31.x, r30.x, r31.w, r31.x; mov o0, r31"}
       ]},
       {"hash": "0x0ffe16b9fb3f58a6", "shift": "never", "edits": [], "note": "uses UvOffset, UvScale, materialColour"},
       {"hash": "0x63503457eea307c2", "shift": "always", "camera_matrix": {"binding": "vs_float_constant", "register": 20, "layout": "rows"}, "note": "objects", "edits": [
