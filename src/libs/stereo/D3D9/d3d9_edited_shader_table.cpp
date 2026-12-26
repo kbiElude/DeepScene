@@ -250,6 +250,19 @@ bool Stereo::D3D9::D3D9EditedShaderTable::edit_vertex_shader(const std::vector<u
     return result;
 }
 
+const Analysis::Recipe::EditedShader* Stereo::D3D9::D3D9EditedShaderTable::find_edited_vertex_shader_ptr(const void* in_vertex_shader_ptr) const
+{
+    const Analysis::Recipe::EditedShader* result_ptr      = nullptr;
+    const auto                            shader_iterator = m_vertex_shader_map.find(in_vertex_shader_ptr);
+
+    if (shader_iterator != m_vertex_shader_map.end() )
+    {
+        result_ptr = shader_iterator->second.edited_shader_ptr;
+    }
+
+    return result_ptr;
+}
+
 bool Stereo::D3D9::D3D9EditedShaderTable::find_listed_pixel_shader(const void*                                 in_pixel_shader_ptr,
                                                                    const uint32_t&                             in_n_frame,
                                                                    const Analysis::Recipe::EditedPixelShader** out_shader_ptr_ptr,

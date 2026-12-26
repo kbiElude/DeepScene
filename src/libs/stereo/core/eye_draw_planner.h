@@ -11,9 +11,11 @@
 #include "analysis/recipe/shader_constant_table.h"
 #include "analysis/recipe/types.h"
 #include "stereo/core/flat_draw_depth_finder.h"
+#include "stereo/core/resolution_input_scaler.h"
 #include "stereo/core/types.h"
 #include <stdint.h>
 #include <string>
+#include <vector>
 
 namespace Stereo
 {
@@ -29,6 +31,7 @@ namespace Stereo
                 const Analysis::Recipe::EditedPixelShader*             pixel_shader_ptr     = nullptr;
                 const Analysis::APIDumpAnalysis::ShaderPositionMatrix* projection_matrix_ptr = nullptr; /* where the vertex shader has the projection of the camera; nullptr: unknown */
                 Analysis::Recipe::DrawTarget                           target;
+                const Analysis::Recipe::EditedShader*                  vertex_shader_ptr     = nullptr; /* nullptr if the recipe does not list it                                     */
             };
 
             EyeDrawPlanner();
@@ -44,7 +47,9 @@ namespace Stereo
                                   const uint32_t&                        in_n_constants,
                                   const float*                           in_data_ptr);
 
-            /* To be called for each draw, before it is made. Returns false, with the reason in the error, if the recipe does not say enough. */
+            /* To be called for each draw, before it is made. The device has what the plan says about constants after that. Returns false, with the reason in the error, if the recipe does not
+             * say enough.
+             */
             bool plan(const Draw&  in_draw,
                       EyeDrawPlan* out_plan_ptr,
                       std::string* out_error_ptr);
@@ -53,6 +58,12 @@ namespace Stereo
             void reset();
 
             void set_edit_set(const Analysis::Recipe::ShaderEditSet& in_edit_set);
+
+            /* How much larger than the application asks the targets are that follow the picture. */
+            void set_picture_scale(const float& in_scale);
+
+            /* To be called before the application asks the device for its constants: what to write for it to find its own values. */
+            std::vector<ShaderConstantWrite> take_application_constants();
 
         private:
             /* Computes m_eye_shift_array. */
@@ -64,7 +75,9 @@ namespace Stereo
             EyeShiftArray                         m_eye_shift_array;
             FlatDrawDepthFinder                   m_flat_depth_finder;
             bool                                  m_is_camera_known;    /* whether a draw of this frame gave the projection */
+            float                                 m_picture_scale;
             float                                 m_projection_scale_x; /* 0: no draw gave one yet                          */
+            ResolutionInputScaler                 m_resolution_input_scaler;
         };
     }
 }

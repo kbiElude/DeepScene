@@ -105,6 +105,13 @@ namespace Analysis
             FOLLOWS_PICTURE /* it is as many times larger as the picture                                */
         };
 
+        /* How a number that an application gives to a shader depends on the size of what is drawn to. */
+        enum class ResolutionScaling
+        {
+            DIVIDED,   /* it gets smaller, as the size of a pixel in the coordinates of a texture does */
+            MULTIPLIED /* it gets larger, as a size in pixels does                                     */
+        };
+
         enum class RuleApi
         {
             D3D7,
@@ -431,6 +438,16 @@ namespace Analysis
             uint64_t              source_shader_hash = 0;     /* of a pixel shader                    */
         };
 
+        /* Numbers of a constant that the application works out from the size of the picture that it knows. For a draw to larger targets, the shader is given what the application would have
+         * worked out from their size. Uses ShaderBinding.
+         */
+        struct ResolutionInput
+        {
+            ShaderBinding         binding;
+            std::vector<uint32_t> component_vec;                                 /* as ShaderConstantComponent::component */
+            ResolutionScaling     scaling = ResolutionScaling::DIVIDED;
+        };
+
         /* One change to the code of a shader. Code is a list of 32-bit words, and positions are always those of the code as the application made it. */
         struct ShaderEdit
         {
@@ -458,7 +475,7 @@ namespace Analysis
             DrawTarget     target;
         };
 
-        /* A pixel shader of the application, how often its draws are made, and how it is changed. Uses DrawTargetException, FlatDepth, SamePictureCondition and ShaderEdit. */
+        /* A pixel shader of the application, how often its draws are made, and how it is changed. Uses DrawTargetException, FlatDepth, ResolutionInput, SamePictureCondition and ShaderEdit. */
         struct EditedPixelShader
         {
             uint64_t                          code_hash        = 0;                               /* names the shader (see ShaderBytecodePatcher::compute_code_hash) */
@@ -466,19 +483,21 @@ namespace Analysis
             std::vector<ShaderEdit>           edit_vec;                                           /* as in EditedShader; can be empty                                */
             FlatDepth                         flat_depth;                                         /* if enabled, the pixel shift is that of a picture at this depth  */
             bool                              is_target_filled = false;                           /* the draws cover the whole target; the calls do not show that    */
+            std::vector<ResolutionInput>      resolution_input_vec;                               /* only for the draws whose targets are made larger                */
             ResolutionMode                    resolution_mode  = ResolutionMode::FOLLOWS_PICTURE; /* of what the draws go to; matters only for a larger picture      */
             std::vector<SamePictureCondition> same_picture_condition_vec;                         /* one that holds is enough                                        */
             std::vector<DrawTargetException>  target_exception_vec;
         };
 
-        /* A vertex shader of the application, and how it is changed. Uses ShaderEdit. */
+        /* A vertex shader of the application, and how it is changed. Uses ResolutionInput and ShaderEdit. */
         struct EditedShader
         {
-            uint64_t                 code_hash            = 0;                        /* names the shader (see ShaderBytecodePatcher::compute_code_hash)                                              */
-            std::vector<ShaderEdit>  edit_vec;                                        /* in ascending order of position, none inside another                                                          */
-            PixelAlignmentMode       pixel_alignment_mode = PixelAlignmentMode::NONE;
-            std::map<uint64_t, bool> pixel_shader_shift_map;                          /* BY_PIXEL_SHADER only: whether a draw is shifted, by the hash of the code of the pixel shader it is made with */
-            ShaderShiftMode          shift_mode           = ShaderShiftMode::ALWAYS;
+            uint64_t                     code_hash            = 0;                        /* names the shader (see ShaderBytecodePatcher::compute_code_hash)                                              */
+            std::vector<ShaderEdit>      edit_vec;                                        /* in ascending order of position, none inside another                                                          */
+            PixelAlignmentMode           pixel_alignment_mode = PixelAlignmentMode::NONE;
+            std::map<uint64_t, bool>     pixel_shader_shift_map;                          /* BY_PIXEL_SHADER only: whether a draw is shifted, by the hash of the code of the pixel shader it is made with */
+            std::vector<ResolutionInput> resolution_input_vec;                            /* as in EditedPixelShader; needs ShaderEditSet::pixel_shader_vec, which says which targets are made larger       */
+            ShaderShiftMode              shift_mode           = ShaderShiftMode::ALWAYS;
         };
 
         /* The shaders of an application that computes positions in shaders, where no matrix call can be changed. The edits make a shader add a shift to the position

@@ -30,8 +30,10 @@ namespace
     constexpr float    EYE_SEPARATION        = 2.0f;
     constexpr uint32_t FULL_CLEAR            = 0x7; /* D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL */
     constexpr float    LARGER_SCALE          = 1.5f;
-    constexpr uint32_t SPECIAL_EXTENT        = 512; /* of the target that the recipe has an exception for */
+    constexpr uint32_t PIXEL_INPUT_REGISTER  = 7;   /* m_each_eye_shader has the size of a pixel in x and y  */
+    constexpr uint32_t SPECIAL_EXTENT        = 512; /* of the target that the recipe has an exception for    */
     constexpr uint32_t TARGET_EXTENT         = 256;
+    constexpr uint32_t VERTEX_INPUT_REGISTER = 10;  /* the vertex shader has the size of the picture in x    */
     constexpr uint32_t VERTEX_SAMPLER        = 257;
     constexpr float    X_SCALE               = 1.0f;
 
@@ -73,8 +75,21 @@ namespace
             Analysis::Recipe::EditedShader  vertex_shader;
             const std::vector<uint32_t>     vertex_code_vec = {0xFFFE0300u, 1, 0x0000FFFFu};
 
-            vertex_shader.code_hash  = Analysis::Recipe::ShaderBytecodePatcher::compute_code_hash(vertex_code_vec);
-            vertex_shader.shift_mode = Analysis::Recipe::ShaderShiftMode::ALWAYS;
+            Analysis::Recipe::ResolutionInput pixel_input;
+            Analysis::Recipe::ResolutionInput vertex_input;
+
+            pixel_input.binding.index  = PIXEL_INPUT_REGISTER;
+            pixel_input.binding.kind   = Analysis::Recipe::ShaderBindingKind::PS_FLOAT_CONSTANT;
+            pixel_input.component_vec  = {0, 1};
+            pixel_input.scaling        = Analysis::Recipe::ResolutionScaling::DIVIDED;
+            vertex_input.binding.index = VERTEX_INPUT_REGISTER;
+            vertex_input.binding.kind  = Analysis::Recipe::ShaderBindingKind::VS_FLOAT_CONSTANT;
+            vertex_input.component_vec = {0};
+            vertex_input.scaling       = Analysis::Recipe::ResolutionScaling::MULTIPLIED;
+
+            vertex_shader.code_hash            = Analysis::Recipe::ShaderBytecodePatcher::compute_code_hash(vertex_code_vec);
+            vertex_shader.resolution_input_vec = {vertex_input};
+            vertex_shader.shift_mode           = Analysis::Recipe::ShaderShiftMode::ALWAYS;
 
             edit_set.camera_matrix_map[vertex_shader.code_hash].first_constant = CAMERA_REGISTER;
 
@@ -112,6 +127,7 @@ namespace
                     exception.target.height       = SPECIAL_EXTENT;
                     exception.target.width        = SPECIAL_EXTENT;
 
+                    listed_shader.resolution_input_vec = {pixel_input};
                     listed_shader.target_exception_vec = {exception};
                 }
 
@@ -274,6 +290,30 @@ namespace
             return m_repeater.make_clear(call_func, 0, in_flags, &m_error);
         }
 
+        /* The device has the constants of the application, but for what a draw of that size is given. */
+        void check_constants(const bool&  in_has_pixel_input,
+                             const float& in_scale)
+        {
+            std::array<float, 4> pixel_f32vec  = m_app.pixel_constant_map [PIXEL_INPUT_REGISTER];
+            std::array<float, 4> vertex_f32vec = m_app.vertex_constant_map[VERTEX_INPUT_REGISTER];
+
+            if (in_has_pixel_input)
+            {
+                pixel_f32vec.at(0) /= in_scale;
+                pixel_f32vec.at(1) /= in_scale;
+            }
+
+            vertex_f32vec.at(0) *= in_scale;
+
+            for (size_t n_component = 0;
+                        n_component < pixel_f32vec.size();
+                      ++n_component)
+            {
+                EXPECT_FLOAT_EQ(m_device.pixel_constant_map [PIXEL_INPUT_REGISTER].at (n_component), pixel_f32vec.at (n_component) );
+                EXPECT_FLOAT_EQ(m_device.vertex_constant_map[VERTEX_INPUT_REGISTER].at(n_component), vertex_f32vec.at(n_component) );
+            }
+        }
+
         /* What the device has is that many times larger than what the application has bound. */
         void check_sizes(const float& in_scale) const
         {
@@ -350,9 +390,12 @@ namespace
             const auto call_func = [&]()
             {
                 std::vector<uint64_t> read_picture_vec;
+                const float           scale            = (m_shader_ptr->is_target_fixed) ? 1.0f
+                                                                                         : m_scale;
 
-                check_sizes((m_shader_ptr->is_target_fixed) ? 1.0f
-                                                            : m_scale);
+                check_constants(m_shader_ptr == &m_each_eye_shader,
+                                scale);
+                check_sizes    (scale);
 
                 for (const auto& texture_pair : m_device.texture_map)
                 {
@@ -427,6 +470,24 @@ namespace
             m_repeater.on_render_state_set(D3D9::D3DRS_ALPHABLENDENABLE, in_is_blended);
         }
 
+        void set_constant(const Analysis::Recipe::ShaderBindingKind& in_kind, const std::array<float, 4>& in_f32vec)
+        {
+            const bool                      is_of_pixel_shader = (in_kind == Analysis::Recipe::ShaderBindingKind::PS_FLOAT_CONSTANT);
+            Analysis::Recipe::ShaderBinding binding;
+
+            binding.index = (is_of_pixel_shader) ? PIXEL_INPUT_REGISTER
+                                                 : VERTEX_INPUT_REGISTER;
+            binding.kind  = in_kind;
+
+            for (auto* const map_ptr : {(is_of_pixel_shader) ? &m_app.pixel_constant_map    : &m_app.vertex_constant_map,
+                                        (is_of_pixel_shader) ? &m_device.pixel_constant_map : &m_device.vertex_constant_map})
+            {
+                (*map_ptr)[binding.index] = in_f32vec;
+            }
+
+            m_repeater.on_constants_set(binding, 1, in_f32vec.data() );
+        }
+
         /* Depth is tested and written, or neither. */
         void set_depth_tested(const bool& in_is_depth_tested)
         {
@@ -456,8 +517,10 @@ namespace
             FakeObject*                  depth_ptr           = nullptr;
             bool                         is_blended          = false;
             bool                         is_depth_tested     = false;
+            Tests::FakeD3D9::ConstantMap pixel_constant_map;
             std::array<FakeObject*, 4>   render_target_array = {};
             std::map<DWORD, FakeObject*> texture_map;
+            Tests::FakeD3D9::ConstantMap vertex_constant_map;
             D3D9::D3DVIEWPORT9           viewport            = {};
         };
 
@@ -812,6 +875,43 @@ TEST_F(D3D9EyeCallRepeaterLargerTest, ThePictureIsDrawnLargerAndTheApplicationFi
     EXPECT_EQ(m_device.viewport.X,                16u);
 }
 
+TEST_F(D3D9EyeCallRepeaterLargerTest, AShaderIsGivenWhatTheApplicationWouldGiveItForTheLargerSize)
+{
+    constexpr std::array<float, 4> PIXEL_F32VEC  = {0.5f,   0.25f, 3.0f, 4.0f};
+    constexpr std::array<float, 4> VERTEX_F32VEC = {256.0f, 2.0f,  3.0f, 4.0f};
+
+    set_constant(Analysis::Recipe::ShaderBindingKind::PS_FLOAT_CONSTANT, PIXEL_F32VEC);
+    set_constant(Analysis::Recipe::ShaderBindingKind::VS_FLOAT_CONSTANT, VERTEX_F32VEC);
+
+    /* draw() looks at the constants, too. */
+    bind_pixel_shader(&m_each_eye_shader);
+
+    ASSERT_TRUE(draw() ) << m_error;
+
+    EXPECT_FLOAT_EQ(m_device.pixel_constant_map [PIXEL_INPUT_REGISTER].at (0), 0.5f / LARGER_SCALE);
+    EXPECT_FLOAT_EQ(m_device.pixel_constant_map [PIXEL_INPUT_REGISTER].at (2), 3.0f);
+    EXPECT_FLOAT_EQ(m_device.vertex_constant_map[VERTEX_INPUT_REGISTER].at(0), 384.0f);
+
+    /* A draw that keeps its size, with the constants that are there already. */
+    bind_render_target(0, create_target_texture()->surface_ptr);
+    bind_pixel_shader (&m_once_shader);
+
+    ASSERT_TRUE(draw() ) << m_error;
+
+    EXPECT_EQ(m_device.pixel_constant_map [PIXEL_INPUT_REGISTER],  PIXEL_F32VEC);
+    EXPECT_EQ(m_device.vertex_constant_map[VERTEX_INPUT_REGISTER], VERTEX_F32VEC);
+
+    /* The application asks the device. */
+    bind_render_target(0, m_back_buffer_ptr);
+    bind_pixel_shader (&m_each_eye_shader);
+
+    ASSERT_TRUE(draw() )                                         << m_error;
+    ASSERT_TRUE(m_repeater.bind_application_objects(&m_error) ) << m_error;
+
+    EXPECT_EQ(m_device.pixel_constant_map [PIXEL_INPUT_REGISTER],  PIXEL_F32VEC);
+    EXPECT_EQ(m_device.vertex_constant_map[VERTEX_INPUT_REGISTER], VERTEX_F32VEC);
+}
+
 TEST_F(D3D9EyeCallRepeaterLargerTest, AStepOfASimulationKeepsItsSize)
 {
     FakeObject* const texture_ptr = create_target_texture();
@@ -1014,7 +1114,7 @@ TEST_P(D3D9EyeCallRepeaterScaleTest, RandomCallsGiveEachEyeThePictureItWouldHave
                   n_call < N_CALLS;
                 ++n_call)
     {
-        const uint32_t kind = random_func(16);
+        const uint32_t kind = random_func(17);
 
         switch (kind)
         {
@@ -1135,6 +1235,20 @@ TEST_P(D3D9EyeCallRepeaterScaleTest, RandomCallsGiveEachEyeThePictureItWouldHave
                 EXPECT_EQ(m_device.render_target_array, m_app.render_target_array);
                 EXPECT_EQ(m_device.texture_map,         m_app.texture_map);
                 EXPECT_EQ(m_device.viewport.X,          m_app.viewport.X);
+
+                check_constants(false, /* in_has_pixel_input */
+                                1.0f); /* in_scale           */
+
+                break;
+            }
+
+            case 10:
+            {
+                const auto  kind_of_constant = (random_func(2) == 0) ? Analysis::Recipe::ShaderBindingKind::PS_FLOAT_CONSTANT
+                                                                     : Analysis::Recipe::ShaderBindingKind::VS_FLOAT_CONSTANT;
+                const float value            = static_cast<float>(random_func(3) );
+
+                set_constant(kind_of_constant, {value, value + 1.0f, value + 2.0f, value + 3.0f});
 
                 break;
             }

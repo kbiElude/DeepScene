@@ -55,6 +55,9 @@ namespace Tests
             RECT        destination_rect; /* empty: all of it */
         };
 
+        /* By register. */
+        typedef std::map<UINT, std::array<float, 4> > ConstantMap;
+
         struct FakeDevice
         {
             void**                                    vtable_ptr         = nullptr; /* must be the first member */
@@ -69,12 +72,14 @@ namespace Tests
             uint32_t                                  n_draws            = 0;
             uint32_t                                  n_target_changes   = 0;
             std::vector<std::unique_ptr<FakeObject> > object_ptr_vec;
+            ConstantMap                               pixel_constant_map;           /* without the shift */
             float                                     pixel_shift        = 0.0f;
             std::array<FakeObject*, 4>                render_target_array = {};
             std::map<DWORD, DWORD>                    state_map;
             MethodTable                               surface_table      = {};
             std::map<DWORD, FakeObject*>              texture_map;
             MethodTable                               texture_table      = {};
+            ConstantMap                               vertex_constant_map;          /* without the shift */
             float                                     vertex_shift       = 0.0f;
             D3D9::D3DVIEWPORT9                        viewport           = {};
 
@@ -306,11 +311,18 @@ namespace Tests
             return 0;
         }
 
-        inline HRESULT __stdcall set_pixel_constants(FakeDevice* self, UINT in_register, const float* in_data_ptr, UINT)
+        inline HRESULT __stdcall set_pixel_constants(FakeDevice* self, UINT in_register, const float* in_data_ptr, UINT in_n_registers)
         {
-            EXPECT_EQ(in_register, PIXEL_SHIFT_REGISTER);
+            EXPECT_EQ(in_n_registers, 1u);
 
-            self->pixel_shift = in_data_ptr[0];
+            if (in_register == PIXEL_SHIFT_REGISTER)
+            {
+                self->pixel_shift = in_data_ptr[0];
+            }
+            else
+            {
+                self->pixel_constant_map[in_register] = {in_data_ptr[0], in_data_ptr[1], in_data_ptr[2], in_data_ptr[3]};
+            }
 
             return 0;
         }
@@ -348,11 +360,18 @@ namespace Tests
             return 0;
         }
 
-        inline HRESULT __stdcall set_vertex_constants(FakeDevice* self, UINT in_register, const float* in_data_ptr, UINT)
+        inline HRESULT __stdcall set_vertex_constants(FakeDevice* self, UINT in_register, const float* in_data_ptr, UINT in_n_registers)
         {
-            EXPECT_EQ(in_register, VERTEX_SHIFT_REGISTER);
+            EXPECT_EQ(in_n_registers, 1u);
 
-            self->vertex_shift = in_data_ptr[0];
+            if (in_register == VERTEX_SHIFT_REGISTER)
+            {
+                self->vertex_shift = in_data_ptr[0];
+            }
+            else
+            {
+                self->vertex_constant_map[in_register] = {in_data_ptr[0], in_data_ptr[1], in_data_ptr[2], in_data_ptr[3]};
+            }
 
             return 0;
         }

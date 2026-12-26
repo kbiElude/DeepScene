@@ -14,6 +14,7 @@
 #include <ctype.h>
 #include <float.h>
 #include <math.h>
+#include <set>
 #include <stdint.h>
 #include <stdlib.h>
 #include <utility>
@@ -155,6 +156,20 @@ bool Analysis::Recipe::RecipeLoader::has_common_pass_draw(const std::vector<Pass
     }
 
     return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::has_resolution_input(const std::vector<ResolutionInput>& in_input_vec,
+                                                          const ShaderBinding&                in_binding)
+{
+    const auto is_in_register_func = [&](const ResolutionInput& in_input)
+    {
+        return (in_input.binding.index == in_binding.index &&
+                in_input.binding.kind  == in_binding.kind);
+    };
+
+    return std::any_of(in_input_vec.begin(),
+                       in_input_vec.end  (),
+                       is_in_register_func);
 }
 
 bool Analysis::Recipe::RecipeLoader::load(const std::string& in_filename,
@@ -2046,6 +2061,10 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_pixel_shader(const Utils::Json
     const auto*       hash_ptr        = in_value.find_ptr("hash");
     const std::string hash_path       = in_path +
                                         ".hash";
+    const auto*       inputs_ptr      = in_value.find_ptr("resolution_inputs");
+    const std::string inputs_path     = in_path +
+                                        ".resolution_inputs";
+    bool              is_enlarged     = false;
     bool              result          = false;
     const auto*       same_ptr        = in_value.find_ptr("same_picture_when");
     const std::string same_path       = in_path +
@@ -2062,7 +2081,7 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_pixel_shader(const Utils::Json
     }
 
     if (check_keys(in_value,
-                   {"drawn", "edits", "fills_target", "flat_depth", "hash", "note", "same_picture_when", "target_exceptions", "target_size"},
+                   {"drawn", "edits", "fills_target", "flat_depth", "hash", "note", "resolution_inputs", "same_picture_when", "target_exceptions", "target_size"},
                    in_path,
                    out_error_ptr) == false)
     {
@@ -2184,6 +2203,33 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_pixel_shader(const Utils::Json
         }
     }
 
+    if (inputs_ptr != nullptr)
+    {
+        is_enlarged = (out_shader_ptr->resolution_mode == ResolutionMode::FOLLOWS_PICTURE);
+
+        for (const auto& target_exception : out_shader_ptr->target_exception_vec)
+        {
+            is_enlarged |= (target_exception.resolution_mode == ResolutionMode::FOLLOWS_PICTURE);
+        }
+
+        if (is_enlarged == false)
+        {
+            *out_error_ptr = inputs_path +
+                             ": what the shader draws to is never made larger, so its inputs stay as they are";
+
+            goto end;
+        }
+
+        if (parse_resolution_inputs(*inputs_ptr,
+                                    inputs_path,
+                                    ShaderBindingKind::PS_FLOAT_CONSTANT,
+                                   &out_shader_ptr->resolution_input_vec,
+                                    out_error_ptr) == false)
+        {
+            goto end;
+        }
+    }
+
     result = true;
 
 end:
@@ -2205,6 +2251,9 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::Json
     const auto*       hash_ptr            = in_value.find_ptr("hash");
     const std::string hash_path           = in_path +
                                             ".hash";
+    const auto*       inputs_ptr          = in_value.find_ptr("resolution_inputs");
+    const std::string inputs_path         = in_path +
+                                            ".resolution_inputs";
     const auto*       matrix_ptr          = in_value.find_ptr("position_matrix");
     const std::string matrix_path         = in_path +
                                             ".position_matrix";
@@ -2227,7 +2276,7 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::Json
     }
 
     if (check_keys(in_value,
-                   {"camera_matrix", "edits", "hash", "note", "pixel_alignment", "pixel_shaders", "position_matrix", "shift"},
+                   {"camera_matrix", "edits", "hash", "note", "pixel_alignment", "pixel_shaders", "position_matrix", "resolution_inputs", "shift"},
                    in_path,
                    out_error_ptr) == false)
     {
@@ -2340,6 +2389,26 @@ bool Analysis::Recipe::RecipeLoader::parse_edited_shader(const Utils::Json::Json
                          ": the list is empty, so the shader could not be shifted or aligned";
 
         goto end;
+    }
+
+    if (inputs_ptr != nullptr)
+    {
+        if (inout_edit_set_ptr->pixel_shader_vec.empty() )
+        {
+            *out_error_ptr = inputs_path +
+                             ": it needs the list pixel_shaders of the section, which says for which draws the targets are made larger";
+
+            goto end;
+        }
+
+        if (parse_resolution_inputs(*inputs_ptr,
+                                    inputs_path,
+                                    ShaderBindingKind::VS_FLOAT_CONSTANT,
+                                   &out_shader_ptr->resolution_input_vec,
+                                    out_error_ptr) == false)
+        {
+            goto end;
+        }
     }
 
     if (camera_matrix_ptr != nullptr &&
@@ -2585,28 +2654,12 @@ bool Analysis::Recipe::RecipeLoader::parse_flat_depth(const Utils::Json::JsonVal
         goto end;
     }
 
-    if (components_ptr->type != Utils::Json::JsonValueType::ARRAY ||
-        components_ptr->item_vec.empty() )
+    if (parse_shader_components(*components_ptr,
+                                components_path,
+                               &out_flat_depth_ptr->component_vec,
+                                out_error_ptr) == false)
     {
-        *out_error_ptr = components_path +
-                         ": expected an array that has the component for at least one draw";
-
         goto end;
-    }
-
-    for (const auto& component_value : components_ptr->item_vec)
-    {
-        uint32_t component = 0;
-
-        if (parse_shader_component(component_value,
-                                   components_path,
-                                  &component,
-                                   out_error_ptr) == false)
-        {
-            goto end;
-        }
-
-        out_flat_depth_ptr->component_vec.push_back(component);
     }
 
     out_flat_depth_ptr->is_enabled = true;
@@ -3443,6 +3496,131 @@ end:
     return result;
 }
 
+bool Analysis::Recipe::RecipeLoader::parse_resolution_inputs(const Utils::Json::JsonValue& in_array,
+                                                             const std::string&            in_path,
+                                                             const ShaderBindingKind&      in_kind,
+                                                             std::vector<ResolutionInput>* out_input_vec_ptr,
+                                                             std::string*                  out_error_ptr)
+{
+    constexpr uint32_t N_REGISTERS = 1;
+
+    std::set<std::pair<uint32_t, uint32_t> > listed_component_set; /* the register and the component */
+    bool                                     result               = false;
+
+    if (in_array.type != Utils::Json::JsonValueType::ARRAY ||
+        in_array.item_vec.empty() )
+    {
+        *out_error_ptr = in_path +
+                         ": expected an array that has at least one input";
+
+        goto end;
+    }
+
+    for (size_t n_input = 0;
+                n_input < in_array.item_vec.size();
+              ++n_input)
+    {
+        ResolutionInput   input;
+        const auto&       input_value     = in_array.item_vec.at(n_input);
+        const std::string input_path      = in_path                 +
+                                            "["                     +
+                                            std::to_string(n_input) +
+                                            "]";
+        const auto*       change_ptr      = input_value.find_ptr("change");
+        const std::string components_path = input_path +
+                                            ".components";
+        const auto*       components_ptr  = input_value.find_ptr("components");
+
+        if (input_value.type != Utils::Json::JsonValueType::OBJECT)
+        {
+            *out_error_ptr = input_path +
+                             ": expected an object";
+
+            goto end;
+        }
+
+        if (check_keys(input_value,
+                       {"binding", "change", "components", "note", "register"},
+                       input_path,
+                       out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        if (check_note(input_value,
+                       input_path,
+                       out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        if (change_ptr     == nullptr ||
+            components_ptr == nullptr)
+        {
+            *out_error_ptr = input_path +
+                             ": binding, change, components and register are all needed";
+
+            goto end;
+        }
+
+        if (change_ptr->string_value == "divide")
+        {
+            input.scaling = ResolutionScaling::DIVIDED;
+        }
+        else
+        if (change_ptr->string_value == "multiply")
+        {
+            input.scaling = ResolutionScaling::MULTIPLIED;
+        }
+        else
+        {
+            *out_error_ptr = input_path +
+                             ".change: expected \"divide\" or \"multiply\"";
+
+            goto end;
+        }
+
+        if (parse_shader_register(input_value,
+                                  input_path,
+                                  in_kind,
+                                  N_REGISTERS,
+                                 &input.binding,
+                                  out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        if (parse_shader_components(*components_ptr,
+                                    components_path,
+                                   &input.component_vec,
+                                    out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        for (const auto& component : input.component_vec)
+        {
+            const bool is_new = listed_component_set.insert({input.binding.index, component}).second;
+
+            /* Changed twice, a number would be wrong. */
+            if (is_new == false)
+            {
+                *out_error_ptr = components_path +
+                                 ": a component of the register is in the list already";
+
+                goto end;
+            }
+        }
+
+        out_input_vec_ptr->push_back(input);
+    }
+
+    result = true;
+
+end:
+    return result;
+}
+
 bool Analysis::Recipe::RecipeLoader::parse_resolution_mode(const Utils::Json::JsonValue& in_object,
                                                            const std::string&            in_path,
                                                            const std::string&            in_key,
@@ -4029,6 +4207,43 @@ bool Analysis::Recipe::RecipeLoader::parse_shader_component(const Utils::Json::J
     return result;
 }
 
+bool Analysis::Recipe::RecipeLoader::parse_shader_components(const Utils::Json::JsonValue& in_array,
+                                                             const std::string&            in_path,
+                                                             std::vector<uint32_t>*        out_component_vec_ptr,
+                                                             std::string*                  out_error_ptr)
+{
+    bool result = false;
+
+    if (in_array.type != Utils::Json::JsonValueType::ARRAY ||
+        in_array.item_vec.empty() )
+    {
+        *out_error_ptr = in_path +
+                         ": expected an array that has at least one component";
+
+        goto end;
+    }
+
+    for (const auto& component_value : in_array.item_vec)
+    {
+        uint32_t component = 0;
+
+        if (parse_shader_component(component_value,
+                                   in_path,
+                                  &component,
+                                   out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        out_component_vec_ptr->push_back(component);
+    }
+
+    result = true;
+
+end:
+    return result;
+}
+
 bool Analysis::Recipe::RecipeLoader::parse_shader_edit(const Utils::Json::JsonValue& in_value,
                                                        const std::string&            in_path,
                                                        ShaderEdit*                   out_edit_ptr,
@@ -4177,6 +4392,7 @@ bool Analysis::Recipe::RecipeLoader::parse_shader_edit_set(const Utils::Json::Js
                                                 ".eye_shift";
     const auto*       format_ptr              = in_value.find_ptr("format");
     bool              has_edited_pixel_shader = false;
+    bool              has_shift_input         = false;
     const auto*       pixel_eye_shift_ptr     = in_value.find_ptr("pixel_eye_shift");
     const std::string pixel_eye_shift_path    = in_path +
                                                 ".pixel_eye_shift";
@@ -4330,6 +4546,30 @@ bool Analysis::Recipe::RecipeLoader::parse_shader_edit_set(const Utils::Json::Js
         }
 
         out_edit_set_ptr->shader_vec.push_back(shader);
+    }
+
+    /* The shift is written for each draw, so a changed input there would be lost. */
+    for (const auto& pixel_shader : out_edit_set_ptr->pixel_shader_vec)
+    {
+        if (has_edited_pixel_shader)
+        {
+            has_shift_input |= has_resolution_input(pixel_shader.resolution_input_vec,
+                                                    out_edit_set_ptr->pixel_eye_shift_binding);
+        }
+    }
+
+    for (const auto& shader : out_edit_set_ptr->shader_vec)
+    {
+        has_shift_input |= has_resolution_input(shader.resolution_input_vec,
+                                                out_edit_set_ptr->eye_shift_binding);
+    }
+
+    if (has_shift_input)
+    {
+        *out_error_ptr = in_path +
+                         ": the resolution_inputs of a shader have the register that the shift is in";
+
+        goto end;
     }
 
     out_edit_set_ptr->is_enabled = true;

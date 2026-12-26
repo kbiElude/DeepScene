@@ -65,6 +65,10 @@ namespace Analysis
             static bool has_common_pass_draw(const std::vector<PassDraw>& in_a,
                                              const std::vector<PassDraw>& in_b);
 
+            /* True if an input of the list is in the register. */
+            static bool has_resolution_input(const std::vector<ResolutionInput>& in_input_vec,
+                                             const ShaderBinding&                in_binding);
+
             static bool parse_action          (const Utils::Json::JsonValue& in_action,
                                                const std::string&            in_path,
                                                MatrixRule*                   inout_rule_ptr,
@@ -189,6 +193,11 @@ namespace Analysis
                                                  uint32_t*                     out_component_ptr,
                                                  std::string*                  out_error_ptr);
 
+            static bool parse_shader_components (const Utils::Json::JsonValue& in_array,
+                                                 const std::string&            in_path,
+                                                 std::vector<uint32_t>*        out_component_vec_ptr,
+                                                 std::string*                  out_error_ptr);
+
             static bool parse_shader_edit       (const Utils::Json::JsonValue& in_value,
                                                  const std::string&            in_path,
                                                  ShaderEdit*                   out_edit_ptr,
@@ -211,6 +220,11 @@ namespace Analysis
             static bool parse_resolution_areas  (const Utils::Json::JsonValue& in_array,
                                                  const std::string&            in_path,
                                                  std::vector<PictureArea>*     out_area_vec_ptr,
+                                                 std::string*                  out_error_ptr);
+            static bool parse_resolution_inputs (const Utils::Json::JsonValue& in_array,
+                                                 const std::string&            in_path,
+                                                 const ShaderBindingKind&      in_kind,
+                                                 std::vector<ResolutionInput>* out_input_vec_ptr,
                                                  std::string*                  out_error_ptr);
             static bool parse_resolution_mode   (const Utils::Json::JsonValue& in_object,
                                                  const std::string&            in_path,

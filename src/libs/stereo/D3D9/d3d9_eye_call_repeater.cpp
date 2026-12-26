@@ -52,6 +52,14 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::bind_application_objects(std::string* ou
                                                                 m_device_ptr,
                                                                 out_error_ptr);
         }
+
+        if (result)
+        {
+            const auto write_vec = m_draw_planner.take_application_constants();
+
+            result = write_constants(write_vec,
+                                     out_error_ptr);
+        }
     }
 
     return result;
@@ -1078,10 +1086,17 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::make_draw(const CallFunction& in_call_fu
     draw.pixel_shader_ptr      = pixel_shader_ptr;
     draw.projection_matrix_ptr = m_shader_table.find_projection_matrix_ptr(m_vertex_shader_ptr);
     draw.target                = get_draw_target();
+    draw.vertex_shader_ptr     = m_shader_table.find_edited_vertex_shader_ptr(m_vertex_shader_ptr);
 
     if (m_draw_planner.plan(draw,
                            &draw_plan,
                             out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (write_constants(draw_plan.constant_write_vec,
+                        out_error_ptr) == false)
     {
         goto end;
     }
@@ -1601,6 +1616,9 @@ void Stereo::D3D9::D3D9EyeCallRepeater::set_edit_set(const Analysis::Recipe::Sha
 
 void Stereo::D3D9::D3D9EyeCallRepeater::set_resolution_policy(const Core::ResolutionPolicy& in_policy)
 {
+    const float scale = in_policy.get_scale();
+
+    m_draw_planner.set_picture_scale    (scale);
     m_target_table.set_resolution_policy(in_policy);
 }
 
@@ -1620,6 +1638,41 @@ bool Stereo::D3D9::D3D9EyeCallRepeater::take_scene_draw(Analysis::APIDumpAnalysi
     }
 
     m_has_scene_draw = false;
+
+    return result;
+}
+
+bool Stereo::D3D9::D3D9EyeCallRepeater::write_constants(const std::vector<Core::ShaderConstantWrite>& in_write_vec,
+                                                        std::string*                                  out_error_ptr)
+{
+    constexpr UINT N_REGISTERS = 1;
+
+    bool       result              = true;
+    const auto set_pixel_func_ptr  = APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_SETPIXELSHADERCONSTANTF> (m_device_ptr,
+                                                                                                                                              Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_SETPIXELSHADERCONSTANTF);
+    const auto set_vertex_func_ptr = APIInterceptor::get_method_ptr<Interception::Hooks::D3D9::PFN_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF>(m_device_ptr,
+                                                                                                                                              Interception::Hooks::D3D9::VTABLE_INDEX_IDIRECT3DDEVICE9_SETVERTEXSHADERCONSTANTF);
+
+    for (const auto& write : in_write_vec)
+    {
+        const bool    is_of_pixel_shader = (write.binding.kind == Analysis::Recipe::ShaderBindingKind::PS_FLOAT_CONSTANT);
+        const HRESULT hresult            = (is_of_pixel_shader) ? set_pixel_func_ptr (m_device_ptr,
+                                                                                      write.binding.index,
+                                                                                      write.constant.data(),
+                                                                                      N_REGISTERS)
+                                                                : set_vertex_func_ptr(m_device_ptr,
+                                                                                      write.binding.index,
+                                                                                      write.constant.data(),
+                                                                                      N_REGISTERS);
+
+        if (hresult < 0)
+        {
+            *out_error_ptr = "The device does not take a shader constant that depends on the size of the picture.";
+            result         = false;
+
+            break;
+        }
+    }
 
     return result;
 }

@@ -72,6 +72,9 @@ namespace Stereo
                                     std::vector<uint32_t>*       out_code_word_vec_ptr,
                                     std::string*                 out_error_ptr) const;
 
+            /* What the recipe says about a vertex shader. nullptr if it does not list the shader, or if the shader was not added. */
+            const Analysis::Recipe::EditedShader* find_edited_vertex_shader_ptr(const void* in_vertex_shader_ptr) const;
+
             /* What the recipe says about a pixel shader that a draw uses. Returns false, with the reason in the error, if its list does not have the shader: nobody knows then whether the
              * draw is one for each eye.
              */

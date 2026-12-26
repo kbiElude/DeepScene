@@ -2669,7 +2669,75 @@ TEST_F(RecipeLoaderTest, WhatAPixelShaderCannotGetItsShiftByIsRefused)
     expect_depth_refused_func("4",                                                                                                                                      "flat_depth: expected an object");
     expect_depth_refused_func("{\"binding\": \"ps_float_constant\", \"register\": 8, \"components\": [\"w\"]}",                                                         "all needed");
     expect_depth_refused_func("{\"from_shader\": \"0x00000000000000a9\", \"binding\": \"ps_float_constant\", \"register\": 8, \"components\": [\"w\"]}",                "from_shader of a flat_depth is not in the list");
-    expect_depth_refused_func("{\"from_shader\": \"0x00000000000000a1\", \"binding\": \"ps_float_constant\", \"register\": 8, \"components\": []}",                     "at least one draw");
+    expect_depth_refused_func("{\"from_shader\": \"0x00000000000000a1\", \"binding\": \"ps_float_constant\", \"register\": 8, \"components\": []}",                     "at least one component");
+}
+
+TEST_F(RecipeLoaderTest, WhatDependsOnTheSizeOfThePictureIsRead)
+{
+    const auto parse_func = [&](const std::string& in_pixel_shader_part,
+                                const std::string& in_vertex_shader_part)
+    {
+        const std::string section = "\"shader_edits\": {\"format\": \"d3d9_bytecode\", \"eye_shift\": {\"binding\": \"vs_float_constant\", \"register\": 255}, \"pixel_shaders\": [" +
+                                    std::string("{\"hash\": \"0x00000000000000a1\", ")                                                                                             +
+                                    in_pixel_shader_part                                                                                                                           +
+                                    "}], \"shaders\": [{\"hash\": \"0x0123456789abcdef\", \"shift\": \"never\", \"edits\": []"                                                     +
+                                    in_vertex_shader_part                                                                                                                          +
+                                    "}]},";
+
+        return get_recipe_text(section,
+                               "");
+    };
+    const auto pixel_inputs_func = [&](const std::string& in_inputs)
+    {
+        return parse_func("\"drawn\": \"each_eye\", \"resolution_inputs\": " + in_inputs,
+                          "");
+    };
+
+    const std::string pixel_input  = "{\"binding\": \"ps_float_constant\", \"register\": 7, \"components\": [\"x\", \"y\"], \"change\": \"divide\", \"note\": \"half a pixel\"}";
+    const std::string vertex_input = "{\"binding\": \"vs_float_constant\", \"register\": 10, \"components\": [\"x\"], \"change\": \"multiply\"}";
+
+    std::string              error;
+    Analysis::Recipe::Recipe recipe;
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(parse_func("\"drawn\": \"each_eye\", \"resolution_inputs\": [" + pixel_input + "]",
+                                                                 ", \"resolution_inputs\": [" + vertex_input + "]"),
+                                                     &recipe,
+                                                     &error) ) << error;
+
+    const auto& pixel_input_vec  = recipe.shader_edit_set.pixel_shader_vec.at(0).resolution_input_vec;
+    const auto& vertex_input_vec = recipe.shader_edit_set.shader_vec.at      (0).resolution_input_vec;
+
+    ASSERT_EQ(pixel_input_vec.size(),               1u);
+    EXPECT_EQ(pixel_input_vec.at(0).binding.index,  7u);
+    EXPECT_EQ(pixel_input_vec.at(0).binding.kind,   Analysis::Recipe::ShaderBindingKind::PS_FLOAT_CONSTANT);
+    EXPECT_EQ(pixel_input_vec.at(0).component_vec,  (std::vector<uint32_t>{0, 1}) );
+    EXPECT_EQ(pixel_input_vec.at(0).scaling,        Analysis::Recipe::ResolutionScaling::DIVIDED);
+    ASSERT_EQ(vertex_input_vec.size(),              1u);
+    EXPECT_EQ(vertex_input_vec.at(0).binding.index, 10u);
+    EXPECT_EQ(vertex_input_vec.at(0).binding.kind,  Analysis::Recipe::ShaderBindingKind::VS_FLOAT_CONSTANT);
+    EXPECT_EQ(vertex_input_vec.at(0).scaling,       Analysis::Recipe::ResolutionScaling::MULTIPLIED);
+
+    expect_refused(pixel_inputs_func("[]"),                                                                                                      "at least one input");
+    expect_refused(pixel_inputs_func("[4]"),                                                                                                     "resolution_inputs[0]: expected an object");
+    expect_refused(pixel_inputs_func("[" + vertex_input + "]"),                                                                                  "binding: expected \"ps_float_constant\"");
+    expect_refused(pixel_inputs_func("[" + pixel_input + "," + pixel_input + "]"),                                                               "resolution_inputs[1].components: a component of the register is in the list already");
+    expect_refused(pixel_inputs_func("[{\"binding\": \"ps_float_constant\", \"register\": 7, \"components\": [\"x\"]}]"),                        "all needed");
+    expect_refused(pixel_inputs_func("[{\"binding\": \"ps_float_constant\", \"register\": 7, \"components\": [\"x\"], \"change\": \"add\"}]"),   "change: expected");
+    expect_refused(pixel_inputs_func("[{\"binding\": \"ps_float_constant\", \"register\": 7, \"components\": [], \"change\": \"divide\"}]"),     "at least one component");
+    expect_refused(pixel_inputs_func("[{\"binding\": \"ps_float_constant\", \"register\": 7, \"components\": [\"x\", \"x\"], \"change\": \"divide\"}]"), "is in the list already");
+
+    expect_refused(parse_func("\"drawn\": \"once\", \"resolution_inputs\": [" + pixel_input + "]",
+                              ""),
+                   "never made larger");
+    expect_refused(parse_func("\"drawn\": \"each_eye\"",
+                              ", \"resolution_inputs\": [{\"binding\": \"vs_float_constant\", \"register\": 255, \"components\": [\"x\"], \"change\": \"divide\"}]"),
+                   "the register that the shift is in");
+
+    /* Without the list of pixel shaders, nothing says which draws are larger. */
+    expect_refused(get_recipe_text("\"shader_edits\": {\"format\": \"d3d9_bytecode\", \"eye_shift\": {\"binding\": \"vs_float_constant\", \"register\": 255}, \"shaders\": ["
+                                   "{\"hash\": \"0x0123456789abcdef\", \"shift\": \"never\", \"edits\": [], \"resolution_inputs\": [" + vertex_input + "]}]},",
+                                   ""),
+                   "needs the list pixel_shaders");
 }
 
 TEST_F(RecipeLoaderTest, TheResolutionSectionIsRead)

@@ -53,7 +53,7 @@ namespace Stereo
             void begin_frame(const float& in_eye_separation,
                              const float& in_convergence_distance);
 
-            /* Binds what the application has bound, with its viewport and scissor rectangle. */
+            /* Binds what the application has bound, with its viewport and scissor rectangle, and gives the shaders its constants. */
             bool bind_application_objects(std::string* out_error_ptr);
 
             /* To be called before the application reads the pixels of a surface or a texture. Returns false, with the reason in the error, if only a larger version of it has the picture. */
@@ -240,6 +240,9 @@ namespace Stereo
             /* Gives the device the viewport and the scissor rectangle of the application, for targets of that size. */
             bool set_draw_area(const Analysis::Recipe::ResolutionMode& in_mode,
                                std::string*                            out_error_ptr);
+
+            bool write_constants(const std::vector<Core::ShaderConstantWrite>& in_write_vec,
+                                 std::string*                                  out_error_ptr);
 
             /* The trackers know a target by the surface of the application. The lists are those of the call that is made, and members to keep their memory. */
             Core::EyeContentTracker                          m_content_tracker;

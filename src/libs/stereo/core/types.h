@@ -5,6 +5,7 @@
 #ifndef STEREO_CORE_TYPES_H
 #define STEREO_CORE_TYPES_H
 
+#include "analysis/recipe/shader_constant_table.h"
 #include "analysis/recipe/types.h"
 #include "common/api_function_argument.h"
 #include "common/types.h"
@@ -78,9 +79,17 @@ namespace Stereo
         /* For the left and the right eye. */
         typedef std::array<EyeShift, 2> EyeShiftArray;
 
-        /* What to do for a draw of an application that computes positions in shaders (see EyeDrawPlanner). */
+        /* A constant to give the device. */
+        struct ShaderConstantWrite
+        {
+            Analysis::Recipe::ShaderBinding                 binding;
+            Analysis::Recipe::ShaderConstantTable::Constant constant = {};
+        };
+
+        /* What to do for a draw of an application that computes positions in shaders (see EyeDrawPlanner). Uses ShaderConstantWrite. */
         struct EyeDrawPlan
         {
+            std::vector<ShaderConstantWrite>          constant_write_vec;                                                  /* before the draw, for both eyes (see ResolutionInputScaler)        */
             Analysis::Recipe::EyeDrawMode             draw_mode       = Analysis::Recipe::EyeDrawMode::EACH_EYE;
             bool                                      has_projection  = false;                                             /* the draw is one of the scene, whose depth can be measured with it */
             EyeShiftArray                             pixel_shift_array;                                                   /* for the pixel shader, if the recipe changes it                    */
