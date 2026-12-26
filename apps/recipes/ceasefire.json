@@ -1,0 +1,309 @@
+{
+  "resolution": {"asked_width": 1280, "asked_height": 720, "picture_areas": [], "render_textures": []},
+  "recipe_version": 0,
+  "key_scheme_version": 1,
+  "target": {
+    "name": "ceasefire"
+  },
+  "live_analysis": "shaders",
+  "executable_patch": {
+    "sha256": "ddeb078c94c2a0e928ca72d94c412270c263013952afc8990c6f8f4b4113a1f2",
+    "patched_sha256": "6ee6c159bdc2972d49d8d8ea04abdec6ae32abdc0416d35ec13c7570de62404d",
+    "edits": [
+      {"at_byte": 278, "expect": ["0F"], "bytes": ["2F"], "note": "the header flag that lets a 32-bit program use 4 GB of memory: with both eyes it needs more than 2 GB"}
+    ]
+  },
+  "finished_when": {"most_draws": 1, "for_seconds": 3},
+  "frame_pacing": {
+    "mode": "screen_only"
+  },
+  "comfort": {
+    "detect_cuts_by_depth": true,
+    "ease_by_time": true,
+    "max_far_parallax": 0.02,
+    "max_near_parallax": 0.03,
+    "measure_depth": true,
+    "near_fraction": 0.02,
+    "scene_overrides": [
+      {"nothing_nearer_than": 100, "convergence_distance": 1.6}
+    ]
+  },
+  "shader_edits": {
+    "format": "d3d9_bytecode",
+    "eye_shift": {"binding": "vs_float_constant", "register": 255},
+    "pixel_eye_shift": {"binding": "ps_float_constant", "register": 100},
+    "pixel_shaders": [
+      {"hash": "0xc694f7a016fa7ad4", "drawn": "each_eye", "fills_target": true},
+      {"hash": "0x9e53f3943a27df02", "drawn": "each_eye", "fills_target": true, "note": "uses Tex"},
+      {"hash": "0x709b87c86d02d708", "drawn": "each_eye", "note": "objects with a texture, first scene"},
+      {"hash": "0xd40230835bf11008", "drawn": "once", "note": "shadow map"},
+      {"hash": "0x6d3ab3992cc945db", "drawn": "each_eye", "note": "uses DepthOfFieldParametersTransformed"},
+      {"hash": "0xb494b17c1dccb655", "drawn": "each_eye", "note": "uses ColourTexture, DiffuseTexture"},
+      {"hash": "0x62090b8a44b011bc", "drawn": "each_eye", "fills_target": true, "note": "uses FluidSlice"},
+      {"hash": "0x5b6876334b548e7d", "drawn": "each_eye", "fills_target": true, "flat_depth": {"binding": "ps_float_constant", "from_shader": "0x85d0f9f9ba29ee46", "register": 8, "components": ["w", "z", "y", "x"]}, "note": "composes a slice of the smoke, first scene", "edits": [
+        {"op": "insert", "at_word": 78, "words": ["05000051", "A00F0063", "3F000000", "00000000", "00000000", "00000000"], "note": "def c99, 0.5, 0, 0, 0"},
+        {"op": "insert", "at_word": 114, "words": ["02000001", "8003001E", "90E40000", "02000001", "8004001E", "A0000064", "04000004", "8011001E", "80AA001E", "A1000063", "8000001E"], "note": "mov r30.xy, v0; mov r30.z, c100.x; mad_sat r30.x, r30.z, -c99.x, r30.x"},
+        {"op": "replace", "at_word": 116, "expect": ["90E40000"], "words": ["80E4001E"], "note": "v0 -> r30"},
+        {"op": "replace", "at_word": 120, "expect": ["90E40000"], "words": ["80E4001E"], "note": "v0 -> r30"},
+        {"op": "replace", "at_word": 130, "expect": ["90E40000"], "words": ["80E4001E"], "note": "v0 -> r30"}
+      ]},
+      {"hash": "0xcc4189c2488fc8ec", "drawn": "once", "fills_target": true, "note": "uses Density, ParticleAccumulation, RoomTemperature"},
+      {"hash": "0xc78a39d1ff4eff29", "drawn": "once", "fills_target": true, "note": "uses DampenAmount, Density, NoiseOffset"},
+      {"hash": "0x85d0f9f9ba29ee46", "drawn": "once", "fills_target": true, "note": "makes the slices of the smoke, first scene"},
+      {"hash": "0xcee51293a3a208fb", "drawn": "once", "fills_target": true, "note": "uses CameraBackProjectCoeffs, Depth, MaxTemperature"},
+      {"hash": "0xa00cd5301a076829", "drawn": "once", "note": "uses ParticleAlpha, ThermalProperties"},
+      {"hash": "0xf287adcafe122efe", "drawn": "once", "note": "uses ParticleAlpha"},
+      {"hash": "0x8c01f2a163464907", "drawn": "once", "fills_target": true, "note": "uses Displacement, ParticlePosition, World"},
+      {"hash": "0xde9f93b09159ba68", "drawn": "once", "fills_target": true, "note": "uses ParticleColour"},
+      {"hash": "0x3a1a2ad45a0e118f", "drawn": "once", "fills_target": true, "note": "uses Random, StaticParticleProperties"},
+      {"hash": "0xf48ca6110a759b0f", "drawn": "once", "fills_target": true, "note": "uses PositionTexture, Random, StaticParticleProperties"},
+      {"hash": "0x212b6f708007fa09", "drawn": "once", "fills_target": true, "note": "uses ParticleColour, PositionTexture, ThermalMaterial"},
+      {"hash": "0xe0645159747cbac0", "drawn": "once", "fills_target": true, "note": "uses ParentTransformDelta, ParentTransformWeight, ParticleColour"},
+      {"hash": "0x73668660d865aaa4", "drawn": "once", "fills_target": true, "note": "uses ParticleColour, PositionTexture, VelocityTexture"},
+      {"hash": "0x0f703b5086d1c2dd", "drawn": "once", "fills_target": true, "note": "uses AffectorColour, ParticleColour, PositionTexture"},
+      {"hash": "0xbfe307358b4a00d3", "drawn": "once", "fills_target": true, "note": "uses ParticleColour, PositionTexture, SpawnColour"},
+      {"hash": "0x25c7516e60ecf855", "drawn": "once", "fills_target": true, "note": "uses AffectorVelocity, PositionTexture, SpawnPosition"},
+      {"hash": "0x9e1d572534dafe8e", "drawn": "once", "fills_target": true, "note": "uses PositionTexture, SpawnPosition, TimeDelta"},
+      {"hash": "0x0067ad623b54bd72", "drawn": "each_eye", "target_size": "fixed", "fills_target": true, "note": "uses PositionTexture"},
+      {"hash": "0x175ebc5c43b06547", "drawn": "each_eye", "fills_target": true, "note": "uses BackBuffer"},
+      {"hash": "0x1aa43d4a335af0bb", "drawn": "each_eye", "target_size": "fixed", "fills_target": true, "note": "blurs the picture"},
+      {"hash": "0xfdd56a0529e33fba", "drawn": "once", "fills_target": true, "note": "sorts the particles"},
+      {"hash": "0x2f143f130a7a58c0", "drawn": "once", "fills_target": true, "note": "uses DirectionalShadowTransform, OpacityShadowSampler0, OpacityShadowSampler1"},
+      {"hash": "0x52afdee241e52bf7", "drawn": "once", "fills_target": true, "note": "uses ColourTexture, DeferredShadow, MaterialProperties0"},
+      {"hash": "0xe75aea4ffec9d78b", "drawn": "once", "fills_target": true, "note": "uses PositionTexture, SortBuffer, worldView"},
+      {"hash": "0xc9474f0f42082ef4", "drawn": "once", "fills_target": true, "note": "uses PositionTexture, worldView"},
+      {"hash": "0x881057965d638ab2", "drawn": "once"},
+      {"hash": "0x5b8ba3dcf4cf2dca", "drawn": "each_eye", "note": "particles with a page of a texture"},
+      {"hash": "0xf8074d54d07064a5", "drawn": "each_eye", "target_exceptions": [{"width": 1280, "height": 720, "format": 21, "depth_format": 75, "drawn": "once", "shift": "never"}], "note": "particles; those of a shadow map or a light are drawn once"},
+      {"hash": "0x4f8ed9c239589e4b", "drawn": "once", "fills_target": true, "note": "uses ColourTexture, MaterialProperties1, ParticleScaleCoeffs"},
+      {"hash": "0x71f51557d4c92659", "drawn": "once", "fills_target": true, "note": "uses ColourTexture, FadeInTime, FadeOutTime"},
+      {"hash": "0x1c07598d38ce7175", "drawn": "once", "fills_target": true, "note": "uses MeshUvTransform, ParentTransformWeightCoeffs, ParticleInfo"},
+      {"hash": "0x01b10fed3e9daf45", "drawn": "once", "fills_target": true, "note": "uses MeshUvTransform, ParticleMaterialIndex, SpawnColour"},
+      {"hash": "0xf2e760e3d4eff2de", "drawn": "once", "fills_target": true, "note": "uses EmissionRate, FertilizerTimePalette, IncidenceAngleEmissionCoeffs"},
+      {"hash": "0x91cde01ab2387c87", "drawn": "once", "fills_target": true, "note": "uses AffectorMask, CurlNoiseAmount, FlowNoise", "edits": [
+        {"op": "insert", "at_word": 513, "words": ["04000004", "80010016", "A0000064", "80FF0001", "A0550064"], "note": "mad r22.x, c100.x, r1.w, c100.y"},
+        {"op": "insert", "at_word": 549, "words": ["04000004", "80010001", "80000016", "A0AA0011", "80000001"], "note": "mad r1.x, r22.x, c17.z, r1.x"}
+      ]},
+      {"hash": "0xe71f9839fc415b3f", "drawn": "once", "fills_target": true, "note": "uses AffectorMask, CurlNoiseAmount, FlowNoise"},
+      {"hash": "0x2bbb543fd84a1cda", "drawn": "each_eye", "fills_target": true, "note": "uses GlowBuffer, LayerAlpha"},
+      {"hash": "0x611aa694e90ddd5f", "drawn": "each_eye", "fills_target": true, "note": "uses CompositeBuffer, LayerAlpha"},
+      {"hash": "0x84fc2d8632ef2bf0", "drawn": "each_eye", "fills_target": true, "note": "light of the surroundings", "edits": [
+        {"op": "insert", "at_word": 284, "words": ["04000004", "80010002", "A0550064", "80AA0001", "A0000064", "04000004", "80010001", "81000002", "A0000003", "80000001"], "note": "mad r2.x, c100.y, r1.z, c100.x; mad r1.x, -r2.x, c3.x, r1.x"}
+      ]},
+      {"hash": "0x127b2b4ed19cf15d", "drawn": "each_eye", "fills_target": true, "note": "uses AmbientOcclusionBuffer, Colour, MaterialProperties1"},
+      {"hash": "0x9736b01dda725f6a", "drawn": "each_eye", "resolution_inputs": [{"binding": "ps_float_constant", "register": 7, "components": ["x", "y"], "change": "divide", "note": "half a pixel"}], "note": "shadow of a spot light", "edits": [
+        {"op": "insert", "at_word": 358, "words": ["04000004", "80010002", "A0550064", "80AA0001", "A0000064", "04000004", "80010001", "81000002", "A0000009", "80000001"], "note": "mad r2.x, c100.y, r1.z, c100.x; mad r1.x, -r2.x, c9.x, r1.x"}
+      ]},
+      {"hash": "0x06c39f41660c2346", "drawn": "each_eye", "resolution_inputs": [{"binding": "ps_float_constant", "register": 7, "components": ["x", "y"], "change": "divide", "note": "half a pixel"}], "note": "shadow of a point light", "edits": [
+        {"op": "insert", "at_word": 406, "words": ["04000004", "80010002", "A0550064", "80AA0001", "A0000064", "04000004", "80010001", "81000002", "A0000009", "80000001"], "note": "mad r2.x, c100.y, r1.z, c100.x; mad r1.x, -r2.x, c9.x, r1.x"}
+      ]},
+      {"hash": "0xef8a4a77133d25d0", "drawn": "each_eye", "resolution_inputs": [{"binding": "ps_float_constant", "register": 0, "components": ["x", "y"], "change": "divide", "note": "half a pixel"}], "note": "spot light", "edits": [
+        {"op": "insert", "at_word": 590, "words": ["04000004", "80010002", "A0550064", "80AA0001", "A0000064", "04000004", "80010001", "81000002", "A0000007", "80000001"], "note": "mad r2.x, c100.y, r1.z, c100.x; mad r1.x, -r2.x, c7.x, r1.x"}
+      ]},
+      {"hash": "0xd563a10839218d58", "drawn": "each_eye", "resolution_inputs": [{"binding": "ps_float_constant", "register": 3, "components": ["x", "y"], "change": "divide", "note": "half a pixel"}], "note": "point light", "edits": [
+        {"op": "insert", "at_word": 508, "words": ["04000004", "80010002", "A0550064", "80AA0001", "A0000064", "04000004", "80010001", "81000002", "A0000006", "80000001"], "note": "mad r2.x, c100.y, r1.z, c100.x; mad r1.x, -r2.x, c6.x, r1.x"}
+      ]},
+      {"hash": "0x0db476ca0c24c8cf", "drawn": "each_eye", "note": "marks the pixels in the volume of a light"},
+      {"hash": "0xb18318d3c2800297", "drawn": "once", "note": "uses Velocity"},
+      {"hash": "0xec8826c97fd4444e", "drawn": "once"},
+      {"hash": "0x74c2a5885cb2f031", "drawn": "once", "note": "uses BoundaryScale, Velocity"},
+      {"hash": "0x2cf1816b197c5436", "drawn": "once", "fills_target": true, "note": "uses DensityFiltered, TimeDelta, Velocity"},
+      {"hash": "0x0f97968af05e51d0", "drawn": "once", "fills_target": true, "note": "uses TimeDelta, VelocityFiltered, Velocity"},
+      {"hash": "0xe6981888e9b16c46", "drawn": "once", "fills_target": true, "note": "uses CurlNoiseAmount, FlowNoise, InvGridSize"},
+      {"hash": "0x3fdd67834b9a9387", "drawn": "once", "fills_target": true, "note": "uses Velocity"},
+      {"hash": "0x3d98305117bfef69", "drawn": "once", "fills_target": true, "note": "uses DiffuseA, DiffuseInvC, Project0"},
+      {"hash": "0xfc415feff3064d96", "drawn": "once", "fills_target": true, "note": "uses Project0, Project"},
+      {"hash": "0x5b1d9f20bfa2eac5", "drawn": "once", "fills_target": true, "note": "uses Project"},
+      {"hash": "0xd61c35158666ea10", "drawn": "once", "fills_target": true, "note": "uses Velocity"},
+      {"hash": "0xa2e1d9a5943311a2", "drawn": "each_eye", "fills_target": true, "note": "uses FluidSlice"},
+      {"hash": "0x6124a61751d1caf2", "drawn": "each_eye", "fills_target": true, "flat_depth": {"binding": "ps_float_constant", "from_shader": "0xa931dbed2218b16e", "register": 8, "components": ["w", "z", "y", "x"]}, "note": "composes a slice of the smoke, second scene", "edits": [
+        {"op": "insert", "at_word": 94, "words": ["05000051", "A00F0063", "3F000000", "00000000", "00000000", "00000000"], "note": "def c99, 0.5, 0, 0, 0"},
+        {"op": "insert", "at_word": 118, "words": ["02000001", "8003001E", "90E40000", "02000001", "8004001E", "A0000064", "04000004", "8011001E", "80AA001E", "A1000063", "8000001E"], "note": "mov r30.xy, v0; mov r30.z, c100.x; mad_sat r30.x, r30.z, -c99.x, r30.x"},
+        {"op": "replace", "at_word": 120, "expect": ["90E40000"], "words": ["80E4001E"], "note": "v0 -> r30"},
+        {"op": "replace", "at_word": 124, "expect": ["90E40000"], "words": ["80E4001E"], "note": "v0 -> r30"},
+        {"op": "replace", "at_word": 134, "expect": ["90E40000"], "words": ["80E4001E"], "note": "v0 -> r30"}
+      ]},
+      {"hash": "0x905bb12ea2a0115f", "drawn": "once", "fills_target": true, "note": "uses Density, ParticleAccumulation, RoomTemperature"},
+      {"hash": "0x4697e823d8b745ac", "drawn": "once", "fills_target": true, "note": "uses DampenAmount, Density, NoiseOffset"},
+      {"hash": "0xa931dbed2218b16e", "drawn": "once", "fills_target": true, "note": "makes the slices of the smoke, second scene"},
+      {"hash": "0xa3c30d3df7f46bf9", "drawn": "once", "fills_target": true, "note": "uses CameraBackProjectCoeffs, Colour, Depth"},
+      {"hash": "0x5ad599cdffdebe9a", "drawn": "once", "note": "uses ParticleAlpha, ThermalProperties"},
+      {"hash": "0x412a85098b825b0e", "drawn": "once", "note": "uses ParticleAlpha"},
+      {"hash": "0xa19d9f52bab0d203", "drawn": "once", "fills_target": true, "note": "uses ParticleMaterialIndex"},
+      {"hash": "0xa6fc994a61d1c34b", "drawn": "once", "fills_target": true, "note": "uses EmissionRate, Life, RandomOffset"},
+      {"hash": "0xcc8582fb9c063663", "drawn": "once", "fills_target": true, "note": "uses AffectorMask, LifeEffectCoeffs, ParticleInfo"},
+      {"hash": "0x53aec444ace2b23d", "drawn": "once", "fills_target": true, "note": "uses Composite"},
+      {"hash": "0x8a67b74fe8cfa044", "drawn": "once", "fills_target": true, "note": "particles that meet the picture, in the space of the left eye", "edits": [
+        {"op": "insert", "at_word": 279, "words": ["04000004", "80010000", "A0550064", "80AA0001", "A0000064", "04000004", "80010001", "81000000", "A0000006", "80000001"], "note": "mad r0.x, c100.y, r1.z, c100.x; mad r1.x, -r0.x, c6.x, r1.x"}
+      ]},
+      {"hash": "0x618c723a9cc8f82b", "drawn": "once", "fills_target": true, "note": "uses CurrentTime, HeightScale, InverseTidalWaveTransform"},
+      {"hash": "0x96ab682a7b34e2bd", "drawn": "once", "fills_target": true, "note": "uses Colour, CurrentTime, Envmap"},
+      {"hash": "0xec63567b8fadecb8", "drawn": "once", "fills_target": true, "note": "uses FilterOffset, HeightScale, InverseTidalWaveTransform"},
+      {"hash": "0xa94efa517ccbc837", "drawn": "once", "fills_target": true, "note": "uses ExplosionStepCurveTimes, ExplosionStepCurveValues, ParticlePosition"},
+      {"hash": "0xce247efe9d9240dc", "drawn": "once", "fills_target": true, "note": "uses AffectorMask, InitialVelocity, LifeEffectCoeffs"},
+      {"hash": "0x0041f25453ab691d", "drawn": "once", "fills_target": true, "note": "uses AffectorMask, ColourWeight, LifeEffectCoeffs"},
+      {"hash": "0xd2655fbc783a7803", "drawn": "once", "fills_target": true, "note": "uses AffectorMask, CollisionVelocity, CollisionVelocityScale"},
+      {"hash": "0x9f313ee7efc23b11", "drawn": "once", "fills_target": true, "note": "uses AffectorMask, LifeEffectCoeffs, ObjectToSdfTransform"},
+      {"hash": "0xabbd124633c4e193", "drawn": "once", "fills_target": true, "note": "uses AffectorMask, LifeEffectCoeffs, ParticleInfo"},
+      {"hash": "0xc9d057b95990d1f5", "drawn": "once", "fills_target": true, "note": "particles on moving objects, in the space of the left eye", "edits": [
+        {"op": "insert", "at_word": 482, "words": ["04000004", "80010004", "A0000064", "80FF0000", "A0550064", "03000002", "80010002", "80000002", "80000004"], "note": "mad r4.x, c100.x, r0.w, c100.y; add r2.x, r2.x, r4.x"}
+      ]},
+      {"hash": "0xf9cfe5395930b444", "drawn": "each_eye", "target_size": "fixed", "fills_target": true, "note": "uses MotionBuffer"},
+      {"hash": "0x17bf353af365363e", "drawn": "once", "fills_target": true, "note": "colours of particles from the picture, in the space of the left eye", "edits": [
+        {"op": "insert", "at_word": 235, "words": ["02000001", "80030003", "A0E40005", "03000002", "80030003", "80E40003", "80E40003", "03000002", "80030003", "80E40003", "80E40003", "03000005", "800C0003", "80440003", "A0BF0006", "03000002", "80030004", "80E40001", "80E40003", "03000042", "800F0004", "80E40004", "A0E40801", "03000002", "80030005", "80E40001", "81E40003", "03000042", "800F0005", "80E40005", "A0E40801", "0300000A", "80010004", "80000004", "80000005", "03000002", "80030005", "80E40001", "80EE0003", "03000042", "800F0005", "80E40005", "A0E40801", "0300000A", "80010004", "80000004", "80000005", "03000002", "80030005", "80E40001", "81EE0003", "03000042", "800F0005", "80E40005", "A0E40801", "0300000A", "80010004", "80000004", "80000005", "0300000A", "80010004", "80000004", "80000000"], "note": "r4.x = nearest depth of the neighbours"},
+        {"op": "insert", "at_word": 259, "words": ["03000002", "80010004", "80000004", "A1000004", "02000006", "80010004", "80000004", "03000005", "80010005", "A0550004", "80000004", "03000005", "80020005", "A0550004", "80FF0000", "04000004", "80010005", "80000005", "A0000006", "81550005", "04000058", "80040001", "80000005", "80AA0001", "A0550007"], "note": "drop a point next to something much nearer"},
+        {"op": "insert", "at_word": 263, "words": ["04000004", "80010002", "A0550064", "80AA0000", "A0000064", "04000004", "80010000", "81000002", "A0000003", "80000000"], "note": "mad r2.x, c100.y, r0.z, c100.x; mad r0.x, -r2.x, c3.x, r0.x"}
+      ]},
+      {"hash": "0x1497f9f65fcde88b", "drawn": "once", "fills_target": true, "note": "uses Colour, ParticleMaterialIndex, Position"},
+      {"hash": "0x60505117affd92b0", "drawn": "once", "fills_target": true, "note": "uses EmissionRate, Life, Position"},
+      {"hash": "0x16e82b0b55ab998b", "drawn": "each_eye", "fills_target": true, "same_picture_when": [{"binding": "ps_float_constant", "register": 14, "component": "x", "below": 0, "note": "the axes are swapped"}, {"binding": "ps_float_constant", "register": 8, "component": "x", "below": 1, "note": "the picture is enlarged"}], "note": "the corruption effect"},
+      {"hash": "0x191147e45ca1e56a", "drawn": "each_eye", "fills_target": true, "note": "colours of the finished picture"},
+      {"hash": "0xf2e47dc2e4b94a6a", "drawn": "each_eye", "fills_target": true, "note": "copies the picture"},
+      {"hash": "0x73c00a2372321e7f", "drawn": "each_eye", "target_size": "fixed", "fills_target": true, "note": "uses BackBufferDownsampled, LuminanceScale, LuminanceThreshold"},
+      {"hash": "0xca093c76c8a6c3f2", "drawn": "each_eye", "target_size": "fixed", "fills_target": true, "note": "uses BackBufferDownsampled, ColourShift, SeparableGaussianWeights"},
+      {"hash": "0x5df3025e92cbe61c", "drawn": "each_eye", "target_size": "fixed", "fills_target": true, "note": "uses BackBufferDownsampled, ColourShift, SeparableGaussianWeights"},
+      {"hash": "0x24ede8067cb36c61", "drawn": "once", "fills_target": true, "note": "uses Displacement, Displacement, MapTransform"},
+      {"hash": "0x462d655e5b34e7c3", "drawn": "each_eye", "fills_target": true, "note": "refracting spheres: traces the ray of each pixel", "edits": [
+        {"op": "insert", "at_word": 296, "words": ["03000002", "80010000", "80000000", "A1550064", "02000001", "8001001E", "A0000064", "03000005", "8001001E", "8000001E", "A0000002"], "note": "the ray of the pixel, and how far this eye has the spheres: add r0.x, r0.x, -c100.y; mov r30.x, c100.x; mul r30.x, r30.x, c2.x"},
+        {"op": "insert", "at_word": 336, "words": ["03000002", "80010000", "80000000", "8000001E"], "note": "the sphere as this eye has it: add r0.x, r0.x, r30.x"},
+        {"op": "insert", "at_word": 364, "words": ["03000002", "80010003", "80000003", "8000001E"], "note": "the sphere as this eye has it: add r3.x, r3.x, r30.x"},
+        {"op": "insert", "at_word": 398, "words": ["03000002", "80010001", "80000001", "8000001E"], "note": "the sphere as this eye has it: add r1.x, r1.x, r30.x"},
+        {"op": "insert", "at_word": 438, "words": ["03000002", "80010004", "80000004", "8000001E"], "note": "the sphere as this eye has it: add r4.x, r4.x, r30.x"},
+        {"op": "insert", "at_word": 1014, "words": ["03000002", "80010000", "80000000", "A0550064"], "note": "where the refracted ray meets the picture: add r0.x, r0.x, c100.y"}
+      ]},
+      {"hash": "0x536288c2ed8b8d1e", "drawn": "each_eye", "target_size": "fixed", "fills_target": true, "note": "refracting spheres: finds the spheres of each tile", "edits": [
+        {"op": "insert", "at_word": 255, "words": ["04000004", "8001001E", "80000000", "A0550064", "A0000064"], "note": "mad r30.x, r0.x, c100.y, c100.x"},
+        {"op": "insert", "at_word": 262, "words": ["03000002", "80010000", "80000000", "8000001E"], "note": "add r0.x, r0.x, r30.x"},
+        {"op": "insert", "at_word": 276, "words": ["03000002", "80010000", "80000000", "8000001E"], "note": "add r0.x, r0.x, r30.x"}
+      ]},
+      {"hash": "0xa2e1b6bd2ffcb9a9", "drawn": "once", "fills_target": true, "note": "uses Displacement, FFTLookup, ParticlePosition"},
+      {"hash": "0x619458ec2310891f", "drawn": "once", "fills_target": true, "note": "uses Displacement, FFTLookup, MapTransform"},
+      {"hash": "0x0a013e72160e5ad7", "drawn": "each_eye", "fills_target": true, "note": "clouds of particles on a card"},
+      {"hash": "0x89f031fb5a9dea51", "drawn": "once", "fills_target": true, "note": "uses EmitterColour"},
+      {"hash": "0x1d3685d4ffbc5b9f", "drawn": "once", "fills_target": true, "note": "uses HairDir, HairPosLength, HairsPerRow"},
+      {"hash": "0x4a33ae896d3af508", "drawn": "once", "fills_target": true, "note": "uses HairDirectionSpread, HairLength, HairLengthRandomness"},
+      {"hash": "0xe464fbc1baea17df", "drawn": "once", "fills_target": true, "note": "uses OldParticlePosition, ParticlePosition, ParticleVelocity"},
+      {"hash": "0x174604dc6b45d0ce", "drawn": "once", "fills_target": true, "note": "uses HairsPerRow, LineDir, LineLength"},
+      {"hash": "0xbabf8506cc0ea7c8", "drawn": "once", "fills_target": true, "note": "uses LineLength, LinePosLength, LineStartAnchor"},
+      {"hash": "0xa1453ca4ef4d6151", "drawn": "once", "fills_target": true, "note": "uses DirectionalShadowTransform, OpacityShadowSampler0, OpacityShadowSampler1"},
+      {"hash": "0xb32ac976f51f66c8", "drawn": "once", "fills_target": true, "note": "uses ColourTexture, DeferredShadow, MaterialProperties0"},
+      {"hash": "0xc03c08954e209144", "drawn": "once", "fills_target": true, "note": "uses PositionTexture, SortBuffer, worldView"},
+      {"hash": "0xd0b234f75cf46a25", "drawn": "each_eye", "target_size": "fixed", "fills_target": true, "note": "uses PositionTexture, worldView"},
+      {"hash": "0x60a4ca224aa3f36f", "drawn": "once"},
+      {"hash": "0x0e350bae628cbe18", "drawn": "each_eye", "note": "hairs"},
+      {"hash": "0x1a155c447a236d6c", "drawn": "once", "fills_target": true, "note": "uses ColourTexture, FadeInTime, FadeOutTime"},
+      {"hash": "0x795c26a3308b3712", "drawn": "each_eye", "note": "objects with a texture"},
+      {"hash": "0x265a78df03de8023", "drawn": "each_eye", "fills_target": true, "note": "uses ColourTexture"},
+      {"hash": "0xe6e2d01445cea4ae", "drawn": "each_eye", "note": "objects with a texture"}
+    ],
+    "shaders": [
+      {"hash": "0x9010da56cfda622b", "shift": "never", "edits": [], "note": "uses projection, quadColor, worldView"},
+      {"hash": "0xdde8f79a405731b7", "shift": "never", "edits": [], "note": "uses projection, quadColor, worldView"},
+      {"hash": "0x4e01011daf788f8c", "shift": "always", "camera_matrix": {"binding": "vs_float_constant", "register": 16, "layout": "rows"}, "note": "objects, first scene", "edits": [
+        {"op": "replace", "at_word": 240, "expect": ["E0010000"], "words": ["8001001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 244, "expect": ["E0020000"], "words": ["8002001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 248, "expect": ["E0040000"], "words": ["8004001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 252, "expect": ["E0080000"], "words": ["8008001F"], "note": "o0 -> r31"},
+        {"op": "insert", "at_word": 285, "words": ["04000004", "8001001E", "80FF001F", "A05500FF", "A00000FF", "03000002", "8001001F", "8000001F", "8000001E", "02000001", "E00F0000", "80E4001F"], "note": "mad r30.x, r31.w, c255.y, c255.x; add r31.x, r31.x, r30.x; mov o0, r31"}
+      ]},
+      {"hash": "0x27ef57cf1f427e4f", "shift": "never", "edits": [], "note": "uses ShadowView, ShadowViewProjection, world"},
+      {"hash": "0x81184cd71599760b", "shift": "never", "edits": [], "note": "uses materialColour, viewMat, viewProj"},
+      {"hash": "0x99c3771448e6a91c", "shift": "never", "pixel_alignment": "every_draw", "note": "covers the whole target; corrects its offset of 0, 1 or 2 half pixels of a picture of 1280 x 720", "edits": [
+        {"op": "insert", "at_word": 1, "words": ["05000051", "A00F00FA", "3F000000", "BF000000", "45200000", "44B40000"], "note": "def c250, 0.5, -0.5, 2560, 1440"},
+        {"op": "replace", "at_word": 50, "expect": ["02000001", "E0030001", "90E40001"], "words": ["04000004", "8003000B", "90E40000", "A05400FA", "A00000FA", "03000002", "8003000B", "90E40001", "81E4000B", "03000005", "8003000B", "80E4000B", "A0FE00FA", "04000004", "E0030001", "80E4000B", "A0FE00FF", "90E40001"],
+         "note": "mad r11.xy, v0, c250, c250.x; add r11.xy, v1, -r11; mul r11.xy, r11, c250.zwww; mad (the coordinate), r11, c255.zwww, v1"}
+      ]},
+      {"hash": "0x202d9015a98f8802", "shift": "never", "edits": [], "note": "uses ExtrudeScale, FadeInTime, FadeOutTime"},
+      {"hash": "0x8e1c8add5598fe59", "shift": "never", "edits": [], "note": "uses ExtrudeScale, FluidVelocityScale, PositionTexture"},
+      {"hash": "0xa92ca6107a9d8624", "shift": "never", "pixel_alignment": "every_draw", "note": "covers the whole target; corrects its offset of 0, 1 or 2 half pixels of a picture of 1280 x 720", "edits": [
+        {"op": "insert", "at_word": 1, "words": ["05000051", "A00F00FA", "3F000000", "BF000000", "45200000", "44B40000"], "note": "def c250, 0.5, -0.5, 2560, 1440"},
+        {"op": "replace", "at_word": 50, "expect": ["02000001", "E0030001", "90E40001"], "words": ["04000004", "8003000B", "90E40000", "A05400FA", "A00000FA", "03000002", "8003000B", "90E40001", "81E4000B", "03000005", "8003000B", "80E4000B", "A0FE00FA", "04000004", "E0030001", "80E4000B", "A0FE00FF", "90E40001"],
+         "note": "mad r11.xy, v0, c250, c250.x; add r11.xy, v1, -r11; mul r11.xy, r11, c250.zwww; mad (the coordinate), r11, c255.zwww, v1"}
+      ]},
+      {"hash": "0xecfcf4a5bc027c71", "shift": "never", "pixel_alignment": "every_draw", "note": "covers the whole target; corrects its offset of 0, 1 or 2 half pixels of a picture of 1280 x 720", "edits": [
+        {"op": "insert", "at_word": 1, "words": ["05000051", "A00F00FA", "3F000000", "BF000000", "45200000", "44B40000"], "note": "def c250, 0.5, -0.5, 2560, 1440"},
+        {"op": "replace", "at_word": 42, "expect": ["02000001", "E0030000", "90E40001"], "words": ["04000004", "8003000B", "90E40000", "A05400FA", "A00000FA", "03000002", "8003000B", "90E40001", "81E4000B", "03000005", "8003000B", "80E4000B", "A0FE00FA", "04000004", "E0030000", "80E4000B", "A0FE00FF", "90E40001"],
+         "note": "mad r11.xy, v0, c250, c250.x; add r11.xy, v1, -r11; mul r11.xy, r11, c250.zwww; mad (the coordinate), r11, c255.zwww, v1"}
+      ]},
+      {"hash": "0x31a3d0500624240a", "shift": "never", "edits": [], "note": "uses GaussianSamplesY"},
+      {"hash": "0xb5b06adad7f9297e", "shift": "never", "edits": [], "note": "uses GaussianSamplesX"},
+      {"hash": "0x7e82b9864c1475d6", "shift": "never", "edits": []},
+      {"hash": "0x47f62a7bbd5e9df0", "shift": "never", "edits": [], "note": "uses FadeInTime, FadeOutTime, ParticleScaleCoeffs"},
+      {"hash": "0x74d190a6820bf840", "shift": "always", "resolution_inputs": [{"binding": "vs_float_constant", "register": 13, "components": ["x"], "change": "multiply", "note": "the height of the picture"}, {"binding": "vs_float_constant", "register": 25, "components": ["x", "y"], "change": "multiply", "note": "the smallest and the largest particle, in pixels"}], "camera_matrix": {"binding": "vs_float_constant", "register": 6, "layout": "rows"}, "note": "particles with a page of a texture", "edits": [
+        {"op": "replace", "at_word": 672, "expect": ["E0010000"], "words": ["8001001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 676, "expect": ["E0020000"], "words": ["8002001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 680, "expect": ["E0040000"], "words": ["8004001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 706, "expect": ["E0080000"], "words": ["8008001F"], "note": "o0 -> r31"},
+        {"op": "insert", "at_word": 969, "words": ["04000004", "8001001E", "80FF001F", "A05500FF", "A00000FF", "03000002", "8001001F", "8000001F", "8000001E", "02000001", "E00F0000", "80E4001F"], "note": "mad r30.x, r31.w, c255.y, c255.x; add r31.x, r31.x, r30.x; mov o0, r31"}
+      ]},
+      {"hash": "0x281e52b1e1d7d3db", "shift": "always", "resolution_inputs": [{"binding": "vs_float_constant", "register": 10, "components": ["x"], "change": "multiply", "note": "the height of the picture"}, {"binding": "vs_float_constant", "register": 17, "components": ["x", "y"], "change": "multiply", "note": "the smallest and the largest particle, in pixels"}], "camera_matrix": {"binding": "vs_float_constant", "register": 0, "layout": "rows"}, "note": "particles", "edits": [
+        {"op": "replace", "at_word": 528, "expect": ["E0010000"], "words": ["8001001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 532, "expect": ["E0020000"], "words": ["8002001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 536, "expect": ["E0040000"], "words": ["8004001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 595, "expect": ["E0080000"], "words": ["8008001F"], "note": "o0 -> r31"},
+        {"op": "insert", "at_word": 654, "words": ["04000004", "8001001E", "80FF001F", "A05500FF", "A00000FF", "03000002", "8001001F", "8000001F", "8000001E", "02000001", "E00F0000", "80E4001F"], "note": "mad r30.x, r31.w, c255.y, c255.x; add r31.x, r31.x, r30.x; mov o0, r31"}
+      ]},
+      {"hash": "0x0f0a9c26967b1510", "shift": "never", "edits": []},
+      {"hash": "0x06e3b6ff09225eb4", "shift": "never", "pixel_alignment": "every_draw", "note": "covers the whole target; corrects its offset of 0, 1 or 2 half pixels of a picture of 1280 x 720", "edits": [
+        {"op": "insert", "at_word": 1, "words": ["05000051", "A00F00FA", "3F000000", "BF000000", "45200000", "44B40000"], "note": "def c250, 0.5, -0.5, 2560, 1440"},
+        {"op": "replace", "at_word": 50, "expect": ["02000001", "E0030001", "90E40001"], "words": ["04000004", "8003000B", "90E40000", "A05400FA", "A00000FA", "03000002", "8003000B", "90E40001", "81E4000B", "03000005", "8003000B", "80E4000B", "A0FE00FA", "04000004", "E0030001", "80E4000B", "A0FE00FF", "90E40001"],
+         "note": "mad r11.xy, v0, c250, c250.x; add r11.xy, v1, -r11; mul r11.xy, r11, c250.zwww; mad (the coordinate), r11, c255.zwww, v1"}
+      ]},
+      {"hash": "0x7fb5e0ae35d5e28d", "shift": "always", "note": "volume of a light", "edits": [
+        {"op": "insert", "at_word": 93, "words": ["04000004", "80010001", "80FF0000", "A05500FF", "A00000FF", "03000002", "80010000", "80000000", "80000001"], "note": "mad r1.x, r0.w, c255.y, c255.x; add r0.x, r0.x, r1.x"}
+      ]},
+      {"hash": "0x7adfb0a4da520458", "shift": "always", "note": "volume of a light, for marking its pixels", "edits": [
+        {"op": "replace", "at_word": 75, "expect": ["E0010000"], "words": ["8001001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 79, "expect": ["E0020000"], "words": ["8002001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 83, "expect": ["E0040000"], "words": ["8004001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 87, "expect": ["E0080000"], "words": ["8008001F"], "note": "o0 -> r31"},
+        {"op": "insert", "at_word": 90, "words": ["04000004", "8001001E", "80FF001F", "A05500FF", "A00000FF", "03000002", "8001001F", "8000001F", "8000001E", "02000001", "E00F0000", "80E4001F"], "note": "mad r30.x, r31.w, c255.y, c255.x; add r31.x, r31.x, r30.x; mov o0, r31"}
+      ]},
+      {"hash": "0x5d99ea2ca339bf6a", "shift": "never", "edits": []},
+      {"hash": "0x5f6b08bc70a824d1", "shift": "never", "edits": [], "note": "uses InvGridSize"},
+      {"hash": "0x19a81483997f6539", "shift": "never", "edits": [], "note": "uses InvGridSize"},
+      {"hash": "0x461764da082fae92", "shift": "never", "edits": [], "note": "uses InvGridSize"},
+      {"hash": "0xc1c0431e10a17173", "shift": "never", "pixel_alignment": "every_draw", "note": "covers the whole target; corrects its offset of 0, 1 or 2 half pixels of a picture of 1280 x 720", "edits": [
+        {"op": "insert", "at_word": 1, "words": ["05000051", "A00F00FA", "3F000000", "BF000000", "45200000", "44B40000"], "note": "def c250, 0.5, -0.5, 2560, 1440"},
+        {"op": "replace", "at_word": 50, "expect": ["02000001", "E0030001", "90E40001"], "words": ["04000004", "8003000B", "90E40000", "A05400FA", "A00000FA", "03000002", "8003000B", "90E40001", "81E4000B", "03000005", "8003000B", "80E4000B", "A0FE00FA", "04000004", "E0030001", "80E4000B", "A0FE00FF", "90E40001"],
+         "note": "mad r11.xy, v0, c250, c250.x; add r11.xy, v1, -r11; mul r11.xy, r11, c250.zwww; mad (the coordinate), r11, c255.zwww, v1"}
+      ]},
+      {"hash": "0x5ef52ea3a95c0e95", "shift": "never", "edits": [], "note": "uses ExtrudeScale, FadeInTime, FadeOutTime"},
+      {"hash": "0x9fd4c1e469449bc0", "shift": "never", "edits": [], "note": "uses ExtrudeScale, FluidVelocityScale, PositionTexture"},
+      {"hash": "0x80035ece1c4ed740", "shift": "never", "resolution_inputs": [{"binding": "vs_float_constant", "register": 0, "components": ["x", "y"], "change": "divide", "note": "half a pixel"}], "edits": []},
+      {"hash": "0x1e1df8e3e4212d8d", "shift": "never", "edits": [], "note": "uses FilterOffset"},
+      {"hash": "0x493855ac03583dab", "shift": "always", "camera_matrix": {"binding": "vs_float_constant", "register": 0, "layout": "rows"}, "note": "clouds of particles on a card", "edits": [
+        {"op": "replace", "at_word": 149, "expect": ["E0010000"], "words": ["8001001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 153, "expect": ["E0020000"], "words": ["8002001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 157, "expect": ["E0040000"], "words": ["8004001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 161, "expect": ["E0080000"], "words": ["8008001F"], "note": "o0 -> r31"},
+        {"op": "insert", "at_word": 170, "words": ["04000004", "8001001E", "80FF001F", "A05500FF", "A00000FF", "03000002", "8001001F", "8000001F", "8000001E", "02000001", "E00F0000", "80E4001F"], "note": "mad r30.x, r31.w, c255.y, c255.x; add r31.x, r31.x, r30.x; mov o0, r31"}
+      ]},
+      {"hash": "0xfaefceec7ba13020", "shift": "never", "edits": [], "note": "uses FadeInTime, FadeOutTime, LineThickness"},
+      {"hash": "0x2e9e1967350286a4", "shift": "always", "camera_matrix": {"binding": "vs_float_constant", "register": 7, "layout": "rows"}, "note": "hairs", "edits": [
+        {"op": "replace", "at_word": 918, "expect": ["E0010000"], "words": ["8001001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 922, "expect": ["E0020000"], "words": ["8002001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 930, "expect": ["E0040000"], "words": ["8004001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 1009, "expect": ["E0080000"], "words": ["8008001F"], "note": "o0 -> r31"},
+        {"op": "insert", "at_word": 1023, "words": ["04000004", "8001001E", "80FF001F", "A05500FF", "A00000FF", "03000002", "8001001F", "8000001F", "8000001E", "02000001", "E00F0000", "80E4001F"], "note": "mad r30.x, r31.w, c255.y, c255.x; add r31.x, r31.x, r30.x; mov o0, r31"}
+      ]},
+      {"hash": "0x0ffe16b9fb3f58a6", "shift": "never", "edits": [], "note": "uses UvOffset, UvScale, materialColour"},
+      {"hash": "0x63503457eea307c2", "shift": "always", "camera_matrix": {"binding": "vs_float_constant", "register": 20, "layout": "rows"}, "note": "objects", "edits": [
+        {"op": "replace", "at_word": 439, "expect": ["E0010000"], "words": ["8001001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 443, "expect": ["E0020000"], "words": ["8002001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 451, "expect": ["E0040000"], "words": ["8004001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 458, "expect": ["E0080000"], "words": ["8008001F"], "note": "o0 -> r31"},
+        {"op": "insert", "at_word": 518, "words": ["04000004", "8001001E", "80FF001F", "A05500FF", "A00000FF", "03000002", "8001001F", "8000001F", "8000001E", "02000001", "E00F0000", "80E4001F"], "note": "mad r30.x, r31.w, c255.y, c255.x; add r31.x, r31.x, r30.x; mov o0, r31"}
+      ]},
+      {"hash": "0x42eae94ab0e2054b", "shift": "always", "camera_matrix": {"binding": "vs_float_constant", "register": 180, "layout": "rows"}, "note": "objects with joints", "edits": [
+        {"op": "replace", "at_word": 1069, "expect": ["E0010000"], "words": ["8001001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 1073, "expect": ["E0020000"], "words": ["8002001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 1081, "expect": ["E0040000"], "words": ["8004001F"], "note": "o0 -> r31"},
+        {"op": "replace", "at_word": 1088, "expect": ["E0080000"], "words": ["8008001F"], "note": "o0 -> r31"},
+        {"op": "insert", "at_word": 1148, "words": ["04000004", "8001001E", "80FF001F", "A05500FF", "A00000FF", "03000002", "8001001F", "8000001F", "8000001E", "02000001", "E00F0000", "80E4001F"], "note": "mad r30.x, r31.w, c255.y, c255.x; add r31.x, r31.x, r30.x; mov o0, r31"}
+      ]},
+      {"hash": "0x79cd94155490f494", "shift": "never", "edits": [], "note": "uses ShadowView, ShadowViewProjection, SkinTransforms"}
+    ]
+  },
+  "rules": []
+}

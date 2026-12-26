@@ -3,6 +3,7 @@
  * This code is licensed under MIT license (see LICENSE.txt for details)
  */
 #include "utils/files/directory_operations.h"
+#include "utils/files/file_patcher.h"
 #include "utils/files/windows_path_encoding.h"
 #include "utils/files/sha256.h"
 #include "utils/files/zip_extractor.h"
@@ -64,22 +65,6 @@ bool VRPlayer::AppInstaller::AppInstaller::is_busy() const
     return m_is_busy.load();
 }
 
-bool VRPlayer::AppInstaller::AppInstaller::is_sha256_hex(const std::string& in_text)
-{
-    constexpr size_t N_DIGITS = 64; /* hex digits of a SHA-256 */
-
-    const size_t n_characters = in_text.size();
-    bool         result       = false;
-
-    if (n_characters == N_DIGITS)
-    {
-        const size_t first_non_hex_position = in_text.find_first_not_of("0123456789abcdef");
-
-        result = (first_non_hex_position == std::string::npos);
-    }
-
-    return result;
-}
 
 void VRPlayer::AppInstaller::AppInstaller::run_install(const InstallSpec& in_spec)
 {
@@ -245,6 +230,26 @@ void VRPlayer::AppInstaller::AppInstaller::run_install(const InstallSpec& in_spe
         goto end;
     }
 
+    if (in_spec.executable_patch.edit_vec.empty() == false)
+    {
+        const std::string executable_subpath       = in_spec.executable_path.substr(in_spec.install_directory.size() ); /* begins with the separator */
+        const std::string unpacked_executable_path = unpacked_directory +
+                                                     executable_subpath;
+
+        set_progress(InstallPhase::PATCHING,
+                     "Preparing the program",
+                     0,
+                     0);
+
+        if (Utils::Files::FilePatcher::apply(unpacked_executable_path,
+                                             in_spec.executable_patch,
+                                             m_is_cancelled,
+                                            &error) == false)
+        {
+            goto end;
+        }
+    }
+
     /* The install directory is created only now, complete. An installation that did not finish leaves nothing that looks like an installed application. */
     if (Utils::Files::DirectoryOperations::is_directory(in_spec.install_directory) )
     {
@@ -324,6 +329,7 @@ bool VRPlayer::AppInstaller::AppInstaller::start(const InstallSpec& in_spec,
     const bool  has_install_directory = (in_spec.install_directory.empty() == false);
     const bool  has_urls              = (in_spec.url_vec.empty          () == false);
     bool        is_hash_valid         = false;
+    bool        is_patch_misplaced    = false;
     std::string parent_directory;
     bool        result                = false;
 
@@ -334,11 +340,21 @@ bool VRPlayer::AppInstaller::AppInstaller::start(const InstallSpec& in_spec,
         goto end;
     }
 
-    is_hash_valid = is_sha256_hex(in_spec.sha256_hex);
+    is_hash_valid = Utils::Files::Sha256::is_hash_hex(in_spec.sha256_hex);
+
+    if (in_spec.executable_patch.edit_vec.empty() == false)
+    {
+        const int path_difference = in_spec.executable_path.compare(0,
+                                                                    in_spec.install_directory.size(),
+                                                                    in_spec.install_directory);
+
+        is_patch_misplaced = (path_difference != 0);
+    }
 
     if (has_install_directory        == false ||
         has_urls                     == false ||
         is_hash_valid                == false ||
+        is_patch_misplaced                    ||
         in_spec.n_unpacked_bytes_max == 0)
     {
         *out_error_ptr = "The application does not say where it comes from, or how to check it.";

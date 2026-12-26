@@ -38,6 +38,8 @@ Stereo::ConverterDLL::LiveStereoConverter::LiveStereoConverter(const Stereo::Ses
     m_live_state.core_ptr.reset(new Stereo::Core::RecipeStereoPlanner(in_recipe,
                                                                       write_failure_func) );
 
+    m_live_state.finish_detector = Stereo::Core::FinishedApplicationDetector(in_recipe.finish_condition);
+
     /* Register the callbacks for the calls that the call analyzer follows (Direct3D 7, Direct3D 8 and OpenGL). A Direct3D 8 frame is passed on before
      * the present, because the content of the back buffer after a present is undefined.
      */
@@ -548,13 +550,34 @@ void Stereo::ConverterDLL::LiveStereoConverter::count_frame(std::vector<std::str
 {
     constexpr uint64_t N_FRAMES_BETWEEN_STATISTICS = 600;
 
+    const uint64_t n_draws            = get_n_draws();
+    const uint64_t n_draws_of_frame   = n_draws - m_live_state.n_draws_before_frame;
+    const uint64_t now_n_milliseconds = ::GetTickCount64();
+    const bool     is_finished        = m_live_state.finish_detector.on_frame_ended(n_draws_of_frame,
+                                                                                    now_n_milliseconds);
+
+    m_live_state.n_draws_before_frame = n_draws;
+
     m_live_state.n_frames++;
 
+    if (is_finished                 == true  &&
+        m_live_state.is_finish_told == false)
+    {
+        m_channel_ptr->set_application_finished();
+
+        m_live_state.is_finish_told = true;
+
+        out_log_line_vec_ptr->push_back("The application has shown everything (finished_when), after " +
+                                        std::to_string(m_live_state.n_frames)                          +
+                                        " frames");
+    }
 
     /* The first frame shows that the calls of the application reach the converter, and how far the application has come. */
     if (m_live_state.n_frames == 1)
     {
-        out_log_line_vec_ptr->push_back("The first frame ends, after " + std::to_string(m_live_state.n_affected_draws + m_live_state.n_unaffected_draws + m_live_state.n_skipped_draws) + " draws");
+        out_log_line_vec_ptr->push_back("The first frame ends, after " +
+                                        std::to_string(n_draws)        +
+                                        " draws");
     }
 
     if (m_live_state.n_frames % N_FRAMES_BETWEEN_STATISTICS == 0)
@@ -658,6 +681,24 @@ bool Stereo::ConverterDLL::LiveStereoConverter::follow_frame(const uint64_t&    
         m_live_state.last_projection_scale = in_projection_scale;
 
         m_live_state.n_measured_frames++;
+    }
+
+    return result;
+}
+
+uint64_t Stereo::ConverterDLL::LiveStereoConverter::get_n_draws() const
+{
+    uint64_t result = m_live_state.n_affected_draws   +
+                      m_live_state.n_skipped_draws    +
+                      m_live_state.n_unaffected_draws;
+
+    /* The renderer of Direct3D 9 counts its draws itself. */
+    if (m_live_state.d3d9_renderer_ptr != nullptr)
+    {
+        const EyeRendererStatistics statistics = m_live_state.d3d9_renderer_ptr->get_statistics();
+
+        result += statistics.n_scene_draws  +
+                  statistics.n_single_draws;
     }
 
     return result;

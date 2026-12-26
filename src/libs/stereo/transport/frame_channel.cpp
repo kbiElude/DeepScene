@@ -28,6 +28,7 @@ struct Stereo::Transport::FrameChannel::Header
     volatile LONG64 pace_signal_qpc;           /* the consumer's last signal, in QPC ticks; 0: never     */
     volatile LONG64 shared_adapter_luid;       /* of the offered textures                                */
     volatile LONG64 shared_texture_n_bytes;    /* of the memory of one offered texture                   */
+    volatile LONG   application_is_finished;   /* 0: no, or not known yet                                */
     volatile LONG   consumer_accepted_kinds;   /* a mask of TransportKind; 0: not said yet               */
     volatile LONG   convergence_distance_bits; /* of a float; valid if has_convergence_distance is not 0 */
     volatile LONG   depth_strength_bits;       /* of a float; valid if has_depth_strength is not 0       */
@@ -63,7 +64,7 @@ constexpr LONG     OVERLAY_NOT_PUSHED    = 2;          /* the values of the head
 constexpr LONG     OVERLAY_PUSHED        = 1;
 constexpr LONG     OVERLAY_PUSH_NOT_SAID = 0;
 constexpr uint32_t PITCH_ALIGNMENT       = 256;        /* row alignment of a buffer that a GPU copies to a texture */
-constexpr LONG     VERSION               = 14;
+constexpr LONG     VERSION               = 15;
 
 /* A multiple of 64 KB, because the pitch of the widest image is a multiple of 256. */
 constexpr uint64_t SLOT_N_BYTES    = static_cast<uint64_t>(MAX_WIDTH) * BYTES_PER_PIXEL * MAX_HEIGHT;
@@ -272,6 +273,11 @@ bool Stereo::Transport::FrameChannel::get_ipd_scale(float* out_ipd_scale_ptr) co
     return read_float(m_header_ptr->has_ipd_scale,
                       m_header_ptr->ipd_scale_bits,
                       out_ipd_scale_ptr);
+}
+
+bool Stereo::Transport::FrameChannel::get_is_application_finished() const
+{
+    return (m_header_ptr->application_is_finished != 0);
 }
 
 bool Stereo::Transport::FrameChannel::get_is_overlay_pushed() const
@@ -527,6 +533,12 @@ void Stereo::Transport::FrameChannel::set_accepted_kinds(const TransportKindMask
 {
     ::InterlockedExchange(&m_header_ptr->consumer_accepted_kinds,
                           static_cast<LONG>(in_kinds) );
+}
+
+void Stereo::Transport::FrameChannel::set_application_finished()
+{
+    ::InterlockedExchange(&m_header_ptr->application_is_finished,
+                          1);
 }
 
 void Stereo::Transport::FrameChannel::set_convergence_distance(const float& in_convergence_distance)

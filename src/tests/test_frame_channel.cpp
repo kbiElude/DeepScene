@@ -957,3 +957,24 @@ TEST(FrameChannelTest, ASharedImageIsReadWithItsSlotAndItsFenceValueAndWithoutPi
 
     consumer_ptr->end_read();
 }
+
+TEST(FrameChannelTest, TheApplicationIsNotFinishedUntilTheConverterSaysSo)
+{
+    std::string error;
+    const auto  session_id    = Tests::DataFixtures::make_session_id("finished");
+    auto        converter_ptr = Stereo::Transport::FrameChannel::open_ptr(session_id,
+                                                                         &error);
+    auto        launcher_ptr  = Stereo::Transport::FrameChannel::open_ptr(session_id,
+                                                                         &error);
+
+    ASSERT_NE(converter_ptr,
+              nullptr) << error;
+    ASSERT_NE(launcher_ptr,
+              nullptr) << error;
+
+    EXPECT_FALSE(launcher_ptr->get_is_application_finished() );
+
+    converter_ptr->set_application_finished();
+
+    EXPECT_TRUE(launcher_ptr->get_is_application_finished() );
+}

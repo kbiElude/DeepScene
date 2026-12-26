@@ -13,6 +13,7 @@
 #include "log_summarizer.h"
 #include "stalled_application_detector.h"
 #include "stereo/transport/frame_channel.h"
+#include "utils/files/file_patcher.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <fstream>
@@ -33,7 +34,8 @@ namespace Stereo
         std::vector<std::string> read_log_lines              (const std::string&              in_session_id);
         int                      run                         (const std::vector<std::string>& in_argument_vec);
         void                     wait_for_application        (const HANDLE&                   in_process,
-                                                              const Options&                  in_options);
+                                                              const Options&                  in_options,
+                                                              const bool&                     in_ends_when_finished);
     }
 }
 
@@ -232,6 +234,18 @@ int Stereo::Launcher::run(const std::vector<std::string>& in_argument_vec)
         goto end;
     }
 
+    /* An unchanged copy would start, but could fail much later (for example by running out of memory), so say it now. */
+    if (Utils::Files::FilePatcher::is_applied(options.executable_path,
+                                              recipe.executable_patch) == false)
+    {
+        fprintf(stderr,
+                "[!] The recipe needs a change to [%s] that this copy does not have (executable_patch). DeepScene makes it when it downloads the application: remove the "
+                "folder of the application, and launch it from DeepScene again.\n",
+                options.executable_path.c_str() );
+
+        goto end;
+    }
+
     session_info.is_logging  = options.is_logging;
     session_info.recipe_path = options.recipe_path;
     session_info.session_id  = options.session_id;
@@ -300,10 +314,12 @@ int Stereo::Launcher::run(const std::vector<std::string>& in_argument_vec)
 
     if (options.should_wait)
     {
-        DWORD exit_code = 0;
+        const bool ends_when_finished = (recipe.finish_condition.for_n_seconds != 0);
+        DWORD      exit_code          = 0;
 
         wait_for_application(process_info.hProcess,
-                             options);
+                             options,
+                             ends_when_finished);
         ::GetExitCodeProcess(process_info.hProcess,
                             &exit_code);
 
@@ -348,14 +364,17 @@ end:
 }
 
 void Stereo::Launcher::wait_for_application(const HANDLE&  in_process,
-                                            const Options& in_options)
+                                            const Options& in_options,
+                                            const bool&    in_ends_when_finished)
 {
     constexpr DWORD POLL_N_MILLISECONDS = 500;
 
     std::unique_ptr<Stereo::Transport::FrameChannel> channel_ptr;
     std::string                                      error;
+    const bool                                       ends_when_stalled   = (in_options.stall_after_n_seconds != 0);
 
-    if (in_options.stall_after_n_seconds != 0)
+    if (ends_when_stalled     ||
+        in_ends_when_finished)
     {
         channel_ptr = Stereo::Transport::FrameChannel::open_ptr(in_options.session_id,
                                                                &error);
@@ -363,7 +382,7 @@ void Stereo::Launcher::wait_for_application(const HANDLE&  in_process,
         if (channel_ptr == nullptr)
         {
             fprintf(stdout,
-                    "[!] The application is not ended if it stalls: %s\n",
+                    "[!] The application has to be closed by hand if it does not close by itself: %s\n",
                     error.c_str() );
             fflush (stdout);
         }
@@ -373,10 +392,12 @@ void Stereo::Launcher::wait_for_application(const HANDLE&  in_process,
     {
         StalledApplicationDetector detector   (in_options.stall_after_n_seconds,
                                                in_options.stall_no_frames_n_seconds);
+        bool                       is_finished = false;
         bool                       is_stalled  = false;
         DWORD                      wait_result = WAIT_TIMEOUT;
 
-        while (is_stalled  == false        &&
+        while (is_finished == false        &&
+               is_stalled  == false        &&
                wait_result == WAIT_TIMEOUT)
         {
             wait_result = ::WaitForSingleObject(in_process,
@@ -387,18 +408,34 @@ void Stereo::Launcher::wait_for_application(const HANDLE&  in_process,
                 const uint64_t n_frames           = channel_ptr->get_n_frames_published();
                 const uint64_t now_n_milliseconds = ::GetTickCount64();
 
-                is_stalled = detector.update(now_n_milliseconds,
-                                             n_frames);
+                const bool     has_no_new_frames  = detector.update(now_n_milliseconds,
+                                                                    n_frames);
+
+                /* The channel says so only for a recipe that says how to tell (finished_when). */
+                is_finished = channel_ptr->get_is_application_finished();
+                is_stalled  = (ends_when_stalled  &&
+                               has_no_new_frames);
             }
         }
 
+        if (is_finished)
+        {
+            fprintf(stdout,
+                    "[*] The application has shown everything: it is ended.\n");
+        }
+        else
         if (is_stalled)
         {
             fprintf(stdout,
                     "[*] No frame for %u seconds, %u seconds or more after the first one: the application is ended.\n",
                     in_options.stall_no_frames_n_seconds,
                     in_options.stall_after_n_seconds);
-            fflush (stdout);
+        }
+
+        if (is_finished ||
+            is_stalled)
+        {
+            fflush(stdout);
 
             ::TerminateProcess(in_process,
                                0); /* uExitCode */

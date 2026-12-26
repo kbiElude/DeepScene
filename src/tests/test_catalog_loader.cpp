@@ -309,8 +309,8 @@ TEST_F(CatalogLoaderTest, TheCatalogWhichComesWithTheRepositoryListsTheAppsOfThe
     ASSERT_EQ  (m_catalog.app_vec.size(),
                 9u);
 
-    /* Ceasefire (Direct3D 9): Fullscreen and VSync unticked, Run pressed, and an archive to download. The catalog is sorted by name, so it comes
-     * first. There is no recipe for it yet, so it cannot be launched.
+    /* Ceasefire (Direct3D 9): Fullscreen and VSync unticked, Run pressed, an archive to download and one change to the
+     * program. The catalog is sorted by name, so it comes first.
      */
     EXPECT_EQ(m_catalog.app_vec.at(0).id,
               "ceasefire");
@@ -320,8 +320,11 @@ TEST_F(CatalogLoaderTest, TheCatalogWhichComesWithTheRepositoryListsTheAppsOfThe
               "Run");
     EXPECT_EQ(m_catalog.app_vec.at(0).untick_checkbox_text_vec,
               (std::vector<std::string>{"Fullscreen", "VSync"}) );
-    EXPECT_NE(m_catalog.app_vec.at(0).unavailable_reason.find("recipe"),
-              std::string::npos) << m_catalog.app_vec.at(0).unavailable_reason;
+    EXPECT_TRUE(m_catalog.app_vec.at(0).unavailable_reason.empty() ) << m_catalog.app_vec.at(0).unavailable_reason;
+    EXPECT_EQ(m_catalog.app_vec.at(0).install_spec.executable_patch.edit_vec.size(),
+              1u);
+    EXPECT_EQ(m_catalog.app_vec.at(0).install_spec.executable_path,
+              m_catalog.app_vec.at(0).executable_path);
     EXPECT_GE(m_catalog.app_vec.at(0).install_spec.url_vec.size(),
               2u);
     EXPECT_EQ(m_catalog.app_vec.at(0).install_spec.sha256_hex.size(),

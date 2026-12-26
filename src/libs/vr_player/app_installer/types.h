@@ -5,6 +5,7 @@
 #ifndef APPINSTALLER_TYPES_H
 #define APPINSTALLER_TYPES_H
 
+#include "utils/files/types.h"
 #include <stdint.h>
 #include <string>
 #include <vector>
@@ -21,12 +22,15 @@ namespace VRPlayer
             EXTRACTING,
             FAILED,
             IDLE,
+            PATCHING,
             VERIFYING
         };
 
         /* Where an application is downloaded from and what its archive must look like. */
         struct InstallSpec
         {
+            Utils::Files::FilePatch  executable_patch;         /* made in the unpacked program before the application is put in its directory; no edits: none */
+            std::string              executable_path;          /* absolute, in install_directory; needed only for a patch                           */
             std::string              install_directory;        /* absolute: where the application files go; the installer creates it, so it must not exist beforehand */
             uint64_t                 n_archive_bytes      = 0; /* size of the download; 0 if unknown                                                */
             uint64_t                 n_unpacked_bytes_max = 0; /* the most that the unpacked files may take together                                */

@@ -2090,6 +2090,7 @@ TEST_F(RecipeLoaderTest, TheRecipesOfTheRepositoryKeepTimeAsEachAppAlwaysDid)
      */
     const Expected expected_array[] =
     {
+        {"ceasefire.json",    60.0f, Analysis::Recipe::FramePacingMode::SCREEN_ONLY,   0.0f },
         {"chaos_theory.json", 60.0f, Analysis::Recipe::FramePacingMode::HOLD_TO_RATE,  0.0f },
         {"fr08.json",         60.0f, Analysis::Recipe::FramePacingMode::SCREEN_ONLY,   0.0f },
         {"gerbera.json",      60.0f, Analysis::Recipe::FramePacingMode::SCREEN_ONLY,   0.0f },
@@ -2824,4 +2825,104 @@ TEST_F(RecipeLoaderTest, AShaderThatIsNeverShiftedCanHaveEditsForThePixelAlignme
 
     expect_refused(get_text_func("sometimes"),
                    "pixel_alignment: expected");
+}
+
+
+TEST_F(RecipeLoaderTest, TheChangeThatAProgramNeedsIsRead)
+{
+    const std::string        first_hash = std::string(64,
+                                                      'a');
+    const std::string        last_hash  = std::string(64,
+                                                      'b');
+    const std::string        hash_text  = "\"sha256\": \""         +
+                                          first_hash               +
+                                          "\", \"patched_sha256\": \"" +
+                                          last_hash                +
+                                          "\"";
+    std::string              error;
+    Analysis::Recipe::Recipe recipe;
+
+    const auto get_text_func = [this, hash_text](const std::string& in_edits)
+    {
+        return get_recipe_text("\"executable_patch\": {" + hash_text + ", \"edits\": " + in_edits + "},",
+                               "");
+    };
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(get_recipe_text("",
+                                                                       ""),
+                                                      &recipe,
+                                                      &error) ) << error;
+    EXPECT_TRUE(recipe.executable_patch.edit_vec.empty() );
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(get_text_func("[{\"at_byte\": 278, \"expect\": [\"0F\", \"01\"], \"bytes\": [\"2f\", \"FF\"], \"note\": \"why\"}]"),
+                                                      &recipe,
+                                                      &error) ) << error;
+    ASSERT_EQ  (recipe.executable_patch.edit_vec.size(),
+                1u);
+    EXPECT_EQ  (recipe.executable_patch.edit_vec.at(0).n_first_byte,
+                278u);
+    EXPECT_EQ  (recipe.executable_patch.edit_vec.at(0).expected_u8_vec,
+                (std::vector<uint8_t>{0x0F, 0x01}) );
+    EXPECT_EQ  (recipe.executable_patch.edit_vec.at(0).new_u8_vec,
+                (std::vector<uint8_t>{0x2F, 0xFF}) );
+    EXPECT_EQ  (recipe.executable_patch.original_sha256_hex,
+                first_hash);
+    EXPECT_EQ  (recipe.executable_patch.patched_sha256_hex,
+                last_hash);
+
+    expect_refused(get_text_func("[]"),
+                   "executable_patch.edits");
+    expect_refused(get_text_func("[{\"expect\": [\"0F\"], \"bytes\": [\"2F\"]}]"),
+                   "executable_patch.edits[0].at_byte");
+    expect_refused(get_text_func("[{\"at_byte\": 1, \"bytes\": [\"2F\"]}]"),
+                   "executable_patch.edits[0].expect");
+    expect_refused(get_text_func("[{\"at_byte\": 1, \"expect\": [\"0F\"], \"bytes\": [\"2G\"]}]"),
+                   "executable_patch.edits[0].bytes");
+    expect_refused(get_text_func("[{\"at_byte\": 1, \"expect\": [\"0F\"], \"bytes\": [47]}]"),
+                   "executable_patch.edits[0].bytes");
+    expect_refused(get_text_func("[{\"at_byte\": 1, \"expect\": [\"0F\"], \"bytes\": [\"2F\", \"00\"]}]"),
+                   "as many bytes");
+    expect_refused(get_text_func("[{\"at_byte\": 1, \"expect\": [\"0F\"], \"bytes\": [\"2F\"], \"size\": 1}]"),
+                   "executable_patch.edits[0]");
+    expect_refused(get_recipe_text("\"executable_patch\": {\"sha256\": \"" + first_hash + "\", \"edits\": []},",
+                                   ""),
+                   "executable_patch.patched_sha256");
+    expect_refused(get_recipe_text("\"executable_patch\": {\"sha256\": \"ABC\"},",
+                                   ""),
+                   "executable_patch.sha256");
+}
+
+TEST_F(RecipeLoaderTest, TheEndOfAnApplicationThatNeverClosesIsRead)
+{
+    std::string              error;
+    Analysis::Recipe::Recipe recipe;
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(get_recipe_text("",
+                                                                       ""),
+                                                      &recipe,
+                                                      &error) ) << error;
+    EXPECT_EQ  (recipe.finish_condition.for_n_seconds,
+                0u);
+
+    ASSERT_TRUE(Analysis::Recipe::RecipeLoader::parse(get_recipe_text("\"finished_when\": {\"most_draws\": 1, \"for_seconds\": 3},",
+                                                                       ""),
+                                                      &recipe,
+                                                      &error) ) << error;
+    EXPECT_EQ  (recipe.finish_condition.for_n_seconds,
+                3u);
+    EXPECT_EQ  (recipe.finish_condition.n_draws_max,
+                1u);
+
+    expect_refused(get_recipe_text("\"finished_when\": {\"most_draws\": 1},",
+                                   ""),
+                   "finished_when.for_seconds");
+    expect_refused(get_recipe_text("\"finished_when\": {\"for_seconds\": 3},",
+                                   ""),
+                   "finished_when.most_draws");
+    expect_refused(get_recipe_text("\"finished_when\": {\"most_draws\": 1, \"for_seconds\": 0},",
+                                   ""),
+                   "finished_when.for_seconds");
+    expect_refused(get_recipe_text("\"finished_when\": {\"most_draws\": 1, \"for_seconds\": 3, \"frames\": 2},",
+                                   ""),
+                   "finished_when");
 }

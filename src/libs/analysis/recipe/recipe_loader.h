@@ -125,14 +125,32 @@ namespace Analysis
                                                  ShaderEditSet*                inout_edit_set_ptr,
                                                  std::string*                  out_error_ptr);
 
+            static bool parse_executable_patch  (const Utils::Json::JsonValue& in_value,
+                                                 const std::string&            in_path,
+                                                 Utils::Files::FilePatch*      out_patch_ptr,
+                                                 std::string*                  out_error_ptr);
+
             /* Reads "drawn" of a pixel shader or of a target. */
             static bool parse_eye_draw_mode     (const Utils::Json::JsonValue& in_object,
                                                  const std::string&            in_path,
                                                  EyeDrawMode*                  out_mode_ptr,
                                                  std::string*                  out_error_ptr);
+            static bool parse_file_edit         (const Utils::Json::JsonValue& in_value,
+                                                 const std::string&            in_path,
+                                                 Utils::Files::FileEdit*       out_edit_ptr,
+                                                 std::string*                  out_error_ptr);
+            static bool parse_finish_condition  (const Utils::Json::JsonValue& in_value,
+                                                 const std::string&            in_path,
+                                                 FinishCondition*              out_condition_ptr,
+                                                 std::string*                  out_error_ptr);
             static bool parse_flat_depth        (const Utils::Json::JsonValue& in_value,
                                                  const std::string&            in_path,
                                                  FlatDepth*                    out_flat_depth_ptr,
+                                                 std::string*                  out_error_ptr);
+            static bool parse_hex_bytes         (const Utils::Json::JsonValue& in_object,
+                                                 const std::string&            in_path,
+                                                 const std::string&            in_key,
+                                                 std::vector<uint8_t>*         out_byte_u8_vec_ptr,
                                                  std::string*                  out_error_ptr);
             static bool parse_hex_key           (const Utils::Json::JsonValue& in_value,
                                                  const std::string&            in_path,
@@ -180,6 +198,11 @@ namespace Analysis
             static bool parse_screen_parallax   (const Utils::Json::JsonValue& in_value,
                                                  const std::string&            in_path,
                                                  ScreenParallaxSettings*       out_screen_parallax_ptr,
+                                                 std::string*                  out_error_ptr);
+            static bool parse_sha256            (const Utils::Json::JsonValue& in_object,
+                                                 const std::string&            in_path,
+                                                 const std::string&            in_key,
+                                                 std::string*                  out_hash_hex_ptr,
                                                  std::string*                  out_error_ptr);
             static bool parse_shader_binding    (const Utils::Json::JsonValue& in_value,
                                                  const std::string&            in_path,

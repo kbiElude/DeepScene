@@ -147,6 +147,7 @@
 <p>A program from the internet is about to run on somebody's computer, so the steps in the middle matter more than they look:</p>
 <ul>
   <li><strong>The file is the one we know.</strong> Its hash has to be the one in the catalog, and it may not unpack to more than the catalog says. The addresses are all <code>https</code>, and are tried one after the other.</li>
+  <li><strong>The one change is a known one.</strong> A few programs need a byte or two changed before they can be shown in 3D, for example to be given more memory. The recipe says which (<a href="recipes.html#format-program">The program itself</a>). It is done to the unpacked copy, and the hash of the program has to be right before the change and after it.</li>
   <li><strong>All or nothing.</strong> Everything is written to <code>apps\&lt;id&gt;.download\</code> and moved to <code>apps\&lt;id&gt;\</code> at the end, so an interrupted download never looks like an installed program. Two copies of the player do not install the same program at the same time.</li>
 </ul>
 <h3>When it fails</h3>
@@ -155,6 +156,7 @@
 <tr><th>What happened</th><th>What the window tells the person</th></tr>
 <tr><td>No address works</td><td>The error of each host, and the page where the program can be downloaded by hand.</td></tr>
 <tr><td>The file is not the expected one</td><td>That it was not used.</td></tr>
+<tr><td>The program is not the one that the recipe changes</td><td>That it was not changed. Nothing is installed.</td></tr>
 <tr><td>The folder cannot be written to</td><td>To move DeepScene to a place where it can.</td></tr>
 <tr><td><code>apps\&lt;id&gt;\</code> has files in it, but not the program</td><td>To remove the folder and launch again.</td></tr>
 <tr><td>The program is gone after the unpacking</td><td>That a virus scanner may have taken it, and to look in its quarantine. Small demos are packed in ways that scanners do not like.</td></tr>
@@ -258,9 +260,11 @@
 <tr><td>Something stops the program: the recipe cannot be used, the program cannot be started, or the converter meets a call it cannot handle.</td><td>What the launcher printed, in the line above the button.</td></tr>
 </table>
 <h3>A program that never ends</h3>
-<p>Some old programs hang when they are over, and the person would sit in front of a frozen picture. For such a program the catalog says when to give up on it:</p>
+<p>Not every program closes when it is over, and the person would sit in front of a picture where nothing happens any more. There are two kinds, and each needs its own way to be recognized.</p>
+<p><strong>It hangs.</strong> No new picture comes. For such a program the catalog says when to give up on it:</p>
 <pre><code>"terminate_when_stalled": { "after_seconds": 300, "no_frames_seconds": 5 }</code></pre>
 <p>The program is ended when both are true: at least <code>after_seconds</code> have passed since its first frame, so that a long loading screen is safe, and no new frame has come for <code>no_frames_seconds</code>, so that a slow program is safe too. The launcher watches this (<code>StalledApplicationDetector</code>). It needs frames to watch: without a presenter none reach the channel, and nothing is ended.</p>
+<p><strong>It waits.</strong> It draws a black screen or an empty one, often thousands of times a second, until somebody presses a key. It looks alive, so counting frames does not help; what gives it away is that almost nothing is drawn in them. The recipe says how little is the end (<code>finished_when</code>, see <a href="recipes.html#format-program">The program itself</a>). The converter counts the draws of each frame (<code>FinishedApplicationDetector</code>) and says it in the channel, and the launcher ends the program.</p>
 
 <h2 id="logs">When it stutters</h2>
 <p>“It does not feel smooth” can have its cause in the program, in the copies, in the presenter or in the headset. The log tells them apart. Start the player with <code>--log</code>, and the session writes <code>%TEMP%\apistereo_&lt;session&gt;.log</code>; without it, only what stops the program or the headset is written.</p>

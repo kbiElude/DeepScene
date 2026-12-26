@@ -44,6 +44,9 @@ namespace Utils
                                   std::string*             out_hex_ptr,
                                   std::string*             out_error_ptr);
 
+            /* Whether the text can be a hash as this class writes it: 64 lower-case hex characters. */
+            static bool is_hash_hex(const std::string& in_text);
+
         private:
             void* m_algorithm_handle_ptr; /* BCRYPT_ALG_HANDLE  */
             void* m_hash_handle_ptr;      /* BCRYPT_HASH_HANDLE */

@@ -10,6 +10,7 @@
 #include "analysis/recipe/shader_recipe_checker.h"
 #include "interception/core/D3D7Utils/constants.h"
 #include "interception/hooks/D3D8/types.h"
+#include "utils/files/sha256.h"
 #include <algorithm>
 #include <ctype.h>
 #include <float.h>
@@ -226,7 +227,7 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
     }
 
     if (check_keys(root,
-                   {"affected", "baked", "cache_pixel_reads", "comfort", "fixed_depth_draws", "frame_pacing","key_scheme_version", "known_shape_keys", "live_analysis", "on_carried_texture", "on_unknown_frame", "pushed", "recipe_version", "record_immediate_mode_blocks", "render_left_then_right_eye", "resolution", "rules", "screen_parallax", "shader_edits", "skipped", "target", "unaffected", "view_anchor_shift"},
+                   {"affected", "baked", "cache_pixel_reads", "comfort", "executable_patch", "finished_when", "fixed_depth_draws", "frame_pacing", "key_scheme_version", "known_shape_keys", "live_analysis", "on_carried_texture", "on_unknown_frame", "pushed", "recipe_version", "record_immediate_mode_blocks", "render_left_then_right_eye", "resolution", "rules", "screen_parallax", "shader_edits", "skipped", "target", "unaffected", "view_anchor_shift"},
                    "",
                    out_error_ptr) == false)
     {
@@ -238,6 +239,8 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
         const auto* baked_ptr                        = root.find_ptr("baked");
         const auto* cache_pixel_reads_ptr            = root.find_ptr("cache_pixel_reads");
         const auto* comfort_ptr                      = root.find_ptr("comfort");
+        const auto* executable_patch_ptr             = root.find_ptr("executable_patch");
+        const auto* finished_when_ptr                = root.find_ptr("finished_when");
         const auto* fixed_depth_draws_ptr            = root.find_ptr("fixed_depth_draws");
         const auto* frame_pacing_ptr                 = root.find_ptr("frame_pacing");
         const auto* key_scheme_version_ptr           = root.find_ptr("key_scheme_version");
@@ -544,6 +547,27 @@ bool Analysis::Recipe::RecipeLoader::parse(const std::string& in_text,
             goto end;
         }
 
+        if (executable_patch_ptr != nullptr)
+        {
+            if (parse_executable_patch(*executable_patch_ptr,
+                                       "executable_patch",
+                                      &out_recipe_ptr->executable_patch,
+                                       out_error_ptr) == false)
+            {
+                goto end;
+            }
+        }
+
+        if (finished_when_ptr != nullptr)
+        {
+            if (parse_finish_condition(*finished_when_ptr,
+                                       "finished_when",
+                                      &out_recipe_ptr->finish_condition,
+                                       out_error_ptr) == false)
+            {
+                goto end;
+            }
+        }
 
         if (frame_pacing_ptr != nullptr)
         {
@@ -2452,6 +2476,81 @@ end:
     return result;
 }
 
+bool Analysis::Recipe::RecipeLoader::parse_executable_patch(const Utils::Json::JsonValue& in_value,
+                                                            const std::string&            in_path,
+                                                            Utils::Files::FilePatch*      out_patch_ptr,
+                                                            std::string*                  out_error_ptr)
+{
+    const auto* const edits_ptr = in_value.find_ptr("edits");
+    bool              has_edits = false;
+    bool              result    = false;
+
+    if (check_keys(in_value,
+                   {"edits", "patched_sha256", "sha256"},
+                   in_path,
+                   out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (parse_sha256(in_value,
+                     in_path,
+                     "sha256",
+                    &out_patch_ptr->original_sha256_hex,
+                     out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (parse_sha256(in_value,
+                     in_path,
+                     "patched_sha256",
+                    &out_patch_ptr->patched_sha256_hex,
+                     out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (edits_ptr != nullptr)
+    {
+        has_edits = (edits_ptr->item_vec.empty() == false);
+    }
+
+    if (has_edits == false)
+    {
+        *out_error_ptr = in_path                                             +
+                         ".edits: expected a list of edits, with one at least";
+
+        goto end;
+    }
+
+    for (size_t n_edit = 0;
+                n_edit < edits_ptr->item_vec.size();
+              ++n_edit)
+    {
+        Utils::Files::FileEdit edit;
+        const std::string      edit_path = in_path                +
+                                           ".edits["              +
+                                           std::to_string(n_edit) +
+                                           "]";
+
+        if (parse_file_edit(edits_ptr->item_vec.at(n_edit),
+                            edit_path,
+                           &edit,
+                            out_error_ptr) == false)
+        {
+            goto end;
+        }
+
+        out_patch_ptr->edit_vec.push_back(edit);
+    }
+
+    result = true;
+
+end:
+    return result;
+}
+
 bool Analysis::Recipe::RecipeLoader::parse_eye_draw_mode(const Utils::Json::JsonValue& in_object,
                                                          const std::string&            in_path,
                                                          EyeDrawMode*                  out_mode_ptr,
@@ -2482,6 +2581,102 @@ bool Analysis::Recipe::RecipeLoader::parse_eye_draw_mode(const Utils::Json::Json
     result        = true;
 
 end:
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_file_edit(const Utils::Json::JsonValue& in_value,
+                                                     const std::string&            in_path,
+                                                     Utils::Files::FileEdit*       out_edit_ptr,
+                                                     std::string*                  out_error_ptr)
+{
+    uint32_t n_first_byte = 0;
+    bool     result       = false;
+
+    if (check_keys(in_value,
+                   {"at_byte", "bytes", "expect", "note"},
+                   in_path,
+                   out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (check_note(in_value,
+                   in_path,
+                   out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (parse_required_unsigned(in_value,
+                                in_path,
+                                "at_byte",
+                               &n_first_byte,
+                                out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (parse_hex_bytes(in_value,
+                        in_path,
+                        "expect",
+                       &out_edit_ptr->expected_u8_vec,
+                        out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (parse_hex_bytes(in_value,
+                        in_path,
+                        "bytes",
+                       &out_edit_ptr->new_u8_vec,
+                        out_error_ptr) == false)
+    {
+        goto end;
+    }
+
+    if (out_edit_ptr->expected_u8_vec.size() != out_edit_ptr->new_u8_vec.size() )
+    {
+        *out_error_ptr = in_path                                                +
+                         ": \"expect\" and \"bytes\" need as many bytes as each other";
+
+        goto end;
+    }
+
+    out_edit_ptr->n_first_byte = n_first_byte;
+
+    result = true;
+
+end:
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_finish_condition(const Utils::Json::JsonValue& in_value,
+                                                            const std::string&            in_path,
+                                                            FinishCondition*              out_condition_ptr,
+                                                            std::string*                  out_error_ptr)
+{
+    bool result = check_keys(in_value,
+                             {"for_seconds", "most_draws"},
+                             in_path,
+                             out_error_ptr);
+
+    if (result)
+    {
+        result = parse_required_unsigneds(in_value,
+                                          in_path,
+                                          {{"for_seconds", &out_condition_ptr->for_n_seconds},
+                                           {"most_draws",  &out_condition_ptr->n_draws_max} },
+                                          out_error_ptr);
+    }
+
+    if (result                                &&
+        out_condition_ptr->for_n_seconds == 0)
+    {
+        *out_error_ptr = in_path                                +
+                         ".for_seconds: expected 1 or more";
+        result         = false;
+    }
+
     return result;
 }
 
@@ -2666,6 +2861,54 @@ bool Analysis::Recipe::RecipeLoader::parse_flat_depth(const Utils::Json::JsonVal
     result                         = true;
 
 end:
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_hex_bytes(const Utils::Json::JsonValue& in_object,
+                                                     const std::string&            in_path,
+                                                     const std::string&            in_key,
+                                                     std::vector<uint8_t>*         out_byte_u8_vec_ptr,
+                                                     std::string*                  out_error_ptr)
+{
+    constexpr int    HEX_BASE     = 16;
+    constexpr size_t N_HEX_DIGITS = 2;
+
+    const auto* const array_ptr = in_object.find_ptr(in_key);
+    bool              result    = false;
+
+    if (array_ptr != nullptr)
+    {
+        result = (array_ptr->item_vec.empty() == false);
+
+        for (const auto& item : array_ptr->item_vec)
+        {
+            const size_t n_characters         = item.string_value.size();
+            const size_t n_first_non_hex_char = item.string_value.find_first_not_of("0123456789abcdefABCDEF");
+
+            if (n_characters         != N_HEX_DIGITS      ||
+                n_first_non_hex_char != std::string::npos)
+            {
+                result = false;
+
+                break;
+            }
+
+            const unsigned long byte_value = ::strtoul(item.string_value.c_str(),
+                                                       nullptr,
+                                                       HEX_BASE);
+
+            out_byte_u8_vec_ptr->push_back(static_cast<uint8_t>(byte_value) );
+        }
+    }
+
+    if (result == false)
+    {
+        *out_error_ptr = in_path                                      +
+                         "."                                          +
+                         in_key                                       +
+                         ": expected a list of bytes such as [\"0F\"]";
+    }
+
     return result;
 }
 
@@ -4143,6 +4386,32 @@ bool Analysis::Recipe::RecipeLoader::parse_screen_parallax(const Utils::Json::Js
     result = true;
 
 end:
+    return result;
+}
+
+bool Analysis::Recipe::RecipeLoader::parse_sha256(const Utils::Json::JsonValue& in_object,
+                                                  const std::string&            in_path,
+                                                  const std::string&            in_key,
+                                                  std::string*                  out_hash_hex_ptr,
+                                                  std::string*                  out_error_ptr)
+{
+    bool              result    = false;
+    const auto* const value_ptr = in_object.find_ptr(in_key);
+
+    if (value_ptr != nullptr)
+    {
+        *out_hash_hex_ptr = value_ptr->string_value;
+        result            = Utils::Files::Sha256::is_hash_hex(*out_hash_hex_ptr);
+    }
+
+    if (result == false)
+    {
+        *out_error_ptr = in_path                                                       +
+                         "."                                                           +
+                         in_key                                                        +
+                         ": expected a SHA-256 of 64 lower-case hexadecimal characters";
+    }
+
     return result;
 }
 

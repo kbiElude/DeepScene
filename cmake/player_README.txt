@@ -1,14 +1,13 @@
 DeepScene
 =========
 
-DeepScene plays old 3D demos in stereo, live, without changing them. Pick a demo, press Launch, and
-it is shown with a separate picture for each eye: in a VR headset (OpenXR), or side by side in a
-window on your monitor.
+DeepScene plays old 3D demos in stereo, live. Pick a demo, press Launch, and it is shown with a
+separate picture for each eye: in a VR headset (OpenXR), or side by side in a window on your monitor.
 
-The demos of the catalog are productions of 1999 to 2007 for Direct3D 7, 8 and 9 and for OpenGL.
+The demos of the catalog are productions of 1999 to 2010 for Direct3D 7, 8 and 9 and for OpenGL.
 DeepScene puts a converter into the running demo, which draws every frame twice, from two eye
-positions. The demo itself is not modified: it is downloaded unchanged from scene.org the first time
-you launch it.
+positions. The demo is downloaded from scene.org the first time you launch it. A few demos need a
+small change to their program file to run this way; it is made to that copy, right after the download.
 
 What you need
 -------------

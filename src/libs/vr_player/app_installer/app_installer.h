@@ -62,8 +62,7 @@ namespace VRPlayer
                               const uint64_t&     in_n_bytes_done,
                               const uint64_t&     in_n_bytes_total);
 
-            static std::string get_host     (const std::string& in_url);
-            static bool        is_sha256_hex(const std::string& in_text);
+            static std::string get_host(const std::string& in_url);
 
             Utils::Files::IDownloader* m_downloader_ptr;
             std::atomic<bool>          m_is_busy;      /* not guarded: set by start() and by the thread, read by the window */

@@ -323,3 +323,69 @@ TEST_F(AppInstallerTest, OneInstallationIsRunAtATime)
     m_installer.cancel();
     wait_for_end_of_installation();
 }
+
+
+TEST_F(AppInstallerTest, AProgramThatNeedsAChangeHasItWhenItAppears)
+{
+    std::string            error;
+    Utils::Files::FileEdit edit;
+
+    edit.expected_u8_vec = {'p'};
+    edit.new_u8_vec      = {'P'};
+
+    m_spec.executable_patch.edit_vec = {edit};
+    m_spec.executable_path           = m_spec.install_directory + "\\app.exe";
+
+    Utils::Files::Sha256::hash_bytes("program",
+                                     7,
+                                    &m_spec.executable_patch.original_sha256_hex);
+    Utils::Files::Sha256::hash_bytes("Program",
+                                     7,
+                                    &m_spec.executable_patch.patched_sha256_hex);
+
+    ASSERT_TRUE(m_installer.start(m_spec,
+                                 &error) ) << error;
+
+    const VRPlayer::AppInstaller::InstallProgress progress = wait_for_end_of_installation();
+
+    ASSERT_EQ(progress.phase,
+              VRPlayer::AppInstaller::InstallPhase::DONE) << progress.message;
+    EXPECT_EQ(get_text(m_spec.executable_path),
+              "Program");
+    EXPECT_EQ(get_text(m_spec.install_directory + "\\data\\readme.txt"),
+              "read me");
+}
+
+TEST_F(AppInstallerTest, AProgramThatCannotBeChangedLeavesNothingBehind)
+{
+    std::string            error;
+    Utils::Files::FileEdit edit;
+
+    edit.expected_u8_vec = {'p'};
+    edit.new_u8_vec      = {'P'};
+
+    m_spec.executable_patch.edit_vec            = {edit};
+    m_spec.executable_patch.original_sha256_hex = std::string(64,
+                                                              'a');
+    m_spec.executable_patch.patched_sha256_hex  = std::string(64,
+                                                              'b');
+    m_spec.executable_path                      = m_spec.install_directory + "\\app.exe";
+
+    ASSERT_TRUE(m_installer.start(m_spec,
+                                 &error) ) << error;
+
+    const VRPlayer::AppInstaller::InstallProgress progress = wait_for_end_of_installation();
+
+    EXPECT_EQ   (progress.phase,
+                 VRPlayer::AppInstaller::InstallPhase::FAILED);
+    EXPECT_NE   (progress.message.find("not the file which was expected"),
+                 std::string::npos) << progress.message;
+    EXPECT_FALSE(Utils::Files::DirectoryOperations::is_directory(m_spec.install_directory) );
+    EXPECT_FALSE(Utils::Files::DirectoryOperations::is_directory(m_spec.install_directory + ".download") );
+
+    /* A program outside the directory is never touched. */
+    m_spec.executable_path = m_directory.get_path() + "\\elsewhere.exe";
+
+    EXPECT_FALSE(m_installer.start(m_spec,
+                                  &error) );
+}

@@ -8,6 +8,7 @@
 #include "analysis/recipe/types.h"
 #include "common/callbacks.h"
 #include "stereo/session/types.h"
+#include "stereo/core/finished_application_detector.h"
 #include "stereo/core/recipe_stereo_planner.h"
 #include "stereo/transport/frame_channel.h"
 #include "utils/parallel/srw_mutex.h"
@@ -74,6 +75,9 @@ namespace Stereo
                               const Stereo::Core::DepthRange& in_depth_range,
                               const float&                    in_projection_scale,
                               const uint32_t&                 in_depth_lag);
+
+            /* The draws that the application has made so far, whichever API it uses. */
+            uint64_t get_n_draws() const;
 
             /* The lock of the converter, for a call that the application made. A GetDC gets it only if it is free (see owns_lock()); every other
              * call waits for it.
@@ -194,6 +198,8 @@ namespace Stereo
                 std::atomic<int64_t>                      n_draw_ticks     = {0}; /* the part of n_callback_ticks spent in draws (Direct3D 7, Direct3D 8 and OpenGL)
  */
                 D3D7WindowedMode                          d3d7_windowed_mode;
+                Stereo::Core::FinishedApplicationDetector finish_detector    = Stereo::Core::FinishedApplicationDetector(Analysis::Recipe::FinishCondition() );
+                bool                                      is_finish_told     = false; /* the channel says that the application has finished */
                 uint64_t                                  dump_every         = 0; /* a frame is written to a file every dump_every frames; 0: never
  */
                 uint64_t                                  dump_first_frame   = 0; /* frames before this one are not written (see dump_every)
@@ -222,6 +228,7 @@ namespace Stereo
                 int64_t                                   last_frame_qpc     = 0;      /* when the previous frame was completed, in performance-counter ticks; 0: no frame yet
  */
                 uint64_t                                  n_affected_draws   = 0;
+                uint64_t                                  n_draws_before_frame = 0; /* what get_n_draws() was when the last frame ended */
                 uint64_t                                  n_frames           = 0;
                 uint64_t                                  n_kept_matrices    = 0;
                 uint64_t                                  n_measured_frames  = 0; /* whose measured depth the eyes followed */

@@ -32,8 +32,10 @@ void VRPlayer::AppCatalog::CatalogLoader::check_availability(AppEntry*          
     }
     else
     {
-        inout_app_ptr->description      = recipe.target_description;
-        inout_app_ptr->overlay_parallax = recipe.comfort.overlay_parallax;
+        inout_app_ptr->description                   = recipe.target_description;
+        inout_app_ptr->install_spec.executable_patch = recipe.executable_patch;
+        inout_app_ptr->install_spec.executable_path  = inout_app_ptr->executable_path;
+        inout_app_ptr->overlay_parallax              = recipe.comfort.overlay_parallax;
 
         if (inout_app_ptr->name.empty() )
         {

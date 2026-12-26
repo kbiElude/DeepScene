@@ -10,6 +10,7 @@
 
 #include "analysis/api_dump_analysis/types.h"
 #include "common/types.h"
+#include "utils/files/types.h"
 #include <array>
 #include <map>
 #include <stdint.h>
@@ -572,6 +573,15 @@ namespace Analysis
         /* A draw is affected unless `unaffected` names it. A draw key beats a pass key. The same kind of key in both `affected` and
          * `unaffected` is refused. A draw named by `skipped`, or in a skipped pass, is not played in either eye; its state calls are played.
          */
+        /* For an application that never closes by itself: after its last scene it goes on showing almost empty frames. It has finished when all its frames have had
+         * n_draws_max draws or fewer for for_n_seconds. The frames before the first one with more draws do not count, because a loading screen looks the same.
+         */
+        struct FinishCondition
+        {
+            uint32_t for_n_seconds = 0; /* 0: the application closes by itself */
+            uint32_t n_draws_max   = 0;
+        };
+
         /* How a converter keeps time for applications that tie things to time. The mode says what it does when no screen keeps time; the
          * ceiling, for an application that breaks above some rate, holds in every case. The same for every API.
          */
@@ -592,6 +602,8 @@ namespace Analysis
             std::vector<DrawConvergence>  convergence_vec;                 /* from "baked"; see DrawConvergence          */
             std::vector<DrawRule>         draw_rule_vec;                   /* from "baked"; see DrawRule                 */
             std::vector<uint64_t>         eye_space_draw_key_vec;          /* from "baked": vertices in eye space (see Comfort::uses_automatic_layers) */
+            Utils::Files::FilePatch       executable_patch;                /* a change that the program needs before it is started; no edits: none */
+            FinishCondition               finish_condition;                /* see FinishCondition */
             std::vector<FixedDepthDraw>   fixed_depth_draw_vec;            /* set by the recipe author; see FixedDepthDraw */
             std::vector<uint64_t>         flat_layer_draw_key_vec;         /* from "baked": draws in the space of the picture, never over a 3D scene: left as made */
             FramePacing                   frame_pacing;                    /* what to do when no screen keeps time; see FramePacing */

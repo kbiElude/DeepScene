@@ -196,6 +196,17 @@ end:
     return result;
 }
 
+bool Utils::Files::Sha256::is_hash_hex(const std::string& in_text)
+{
+    constexpr size_t N_DIGITS = 64;
+
+    const size_t n_characters         = in_text.size();
+    const size_t n_first_non_hex_char = in_text.find_first_not_of("0123456789abcdef");
+
+    return (n_characters         == N_DIGITS          &&
+            n_first_non_hex_char == std::string::npos);
+}
+
 bool Utils::Files::Sha256::update(const void*   in_bytes_ptr,
                                   const size_t& in_n_bytes)
 {

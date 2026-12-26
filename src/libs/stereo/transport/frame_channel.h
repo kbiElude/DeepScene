@@ -64,6 +64,9 @@ namespace Stereo
              */
             bool get_has_overlay_push_setting() const;
 
+            /* True once the producer has seen that the application has shown everything, although it still runs (see set_application_finished()). */
+            bool get_is_application_finished() const;
+
             /* True if draws the recipe leaves alone are pushed toward the viewer (distance: Comfort::overlay_parallax). Consumer-set at any time; false until set. */
             bool get_is_overlay_pushed() const;
 
@@ -104,6 +107,9 @@ namespace Stereo
 
             /* Consumer. Sets the kinds of transport it can take. */
             void set_accepted_kinds(const TransportKindMask& in_kinds);
+
+            /* Producer. Says that the application has shown everything, so whoever waits for its end can end it (see FinishedApplicationDetector). */
+            void set_application_finished();
 
             /* See get_convergence_distance(). */
             void set_convergence_distance(const float& in_convergence_distance);

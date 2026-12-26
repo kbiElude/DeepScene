@@ -94,3 +94,14 @@ TEST(Sha256Test, AFileWhichIsNotThereAndAHashWhichIsCancelledSaySo)
     EXPECT_EQ   (error,
                  "Cancelled");
 }
+
+TEST(Sha256Test, OnlySixtyFourHexDigitsAreTheTextOfAHash)
+{
+    const std::string hash_hex(64,
+                               'a');
+
+    EXPECT_TRUE (Utils::Files::Sha256::is_hash_hex(hash_hex) );
+    EXPECT_FALSE(Utils::Files::Sha256::is_hash_hex(hash_hex + "a") );
+    EXPECT_FALSE(Utils::Files::Sha256::is_hash_hex("g" + hash_hex.substr(1) ) );
+    EXPECT_FALSE(Utils::Files::Sha256::is_hash_hex("") );
+}
